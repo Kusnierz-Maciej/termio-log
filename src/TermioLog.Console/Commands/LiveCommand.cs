@@ -15,7 +15,8 @@ internal static class LiveCommand
             {
                 var r = await device.ReadLiveAsync(ct);
                 string hum = r.Humidity is { } h ? $"  humidity {h:0.0}%" : "";
-                System.Console.WriteLine($"{DateTime.Now:HH:mm:ss}  temp {r.Temperature:0.0}°C{hum}");
+                string alarms = r.WentAboveMax || r.WentBelowMin ? $"  alarms {Alarms.Describe(r)}" : "";
+                System.Console.WriteLine($"{DateTime.Now:HH:mm:ss}  temp {r.Temperature:0.0}°C{hum}{alarms}");
                 if (repeat) await Task.Delay(1000, ct);
             } while (repeat && !ct.IsCancellationRequested);
         }));

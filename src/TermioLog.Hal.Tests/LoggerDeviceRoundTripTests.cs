@@ -40,13 +40,43 @@ public class LoggerDeviceRoundTripTests
         Assert.Equal(TimeSpan.FromMinutes(5), config.Interval);
     }
 
-    [Fact]
-    public async Task StartMode_button_sets_expected_registers()
+    // Vendor numbering (FormStartRegistration): 0 = button, 1 = from computer, 2 = scheduled.
+    [Theory]
+    [InlineData(StartMode.Button, 0, 0)]
+    [InlineData(StartMode.FromComputer, 1, 0)]
+    [InlineData(StartMode.Scheduled, 0, 2)]
+    public async Task StartMode_sets_vendor_register_bits(StartMode mode, int bit0, int bit1)
     {
         var (device, mock) = NewDevice();
-        await device.SetStartAsync(StartMode.Button);
-        Assert.Equal(0, mock[Registers.Reg.StartModeBit0]); // 2 & 1 == 0
-        Assert.Equal(2, mock[Registers.Reg.StartModeBit1]); // 2 & 2 == 2
+        await device.SetStartAsync(mode);
+        Assert.Equal(bit0, mock[Registers.Reg.StartModeBit0]);
+        Assert.Equal(bit1, mock[Registers.Reg.StartModeBit1]);
+    }
+
+    [Theory]
+    [InlineData((ushort)0x0600, StartMode.Button)]        // real unit after a Button-mode write
+    [InlineData((ushort)0x0601, StartMode.FromComputer)]
+    [InlineData((ushort)0x0602, StartMode.Scheduled)]     // real unit as found (start 2025-08-31)
+    public async Task StartMode_decodes_vendor_values_from_reg0(ushort reg0, StartMode expected)
+    {
+        var (device, mock) = NewDevice();
+        mock[Registers.Reg.State] = reg0;
+        mock.Load(Registers.Reg.StartTime, 0x07E9, 0x081F, 0x0900, 0x0000);   // real unit: 2025-08-31 09:00:00
+        Assert.Equal(expected, (await device.ReadLoggingConfigAsync()).StartMode);
+    }
+
+    [Fact]
+    public async Task Start_now_switches_to_FromComputer_and_reports_previous_mode()
+    {
+        var (device, mock) = NewDevice();
+        mock[Registers.Reg.State] = 0x0600;   // Button mode: the device would ignore reg 82
+
+        var previous = await device.StartLoggingNowAsync();
+
+        Assert.Equal(StartMode.Button, previous);
+        Assert.Equal(1, mock[Registers.Reg.StartModeBit0]);
+        Assert.Equal(0, mock[Registers.Reg.StartModeBit1]);
+        Assert.Equal(1, mock[Registers.Reg.Logging]);
     }
 
     [Fact]

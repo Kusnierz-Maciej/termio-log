@@ -10,7 +10,7 @@ relying on a write.
 
 | Reg(s) | Name                     | Type / encoding | Notes |
 |--------|--------------------------|-----------------|-------|
-| 0      | Logger state / flags     | word; bits in **low byte**: bit0–1 start-mode, bit2 logging on, bit3 wrap-around. **High byte undecoded:** this unit reads `0x06` (bits 9 and 10) while its display shows both ↑ and ↓ alarm arrows; the bits stay set when the live temperature is moved inside the thresholds → *likely latched alarm flags* (unconfirmed; vendor app never reads them) | ✅ also the base for `StartLog`, `Logging`, `WrapArround` reads |
+| 0      | Logger state / flags     | word; bits in **low byte**: bit0–1 start-mode, bit2 logging on, bit3 wrap-around. **High byte: latched alarm arrows** (verified 2026-12-04): bit 10 `0x0400` = ↑ went above max, bit 9 `0x0200` = ↓ went below min. Set when the live temperature is outside a threshold — also while **not** recording; checked periodically (re-latched ~1 min after a reset, not instantly). Stay set when the temperature comes back. Cleared by starting a new recording, or by writing reg 0 with the high byte cleared and the low byte unchanged (fn 16; verified, nothing else changed) — `alarms reset`. Vendor app never reads or clears them; we show them in `info`/`live`/`alarms get` | ✅ also the base for `StartLog`, `Logging`, `WrapArround` reads |
 | 1      | Clock: year              | `ushort` year | ✅ |
 | 1(+1)..4 | Clock: date & time     | reg1=year, reg2=`MakeWord(month, day)`, reg3=`MakeWord(hour, minute)`, reg4=`MakeWord(second, _)` | ✅ clock parameter spans regs **1–4** |
 | 5–8    | Recording start date/time | same layout as clock (year, mon/day, hr/min, sec) | start of registration |
@@ -23,7 +23,7 @@ relying on a write.
 | 20–21  | Upper threshold (temp/hum) | double word, temp+hum packed | alarm max |
 | 22     | Firmware version         | word | factory / display |
 | 23     | Battery status / log counter base | word | `CParBatteryStatus` & `CParLogCounter` both read @23. **Battery % = high byte** (verified: 0x6400 = 100 % on device display) |
-| 25–27  | Production date          | BCD bytes: year = `MakeWord(r25.Lo, r26.Hi)` (4 digits), month = r26.Lo, day = r27.Hi | ✅ `Codec.DecodeProductionDate`; this unit = 2019-03-13 |
+| 25–27  | Production date          | BCD bytes: year = `MakeWord(r25.Lo, r26.Hi)` (4 digits), month = r26.Lo, day = r27.Hi | ✅ `Codec.DecodeProductionDate`; this unit = 2019-03-13. **Note:** r25.Hi changed `0x03` → `0x13` after several record start/stops on 2026-12-04 — not part of the date; meaning unknown |
 | 28     | Activation status        | word; **`0x55AA` (21930) = NOT activated**, anything else = activated | ✅ (`AA 55` appears near end of dump) |
 
 ### Temp/Humidity packing (regs 15–16, 18–21)
@@ -43,6 +43,7 @@ Two 16-bit words form one 32-bit value (`MakeLong(word0, word1)`):
 | 256–277 | Logger name       | 22 words = 44 bytes UTF-8 (`HiByte` then `LoByte` per word) | written in 4-word chunks (regs 256, 260, 264, 268, 272, +2) |
 | 280–282 | Serial number     | words | provenance |
 | 283–284 | Activation date   | BCD bytes: year = `r283.Lo + 0x2000` (two-digit year → 20yy), month = r284.Hi, day = r284.Lo | ✅ `Codec.DecodeActivationDate`; this unit = 2019-03-13 |
+| 289–290.Hi | Firmware copy of the write index | same packed value as regs 11–12 (seen `0028 CB..` → `0000 03..` after a new recording) | read-only, informational |
 | 295.Lo–299 | Firmware copy of thresholds | byte stream starting at reg 295's **low byte** = regs 18–21 (shifted by one byte). Updated by the firmware when thresholds are written (verified 2026-12-04: 1/9 °C → `00 20 00 00 01 20 00 00`, and back). Neighbouring regs 289–295 look like a similar copy of the logging config (start time, interval) | read-only, informational |
 | 300     | Temp calibration offset  | word; value = `(Lo − 128) / 10` (signed tenths, +128 bias), Hi byte not part of it and **kept on write**; **Lo `0xFF` = not set** (erased; this unit reads `0xFFFF`). Vendor range ±10. **Verified 2026-12-04:** vendor app wrote −0.5 → we read `0xFF7B` = −0.5 (Hi kept). Vendor app shows an empty box for `0xFF`. `calibrate save --unset` writes Lo `0xFF` back | service — hidden "Korekta" tab (Ctrl+Shift+S); written with fn 16 |
 | 301     | Humidity calibration offset | word; same encoding as reg 300 | service; humidity models only |
@@ -53,12 +54,10 @@ Two 16-bit words form one 32-bit value (`MakeLong(word0, word1)`):
 |-----|-------------------|-------------|--------|
 | 80  | Start-mode bit 0  | `startMode & 1` | part of start-on-button vs immediate |
 | 81  | Start-mode bit 1  | `startMode & 2` | " |
-| 82  | Logging on/off    | `1` = start logging now, `0` = stop now | |
+| 82  | Logging on/off    | `1` = start logging now, `0` = stop now | start only works in start mode 1 (from computer) |
 | 83  | Wrap-around       | `1` = overwrite oldest when full, `0` = stop when full | |
 
-> Start mode (`CParStartLog`) is a 2-bit field (`& 3`): combinations select immediate start,
-> start at scheduled time, and/or start on the physical button. Confirm the exact mapping of
-> the two bits against the device UI before exposing labelled options.
+> Start mode (`CParStartLog`) is a 2-bit field (`& 3`); mapping in "Start mode" below.
 
 ## Writing the clock (set device time)
 
@@ -94,11 +93,13 @@ From the UI radio labels (`FormStartRegistration` / MainForm):
 
 | mode | meaning |
 |------|---------|
-| 0    | **Start directly from the computer** (immediate) — "Bezpośrednio z komputera" |
-| 1    | **Start at a scheduled time** — "O ustalonym czasie" (uses the start date/time at regs 5–8) |
-| 2    | **Start with the physical button on the logger** — "Przyciskiem na loggerze" |
+| 0    | **Start with the physical button on the logger** — "Przyciskiem na loggerze" (`radioButton0`) |
+| 1    | **Start directly from the computer** — "Bezpośrednio z komputera" (`radioButton1`; MainForm shows the Start button only in this mode) |
+| 2    | **Start at a scheduled time** — "O ustalonym czasie" (uses the start date/time at regs 5–8) |
 
-> So "set recording to start on button" = write start mode **2** (reg80=0, reg81=2).
+> Corrected 2026-12-04 (the table previously had 0/1/2 as computer/scheduled/button). Verified
+> on hardware: in Button mode (0) the device ignores reg 82 = 1; `log start` therefore switches
+> to mode 1 first. This unit was found in mode 2 (scheduled, start 2025-08-31 09:00).
 
 ## Wrap-around (reg 83) — RESOLVED
 

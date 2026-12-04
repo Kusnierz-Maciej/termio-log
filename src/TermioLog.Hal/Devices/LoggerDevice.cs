@@ -81,8 +81,14 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     public virtual Task SetMemoryFullPolicyAsync(MemoryFullPolicy policy, CancellationToken ct = default)
         => Task.Run(() => Modbus.WriteSingleRegister(Reg.WrapAround, (ushort)policy), ct);
 
-    public virtual Task StartLoggingNowAsync(CancellationToken ct = default)
-        => Task.Run(() => Modbus.WriteSingleRegister(Reg.Logging, 1), ct);
+    public virtual async Task<StartMode> StartLoggingNowAsync(CancellationToken ct = default)
+    {
+        var previous = (await ReadLoggingConfigAsync(ct).ConfigureAwait(false)).StartMode;
+        if (previous != StartMode.FromComputer)
+            await SetStartAsync(StartMode.FromComputer, ct: ct).ConfigureAwait(false);
+        await Task.Run(() => Modbus.WriteSingleRegister(Reg.Logging, 1), ct).ConfigureAwait(false);
+        return previous;
+    }
 
     public virtual Task StopLoggingNowAsync(CancellationToken ct = default)
         => Task.Run(() => Modbus.WriteSingleRegister(Reg.Logging, 0), ct);
@@ -165,6 +171,14 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         Modbus.WriteMultipleRegisters(Reg.TempCorrection, [Codec.EncodeCorrectionNotSet(current[0])]);
         if (HasHumidity)
             Modbus.WriteMultipleRegisters(Reg.HumCorrection, [Codec.EncodeCorrectionNotSet(current[1])]);
+    }, ct);
+
+    public virtual Task ResetAlarmsAsync(CancellationToken ct = default) => Task.Run(() =>
+    {
+        ushort state = Modbus.ReadHoldingRegisters(Reg.State, 1)[0];
+        if ((state & 0x0004) != 0)
+            throw new InvalidOperationException("Recording is running; stop it before resetting the alarm arrows.");
+        Modbus.WriteMultipleRegisters(Reg.State, [(ushort)(state & 0x00FF)]);
     }, ct);
 
     public virtual Task<int> ReadStoredSampleCountAsync(CancellationToken ct = default) => Task.Run(() =>

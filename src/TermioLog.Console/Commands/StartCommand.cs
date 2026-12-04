@@ -8,7 +8,7 @@ internal static class StartCommand
 {
     public static Command Create()
     {
-        var mode = new Option<StartMode>("--mode") { Description = "FromComputer | Scheduled | Button.", Required = true };
+        var mode = new Option<StartMode>("--mode") { Description = "Button | FromComputer | Scheduled.", Required = true };
         var at = new Option<string?>("--at") { Description = "Scheduled start time (yyyy-MM-dd HH:mm:ss), for --mode Scheduled." };
         var cmd = new Command("start", "Configure how recording begins.") { mode, at };
         cmd.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>

@@ -44,8 +44,13 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       identical to the original backup apart from the clock). `calibrate save --temp -2.5`
       (`0xFF67`) and `thresholds set` 1..9 °C verified on hardware and in the vendor app on
       Windows, then restored.
-- [ ] Confirm reg 0 high-byte bits 9/10 as latched ↑/↓ alarm flags (needs a short new recording
-      — download the stored log first), then expose them in `info`/`live`.
+- [x] Reg 0 high-byte bits 10/9 = latched ↑/↓ alarm arrows (verified with short recordings at
+      10 s: max below room → ↑ only, min above room → ↓ only; a new recording clears them).
+      Shown in `info`/`live`; `alarms get/reset` clears them by rewriting reg 0's low byte only
+      (verified on hardware, refused while recording). Alarms are evaluated without recording too.
+- [x] Start-mode enum corrected to the vendor numbering (0 button, 1 computer, 2 scheduled);
+      `log start` switches to FromComputer first (the device ignores reg 82 in button mode),
+      says so, and confirms the device reports recording.
 - [x] Real device: reads (info/clock/name/interval/capacity) + `name set` verified; write fixes
       (2 ms byte pacing, ≤4 registers per write) and battery decode (high byte of reg 23).
 - [x] **Batched `download`** (reg 144, count 0 → 62-sample batches, ~3 min for full memory),

@@ -46,7 +46,7 @@ Solution `src/TermioLog.slnx`, .NET 10 / C# 14:
   hand-rolled `CsvSampleExporter`. References HAL for the record types only.
 - **`TermioLog.Console`** — one file per verb in `Commands/` (shared options + device helper in
   `DeviceCommand.cs`). System.CommandLine 3.0 verbs: `info`, `live`, `clock get/set`,
-  `name get/set`, `interval get/set`, `start`, `log start/stop`, `wrap`, `capacity`,
+  `name get/set`, `interval get/set`, `start`, `log start/stop`, `wrap`, `capacity`, `thresholds`, `calibrate`, `alarms`,
   `download --out`. Global `--mock` (offline seeded device) and `--device <productName>`.
 - **`TermioLog.Hal.Tests`** — xUnit; CRC vector, BCD round-trips, clock decode, write→read
   round-trips, capacity math.

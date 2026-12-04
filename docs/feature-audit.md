@@ -14,7 +14,7 @@ The app has four tabs: **Pomiary** (Measurements), **Rejestracja** (Registration
 | Connect to device              | ✅ | Open HID "Logger", read config blocks (regs 0–28, 256–345) |
 | Set device name                | ✅ | Measurements tab → name field → write regs 256–277 (UTF-8) |
 | Set device time                | ✅ | Measurements tab → clock → write regs 1–4 |
-| Set recording start/end time   | ◑ | **Start** time: regs 5–8 + start-mode 1 ("scheduled"). **End** time is *not* a register — recording ends when memory fills or logging is stopped. "End time" must be derived (start + interval×count) or implemented as stop-at-time in host software. |
+| Set recording start/end time   | ◑ | **Start** time: regs 5–8 + start-mode 2 ("scheduled"). **End** time is *not* a register — recording ends when memory fills or logging is stopped. "End time" must be derived (start + interval×count) or implemented as stop-at-time in host software. |
 | Set recording to start on button | ✅ | Registration tab → "Przyciskiem na loggerze" = start mode **2** (regs 80/81) |
 | Start recording now            | ✅ | "Start" button → logging reg 82 = 1 (with start mode 0 = from computer) |
 | End recording now              | ✅ | "Stop" button → logging reg 82 = 0 |

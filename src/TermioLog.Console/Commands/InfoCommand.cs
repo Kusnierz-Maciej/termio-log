@@ -22,6 +22,7 @@ internal static class InfoCommand
             System.Console.WriteLine($"Humidity:    {info.HasHumidity}");
             System.Console.WriteLine($"Clock:       {clock:yyyy-MM-dd HH:mm:ss}");
             System.Console.WriteLine($"Battery:     {live.BatteryPercent} %");
+            System.Console.WriteLine($"Alarms:      {Alarms.Describe(live)}");
         }));
         return cmd;
     }

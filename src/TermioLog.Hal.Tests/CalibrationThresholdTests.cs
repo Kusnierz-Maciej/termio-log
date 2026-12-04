@@ -191,6 +191,45 @@ public class CalibrationThresholdTests
             () => device.SetThresholdsAsync(new Thresholds(min, max, null, null)));
     }
 
+    // ---- latched alarm flags (reg 0 high byte), mapping verified on hardware ----
+
+    [Theory]
+    [InlineData((ushort)0x0602, true, true)]    // as found: display showed ↑ and ↓
+    [InlineData((ushort)0x0405, true, false)]   // recording, max 20 °C at 24 °C room: ↑ only
+    [InlineData((ushort)0x0205, false, true)]   // recording, min 30 °C at 24 °C room: ↓ only
+    [InlineData((ushort)0x0005, false, false)]  // fresh recording inside thresholds
+    public async Task Alarm_arrows_decode_from_reg0_high_byte(ushort reg0, bool above, bool below)
+    {
+        var mock = new MockTransport();
+        mock[Reg.State] = reg0;
+        var live = await new LoggerDevice(new ModbusClient(mock)).ReadLiveAsync();
+        Assert.Equal(above, live.WentAboveMax);
+        Assert.Equal(below, live.WentBelowMin);
+    }
+
+    [Fact]
+    public async Task Alarm_reset_clears_only_the_high_byte_of_reg0()
+    {
+        var mock = new MockTransport();
+        mock[Reg.State] = 0x0602;   // as on the real unit: scheduled mode, ↑ and ↓ latched
+        var device = new LoggerDevice(new ModbusClient(mock));
+
+        await device.ResetAlarmsAsync();
+
+        Assert.Equal(0x0002, mock[Reg.State]);   // matches the hardware result
+    }
+
+    [Fact]
+    public async Task Alarm_reset_is_refused_while_recording()
+    {
+        var mock = new MockTransport();
+        mock[Reg.State] = 0x0605;
+        var device = new LoggerDevice(new ModbusClient(mock));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => device.ResetAlarmsAsync());
+        Assert.Equal(0x0605, mock[Reg.State]);
+    }
+
     private static ushort[] Pack(float temp, float hum)
     {
         uint packed = (uint)(Codec.EncodeTempHum((decimal)temp) << 17) | ((Codec.EncodeTempHum((decimal)hum) & 0x1FFFu) << 4);

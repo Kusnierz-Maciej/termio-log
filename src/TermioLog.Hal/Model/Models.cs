@@ -1,14 +1,18 @@
 namespace TermioLog.Hal.Model;
 
-/// <summary>How a logging run begins.</summary>
+/// <summary>
+/// How a logging run begins: the 2-bit field in reg 0's low byte (written via regs 80/81).
+/// Values match the vendor app (<c>FormStartRegistration</c> radio buttons and the MainForm
+/// status text) and were confirmed on hardware: in Button mode the device ignores reg 82.
+/// </summary>
 public enum StartMode
 {
-    /// <summary>Started immediately from the computer.</summary>
-    FromComputer = 0,
-    /// <summary>Starts at a scheduled date/time (regs 5-8).</summary>
-    Scheduled = 1,
-    /// <summary>Starts when the physical button on the logger is pressed.</summary>
-    Button = 2,
+    /// <summary>Starts when the physical button on the logger is pressed ("Przyciskiem na loggerze").</summary>
+    Button = 0,
+    /// <summary>Started from the computer, via reg 82 ("Bezpośrednio z komputera").</summary>
+    FromComputer = 1,
+    /// <summary>Starts at a scheduled date/time, regs 5–8 ("O ustalonym czasie").</summary>
+    Scheduled = 2,
 }
 
 /// <summary>What happens when memory fills.</summary>
@@ -25,7 +29,14 @@ public readonly record struct Sample(int Index, DateTime Timestamp, float Temper
 
 /// <summary>Live instantaneous reading plus device state.</summary>
 /// <param name="BatteryPercent">Battery level, 0–100 %.</param>
-public readonly record struct LiveReading(float Temperature, float? Humidity, ushort StateWord, int BatteryPercent);
+public readonly record struct LiveReading(float Temperature, float? Humidity, ushort StateWord, int BatteryPercent)
+{
+    /// <summary>↑ on the display: the temperature went above the upper threshold (latched until a new recording starts or an alarm reset).</summary>
+    public bool WentAboveMax => (StateWord & Registers.Reg.StateAboveMax) != 0;
+
+    /// <summary>↓ on the display: the temperature went below the lower threshold (latched until a new recording starts or an alarm reset).</summary>
+    public bool WentBelowMin => (StateWord & Registers.Reg.StateBelowMin) != 0;
+}
 
 /// <summary>Alarm thresholds. Humidity values are null on temperature-only models.</summary>
 public readonly record struct Thresholds(

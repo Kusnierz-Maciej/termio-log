@@ -40,4 +40,10 @@ public static class Reg
 
     // Magic value at Activation register meaning "not activated".
     public const ushort NotActivatedMagic = 0x55AA;
+
+    // Latched alarm flags in reg 0's high byte (the ↑/↓ arrows on the display). Verified on
+    // hardware: set when the temperature crosses a threshold, also while not recording; cleared
+    // only when a new recording starts. Not read by the vendor app.
+    public const ushort StateAboveMax = 0x0400;   // bit 10: ↑ went above the upper threshold
+    public const ushort StateBelowMin = 0x0200;   // bit 9:  ↓ went below the lower threshold
 }

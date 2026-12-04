@@ -28,7 +28,12 @@ public interface ILoggerDevice : IAsyncDisposable
     Task SetIntervalAsync(TimeSpan interval, CancellationToken ct = default);
     Task SetStartAsync(StartMode mode, DateTime? scheduledStart = null, CancellationToken ct = default);
     Task SetMemoryFullPolicyAsync(MemoryFullPolicy policy, CancellationToken ct = default);
-    Task StartLoggingNowAsync(CancellationToken ct = default);
+    /// <summary>
+    /// Start recording now. The device only honours this in <see cref="StartMode.FromComputer"/>
+    /// mode, so any other mode is switched to FromComputer first. Returns the start mode the
+    /// device was in before, so callers can tell the user when it was changed.
+    /// </summary>
+    Task<StartMode> StartLoggingNowAsync(CancellationToken ct = default);
     Task StopLoggingNowAsync(CancellationToken ct = default);
 
     Task<Thresholds> ReadThresholdsAsync(CancellationToken ct = default);
@@ -42,6 +47,13 @@ public interface ILoggerDevice : IAsyncDisposable
     /// Humidity is only touched on humidity models.
     /// </summary>
     Task UnsetCalibrationAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Clear the latched ↑/↓ alarm arrows without starting a recording: rewrites reg 0 with its
+    /// high byte cleared and its low byte (start mode, logging, wrap) unchanged. Not something the
+    /// vendor app does; verified on hardware while not recording, so refused while recording.
+    /// </summary>
+    Task ResetAlarmsAsync(CancellationToken ct = default);
 
     Task<int> ReadStoredSampleCountAsync(CancellationToken ct = default);
 
