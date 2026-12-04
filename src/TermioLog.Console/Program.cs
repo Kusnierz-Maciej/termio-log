@@ -11,6 +11,7 @@ internal static class Program
         root.Add(DeviceCommand.MockOption);
         root.Add(DeviceCommand.DeviceOption);
 
+        root.Add(TestCommand.Create());
         root.Add(InfoCommand.Create());
         root.Add(LiveCommand.Create());
         root.Add(ClockCommand.Create());

@@ -1,4 +1,4 @@
-using TermioLog.Hal.Devices;
+﻿using TermioLog.Hal.Devices;
 using TermioLog.Hal.Registers;
 using TermioLog.Hal.Transport;
 
@@ -12,9 +12,12 @@ internal static class DeviceConnection
 {
     public static async Task<ILoggerDevice> OpenAsync(bool mock, string productName, CancellationToken ct)
     {
-        IHidTransport transport = mock ? CreateSeededMock() : new HidSharpTransport();
+        IHidTransport transport = CreateTransport(mock);
         return await LoggerDeviceFactory.CreateAsync(transport, productName, ct).ConfigureAwait(false);
     }
+
+    /// <summary>The raw transport, unopened: the seeded mock or the real HID device.</summary>
+    public static IHidTransport CreateTransport(bool mock) => mock ? CreateSeededMock() : new HidSharpTransport();
 
     /// <summary>
     /// A mock preloaded from the real 29-register capture (see docs/protocol.md) plus a plausible

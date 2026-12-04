@@ -63,6 +63,8 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] CSV: log-stream decode matches the vendor decoder; verified with a real download.
 - [x] Release pipeline (`.github/workflows/release.yml`, `/create-release`): a `v*` tag publishes
       a self-contained, trimmed single-file `termiolog` per platform to a GitHub release.
+- [x] `test` command: read-only link check (1- and 29-register reads, no retries) that tells
+      not found / no reply / byte loss apart and suggests a fix; verified on hardware via a hub.
 - [ ] Test the **trimmed Windows build** (`win-x64`) on the real device. HidSharp reports trim
       warnings (IL2104); the trimmed osx-arm64 build is verified on hardware (all read
       commands + `download`, 2026-12-04).

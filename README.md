@@ -22,13 +22,14 @@ Protocol notes are in [`docs/`](docs/).
   may work, but nobody has checked.
 - On Apple Silicon Macs, connect the logger through a USB hub or dock. A USB-A to USB-C adapter
   is not enough, not even Apple's: plugged in directly or through an adapter, the logger drops
-  bytes, and every command fails with "No valid response".
+  bytes, and every command fails with "No valid response". `termiolog test` checks this.
 - Use it at your own risk. Write down your logger's settings before you change them.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
+| `test [--rounds N]` | Check the USB link to the logger (read-only) and suggest a fix |
 | `info` | Show device identity, clock, battery and alarm state |
 | `live [--watch]` | Show the current temperature / humidity |
 | `clock get` / `clock set --to … \| --now` | Read or set the device clock |
@@ -59,6 +60,10 @@ tar xzf termiolog-v1.0.0-osx-arm64.tar.gz
 xattr -d com.apple.quarantine termiolog   # macOS: only if it was downloaded with a browser
 ./termiolog info
 ```
+
+**Apple Silicon Macs: connect the logger through a USB hub or dock.** A plain USB-A to USB-C
+adapter is not enough (not even Apple's): without a hub in between the logger loses bytes and
+nothing works. Run `./termiolog test` to check the connection.
 
 The binary isn't signed by Apple, so macOS blocks it after a browser download until you remove
 the quarantine flag as shown above.
