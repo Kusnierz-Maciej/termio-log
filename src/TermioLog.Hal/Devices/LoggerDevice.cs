@@ -121,30 +121,54 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     public virtual Task<int> ReadStoredSampleCountAsync(CancellationToken ct = default) => Task.Run(() =>
         (int)DecodePackedIndex(Modbus.ReadHoldingRegisters(Reg.WriteIndex, 2)), ct);
 
+    /// <summary>Consecutive failed batches tolerated (each followed by a re-seek) before giving up.</summary>
+    protected const int MaxBatchFailures = 3;
+
+    /// <summary>
+    /// Stream all stored samples, mirroring the vendor app (LogsManager): set readIndex = 1, then
+    /// repeatedly read reg 144 with count 0 — the device answers with a batch (62 samples on the
+    /// tested unit, ~1 s each) and advances readIndex itself. On a failed batch we cannot know
+    /// whether the device advanced, so we re-seek readIndex to the next missing sample (the
+    /// vendor's "resume") instead of resending blindly. Timestamps: start time (regs 5–8) plus
+    /// interval × position, as the vendor app does.
+    /// </summary>
     public virtual async IAsyncEnumerable<Sample> DownloadAsync(
         IProgress<DownloadProgress>? progress = null,
         [EnumeratorCancellation] CancellationToken ct = default)
     {
         int total = await ReadStoredSampleCountAsync(ct).ConfigureAwait(false);
         var config = await ReadLoggingConfigAsync(ct).ConfigureAwait(false);
-        DateTime start = config.ScheduledStart ?? await ReadClockAsync(ct).ConfigureAwait(false);
+        DateTime start = await Task.Run(() =>
+            DecodeDateTime(Modbus.ReadHoldingRegisters(Reg.StartTime, 4)), ct).ConfigureAwait(false);
 
-        // Rewind to the first record.
         await Task.Run(() => WritePackedIndex(Reg.ReadIndex, 1), ct).ConfigureAwait(false);
 
-        for (int i = 0; i < total; i++)
+        int got = 0, failures = 0;
+        while (got < total)
         {
             ct.ThrowIfCancellationRequested();
-            int index = i;
-            Sample sample = await Task.Run(() =>
+            ushort[] words;
+            try
             {
-                var words = Modbus.ReadHoldingRegisters(Reg.LogStream, 2);
-                var (temp, hum) = DecodeTempHumPair(words[0], words[1]);
-                return new Sample(index + 1, start + config.Interval * index, temp, HasHumidity ? hum : null);
-            }, ct).ConfigureAwait(false);
+                words = await Task.Run(() => Modbus.ReadStream(Reg.LogStream), ct).ConfigureAwait(false);
+                failures = 0;
+            }
+            catch (ModbusException) when (++failures <= MaxBatchFailures)
+            {
+                uint resumeAt = (uint)got + 1;
+                await Task.Run(() => WritePackedIndex(Reg.ReadIndex, resumeAt), ct).ConfigureAwait(false);
+                continue;
+            }
 
-            progress?.Report(new DownloadProgress(i + 1, total));
-            yield return sample;
+            if (words.Length < 2) break; // device has nothing more to give
+
+            for (int w = 0; w + 1 < words.Length && got < total; w += 2)
+            {
+                var (temp, hum) = DecodeTempHumPair(words[w], words[w + 1]);
+                yield return new Sample(got + 1, start + config.Interval * got, temp, HasHumidity ? hum : null);
+                got++;
+            }
+            progress?.Report(new DownloadProgress(got, total));
         }
     }
 
@@ -279,7 +303,9 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         ushort hi = index.HiWord();
         ushort lo = index.LoWord();
         ushort w0 = Codec.MakeWord(hi.LoByte(), lo.HiByte());
-        ushort w1 = Codec.MakeWord(lo.LoByte(), 0);
+        // Keep reg+1's low byte as-is, like the vendor's CReadIndex.WriteToPLC.
+        byte keep = Modbus.ReadHoldingRegisters((ushort)(address + 1), 1)[0].LoByte();
+        ushort w1 = Codec.MakeWord(lo.LoByte(), keep);
         Modbus.WriteMultipleRegisters(address, [w0, w1]);
     }
 }

@@ -20,9 +20,25 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
             (byte)(address >> 8), (byte)(address & 0xFF),
             (byte)(count >> 8), (byte)(count & 0xFF),
         });
-        var response = Exchange(request, expectedFunction: 3, expectedLength: 5 + count * 2);
+        var response = Exchange(request, expectedFunction: 3);
         int byteCount = response[2];
         var regs = new ushort[byteCount / 2];
+        for (int i = 0; i < regs.Length; i++)
+            regs[i] = (ushort)((response[3 + i * 2] << 8) | response[3 + i * 2 + 1]);
+        return regs;
+    }
+
+    public ushort[] ReadStream(ushort address)
+    {
+        var request = BuildRequest(stackalloc byte[6]
+        {
+            RequestSlave, 3,
+            (byte)(address >> 8), (byte)(address & 0xFF),
+            0, 0,
+        });
+        var response = Exchange(request, expectedFunction: 3, maxRetries: 0,
+            firstByteTimeout: _opt.StreamFirstByteTimeout);
+        var regs = new ushort[response[2] / 2];
         for (int i = 0; i < regs.Length; i++)
             regs[i] = (ushort)((response[3 + i * 2] << 8) | response[3 + i * 2 + 1]);
         return regs;
@@ -87,40 +103,46 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
     /// Send a request and read its reply, resending on timeout/garbled reply (a dropped frame
     /// gets no reply). Safe for register reads/writes: rewriting the same values is idempotent.
     /// </summary>
-    private byte[] Exchange(byte[] request, byte expectedFunction, int expectedLength)
+    private byte[] Exchange(byte[] request, byte expectedFunction, int? expectedLength = null,
+        int? maxRetries = null, TimeSpan? firstByteTimeout = null)
     {
+        int retries = maxRetries ?? _opt.MaxRetries;
         Exception? last = null;
-        for (int attempt = 0; attempt <= _opt.MaxRetries; attempt++)
+        for (int attempt = 0; attempt <= retries; attempt++)
         {
             try
             {
                 transport.Purge();
                 transport.Write(request);
-                return ReadResponse(expectedFunction, expectedLength);
+                return ReadResponse(expectedFunction, expectedLength, firstByteTimeout ?? _opt.FirstByteTimeout);
             }
             catch (ModbusException ex)
             {
                 last = ex;
             }
         }
-        throw new ModbusException($"No valid response after {_opt.MaxRetries + 1} attempts.", last);
+        throw new ModbusException($"No valid response after {retries + 1} attempt(s).", last);
     }
 
     /// <summary>
-    /// Read one reply. Completes as soon as the expected length (or a 5-byte exception reply)
-    /// has arrived; otherwise falls back to an inter-byte silence gap, like the vendor app.
+    /// Read one reply. Completes as soon as the expected length has arrived — fixed for writes,
+    /// taken from the byte-count field for reads, 5 bytes for an exception reply — otherwise
+    /// falls back to an inter-byte silence gap, like the vendor app.
     /// </summary>
-    private byte[] ReadResponse(byte expectedFunction, int expectedLength)
+    private byte[] ReadResponse(byte expectedFunction, int? fixedLength, TimeSpan firstByteTimeout)
     {
-        var buffer = new List<byte>(expectedLength);
+        var buffer = new List<byte>(fixedLength ?? 256);
+        int expectedLength = fixedLength ?? int.MaxValue;
 
-        int first = transport.ReadByte(_opt.FirstByteTimeout);
+        int first = transport.ReadByte(firstByteTimeout);
         if (first < 0) throw new ModbusException("Timed out waiting for response.");
         buffer.Add((byte)first);
 
         while (buffer.Count < expectedLength)
         {
             if (buffer.Count == 5 && buffer[1] == (expectedFunction | 0x80)) break; // exception reply
+            if (buffer.Count == 3 && fixedLength is null && buffer[1] == expectedFunction)
+                expectedLength = 5 + buffer[2]; // slave, fn, byteCount, data..., crc
             int b = transport.ReadByte(_opt.InterByteTimeout);
             if (b < 0) break;
             buffer.Add((byte)b);
@@ -133,6 +155,9 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
             throw new ModbusException($"Device returned Modbus exception code {frame[2]}.");
         if (frame[1] != expectedFunction)
             throw new ModbusException($"Unexpected function 0x{frame[1]:X2} (wanted 0x{expectedFunction:X2}).");
+
+        if (fixedLength is null && frame[1] == expectedFunction && frame.Length != 5 + frame[2])
+            throw new ModbusException($"Length mismatch ({frame.Length} bytes, byte count {frame[2]}).");
 
         ushort wantCrc = (ushort)(frame[^2] | (frame[^1] << 8));
         ushort gotCrc = ModbusCrc16.Calc(frame.AsSpan(0, frame.Length - 2));
@@ -150,6 +175,9 @@ public sealed class ModbusOptions
     /// <summary>Max registers per function-16 frame; the Logger drops longer frames.</summary>
     public int MaxRegistersPerWrite { get; init; } = 4;
     public TimeSpan FirstByteTimeout { get; init; } = TimeSpan.FromMilliseconds(900);
+
+    /// <summary>First-byte wait for stream batches; the Logger needs ~730 ms before replying.</summary>
+    public TimeSpan StreamFirstByteTimeout { get; init; } = TimeSpan.FromSeconds(3);
     /// <summary>
     /// Silence that ends a reply when the expected length was not reached. Vendor app uses 900 ms;
     /// normally unused because replies complete on their expected length.

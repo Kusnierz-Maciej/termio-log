@@ -39,17 +39,18 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [ ] Add remaining verbs to the Console: `thresholds get/set`, `calibrate get/set`.
 - [x] Real device: reads (info/clock/name/interval/capacity) + `name set` verified; write fixes
       (2 ms byte pacing, ≤4 registers per write) and battery decode (high byte of reg 23).
-- [ ] **Batch the `download`** (reg 144) — currently ~50 samples/min, unusable on 10k samples.
+- [x] **Batched `download`** (reg 144, count 0 → 62-sample batches, ~3 min for full memory),
+      re-seek on failed batch, timestamps from start time (regs 5–8).
+- [x] Console verbs split into `Commands/` (one file per verb).
 - [ ] Verify every read/write against the **real device** (only `info`/`clock`/`capacity`
       paths are mock-verified; writes are unproven on hardware).
-- [ ] CSV: confirm the log-stream decode (reg 144) matches real stored records and timestamps.
+- [x] CSV: log-stream decode matches the vendor decoder; verified with a real download.
 
 ### Later
 - [ ] `TermioLog.ConsoleUi` (Terminal.Gui interactive app) reusing HAL + Application.
 - [ ] Graph viewer for the CSV (separate project — explicitly out of scope now).
 
 ## Known unknowns (need real hardware / vendor)
-- Exact **log-stream (reg 144) record format** — assumed one temp/hum double-word per sample.
 - **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.
 - **Production/activation date** BCD decoding (regs 25, 283+) — left unparsed for now.
 - **Device-type → humidity presence & capacity** mapping in `LoggerDeviceFactory` /

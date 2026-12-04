@@ -122,6 +122,36 @@ register write.
 
 ## Downloading data (get data from device)
 
+Verified on hardware 2026-12-04 (mirrors the vendor `LogsManager`):
+
+1. Read the stored count = write index (regs 11–12, packed) and the start time (regs 5–8).
+2. Write `readIndex (regs 13–14) = 1` (packed; keep reg 14's low byte as read).
+3. Repeatedly **read reg 144 with register count 0**. The device chooses the batch size:
+   **62 records (248 data bytes)** per reply on the tested unit, ~730 ms before the first byte
+   and ~1 s per batch in total (full 10443-sample memory ≈ 3 min; the vendor app is as slow).
+4. The device **advances readIndex by itself** after each batch (1 → 63 → 125 …). Therefore a
+   failed batch must not be resent blindly (it may have been served with the reply lost):
+   re-seek `readIndex = samplesSoFar + 1` and read again (= vendor "resume").
+5. Stop once `samplesSoFar >= writeIndex`; drop extra records in the last batch.
+6. Record = 2 words: `temp = Decode(w0 >> 1)`, `hum = Decode((MakeLong(w0, w1) >> 4) & 0x1FFF)`.
+   Timestamp = start time (regs 5–8) + interval × (index − 1), as the vendor app does.
+
+## Erasing data (remove data from device) — NOT A DISCRETE COMMAND
+
+**There is no erase/clear/format command in the reference app** — no button, menu, or register
+write for it. The stored-record count (write index, regs 11–12) resets when a **new
+registration run is started/activated** on the device, and old data is overwritten according
+to the wrap-around setting. So "remove data" is achieved indirectly by:
+
+- starting a fresh logging run (which resets the write index / overwrites), and/or
+- wrap-around = overwrite-oldest.
+
+If a true one-shot erase is required, it would need a firmware command this app does not use —
+treat it as **unsupported / needs vendor confirmation** rather than guessing a destructive
+register write.
+
+## Downloading data (get data from device)
+
 1. Read config blocks 1 & 2 (need name, type, serial, start time, interval, thresholds to
    build the file header).
 2. `readIndex (regs 13–14) = 1` to rewind to the first record.

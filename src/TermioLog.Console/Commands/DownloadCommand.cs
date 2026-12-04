@@ -23,8 +23,10 @@ internal static class DownloadCommand
 
             var info = device.Info;
             var config = await device.ReadLoggingConfigAsync(ct);
+            // Start = first sample's timestamp (logging start, regs 5–8), not only a scheduled start.
+            DateTime? start = samples.Count > 0 ? samples[0].Timestamp : null;
             var meta = new ExportMetadata(info.Name, info.SerialNumber, info.FirmwareVersion,
-                config.ScheduledStart, config.Interval, info.HasHumidity);
+                start, config.Interval, info.HasHumidity);
 
             await using var stream = file.Create();
             await new CsvSampleExporter().ExportAsync(meta, samples, stream, ct);

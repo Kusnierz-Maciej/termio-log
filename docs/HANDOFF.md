@@ -32,7 +32,7 @@ protocol generation and does not drive this hardware.
 - **Our docs** (`docs/`): `protocol.md`, `register-map.md`, `feature-audit.md`,
   `overview.md`, `design-proposal.md`, `roadmap.md`.
 
-## What exists (all builds clean; 15 tests passing)
+## What exists (all builds clean; 24 tests passing)
 
 Solution `src/TermioLog.slnx`, .NET 10 / C# 14:
 
@@ -43,7 +43,8 @@ Solution `src/TermioLog.slnx`, .NET 10 / C# 14:
   `DeviceCapacity` (this unit = 32000 samples).
 - **`TermioLog.Application`** — cross-cutting, non-HAL/non-UI. `ISampleExporter` +
   hand-rolled `CsvSampleExporter`. References HAL for the record types only.
-- **`TermioLog.Console`** — System.CommandLine 3.0 verbs: `info`, `live`, `clock get/set`,
+- **`TermioLog.Console`** — one file per verb in `Commands/` (shared options + device helper in
+  `DeviceCommand.cs`). System.CommandLine 3.0 verbs: `info`, `live`, `clock get/set`,
   `name get/set`, `interval get/set`, `start`, `log start/stop`, `wrap`, `capacity`,
   `download --out`. Global `--mock` (offline seeded device) and `--device <productName>`.
 - **`TermioLog.Hal.Tests`** — xUnit; CRC vector, BCD round-trips, clock decode, write→read
@@ -57,15 +58,13 @@ Try it offline: `dotnet run --project TermioLog.Console -- info --mock`
    `clock get`, `name get/set`, `interval get`, `capacity`; battery = high byte of reg 23.
    Writes needed two fixes (2 ms byte pacing on macOS, max 4 registers per write) — see
    protocol.md pitfalls. Still to verify: other writes (clock/interval/thresholds/start/log).
-   **`download` is unusably slow**: one 2-word read per sample ≈ 50 samples/min (10443 stored
-   ≈ 3.5 h). Fix: read reg 144 in batches like the vendor app (`LogsManager`,
-   `FormOdczyt.cs` in the vendor dump) — and check whether a reg-144 read advances a pointer
-   (then a lost reply + resend would skip a record; resend must re-seek readIndex instead).
+   **`download`** now reads reg 144 in device-sized batches (62 samples, ~1 s each) with
+   re-seek on failure — see register-map.md "Downloading data".
 2. **Spectre.Console** in the Console: tables for `info`/`capacity`/`thresholds`, a real
    progress bar for `download` (current text progress races because `Progress<T>` callbacks
    run on pool threads), colored success/error. Decision logged in roadmap.
 3. Add remaining verbs: `thresholds get/set`, `calibrate get/set` (HAL methods already exist).
-4. Confirm the **log-stream (reg 144) record format** against real stored data.
+4. Log-stream (reg 144) format confirmed against the vendor decoder and a real download.
 
 ## Known unknowns / cautions
 

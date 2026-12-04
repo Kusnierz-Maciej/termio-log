@@ -1,4 +1,5 @@
 using TermioLog.Hal.Modbus;
+using TermioLog.Hal.Registers;
 
 namespace TermioLog.Hal.Transport;
 
@@ -38,6 +39,21 @@ public sealed class MockTransport : IHidTransport
     public void Purge() { _rxFromHost.Clear(); _txToHost.Clear(); }
     public void Dispose() => Close();
 
+    /// <summary>Stored log records (two words each) served by the reg-144 stream.</summary>
+    public List<(ushort W0, ushort W1)> LogRecords { get; } = [];
+
+    /// <summary>Records per stream batch; the tested Logger returns 62.</summary>
+    public int StreamBatchSize { get; init; } = 62;
+
+    /// <summary>
+    /// Simulate the device serving the next N stream batches (its pointer advances) but the
+    /// reply getting lost on the way back — the case where a blind resend would skip data.
+    /// </summary>
+    public int DropNextStreamReplies { get; set; }
+
+    /// <summary>Set the write index (regs 11–12) to the number of stored records.</summary>
+    public void SyncWriteIndexToRecords() => SetPackedIndex(Reg.WriteIndex, (uint)LogRecords.Count);
+
     /// <summary>Simulate the device losing the next N request frames (no reply), as seen on macOS.</summary>
     public int DropNextFrames { get; set; }
 
@@ -65,7 +81,13 @@ public sealed class MockTransport : IHidTransport
             {
                 ushort count = (ushort)((_rxFromHost[4] << 8) | _rxFromHost[5]);
                 if (_rxFromHost.Count < 8) return;
-                Respond(BuildReadResponse(slave, addr, count));
+                if (addr == Reg.LogStream && count == 0)
+                {
+                    var batch = BuildStreamResponse(slave); // pointer advances regardless
+                    if (DropNextStreamReplies > 0) DropNextStreamReplies--;
+                    else Respond(batch);
+                }
+                else Respond(BuildReadResponse(slave, addr, count));
                 break;
             }
             case 6: // write single register
@@ -94,6 +116,35 @@ public sealed class MockTransport : IHidTransport
                 return;
         }
         _rxFromHost.Clear();
+    }
+
+    /// <summary>Like the device: serve a batch from readIndex (1-based) and advance it.</summary>
+    private byte[] BuildStreamResponse(byte slave)
+    {
+        uint readIndex = GetPackedIndex(Reg.ReadIndex);
+        int from = (int)Math.Max(readIndex, 1) - 1;
+        int n = Math.Clamp(LogRecords.Count - from, 0, StreamBatchSize);
+        var body = new List<byte>(3 + n * 4) { slave, 3, (byte)(n * 4) };
+        foreach (var (w0, w1) in LogRecords.Skip(from).Take(n))
+        {
+            body.Add(w0.HiByte()); body.Add(w0.LoByte());
+            body.Add(w1.HiByte()); body.Add(w1.LoByte());
+        }
+        SetPackedIndex(Reg.ReadIndex, (uint)(from + n + 1));
+        return [.. body];
+    }
+
+    // Index packing: hi = [0, w0.Hi], lo = [w0.Lo, w1.Hi]; w1.Lo is left untouched.
+    private uint GetPackedIndex(ushort address)
+    {
+        ushort w0 = _registers[address], w1 = _registers[address + 1];
+        return ((uint)w0.HiByte() << 16) | ((uint)w0.LoByte() << 8) | w1.HiByte();
+    }
+
+    private void SetPackedIndex(ushort address, uint index)
+    {
+        _registers[address] = (ushort)(((index >> 16) & 0xFF) << 8 | ((index >> 8) & 0xFF));
+        _registers[address + 1] = (ushort)((index & 0xFF) << 8 | _registers[address + 1].LoByte());
     }
 
     private byte[] BuildReadResponse(byte slave, ushort addr, ushort count)
