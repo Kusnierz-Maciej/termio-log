@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Abstractions;
 using Terminal.Gui.Drawing;
 using Terminal.Gui.ViewBase;
@@ -11,6 +12,22 @@ namespace TermioLog.ConsoleUi;
 internal static class Ui
 {
     public const string DateTimeFormat = "yyyy-MM-dd HH:mm:ss";
+
+    /// <summary>
+    /// Culture for date/time views: ISO dates and a 24-hour clock whatever the computer's region
+    /// (Terminal.Gui's editors and calendar otherwise follow it, e.g. 12/05/2026 09:30 AM).
+    /// </summary>
+    public static readonly CultureInfo DateCulture = MakeDateCulture();
+
+    private static CultureInfo MakeDateCulture()
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd";
+        culture.DateTimeFormat.DateSeparator = "-";   // the date field skips it while typing
+        culture.DateTimeFormat.LongTimePattern = "HH:mm:ss";
+        culture.DateTimeFormat.ShortTimePattern = "HH:mm";
+        return culture;
+    }
 
     /// <summary>Column where values start in a form (after the labels).</summary>
     public const int ValueColumn = 16;

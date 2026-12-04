@@ -15,7 +15,10 @@ internal sealed class RecordingScreen : Screen
 {
     private readonly Label _status, _stored, _estimate, _note;
     private readonly OptionSelector<StartMode> _mode;
-    private readonly TextField _at, _interval;
+    private readonly DateEditor _atDate;
+    private readonly TimeEditor _atTime;
+    private readonly Button _calendar;
+    private readonly TextField _interval;
     private readonly OptionSelector<MemoryFullPolicy> _memoryFull;
     private LoggingConfig? _loaded;
     private int _storedCount, _maxSamples;
@@ -35,7 +38,17 @@ internal sealed class RecordingScreen : Screen
             Labels = ["Button", "From computer", "Scheduled"],
             Width = Dim.Fill(),
         });
-        _at = f.Add("Start at", new TextField { Width = 21 });
+        // Date and time fields take digits only, so a start time cannot be malformed; the
+        // calendar is for picking a day with the mouse.
+        _atDate = f.Add("Start at", new DateEditor { Format = Ui.DateCulture.DateTimeFormat, Width = 11 });
+        _atTime = new TimeEditor { Format = Ui.DateCulture.DateTimeFormat, X = Pos.Right(_atDate) + 1, Width = 9 };
+        _calendar = new Button { Text = "_Calendar...", X = Pos.Right(_atTime) + 1, ShadowStyle = ShadowStyles.None };
+        _calendar.Accepting += (_, e) =>
+        {
+            e.Handled = true;
+            Shell.Post(PickDate);   // a modal run from inside the button's event does not show
+        };
+        _atDate.SuperView!.Add(_atTime, _calendar);
         _interval = f.Add("Interval", new TextField { Width = 12 });
         _memoryFull = f.Add("Memory full", new OptionSelector<MemoryFullPolicy>
         {
@@ -55,7 +68,8 @@ internal sealed class RecordingScreen : Screen
 
         _mode.ValueChanged += (_, _) => Edited();
         _memoryFull.ValueChanged += (_, _) => Edited();
-        _at.TextChanged += (_, _) => Edited();
+        _atDate.ValueChanged += (_, _) => Edited();
+        _atTime.ValueChanged += (_, _) => Edited();
         _interval.TextChanged += (_, _) => Edited();
     }
 
@@ -65,7 +79,7 @@ internal sealed class RecordingScreen : Screen
         (_mode.Value != c.StartMode
          || _memoryFull.Value != c.MemoryFull
          || _interval.Text.Trim() != c.Interval.ToString()
-         || (_mode.Value == StartMode.Scheduled && _at.Text.Trim() != AtText(c)));
+         || (_mode.Value == StartMode.Scheduled && At != DefaultAt(c)));
 
     public override async Task LoadAsync()
     {
@@ -85,7 +99,7 @@ internal sealed class RecordingScreen : Screen
             Ui.Color(_status, config.IsLogging ? ColorName16.BrightGreen : null);
             _stored.Text = $"{stored} of {max} samples";
             Revert();
-            foreach (var v in new View[] { _mode, _at, _interval, _memoryFull })
+            foreach (var v in new View[] { _mode, _interval, _memoryFull })
                 v.Enabled = !config.IsLogging;
             _loading = false;
             Edited();
@@ -100,20 +114,51 @@ internal sealed class RecordingScreen : Screen
         _mode.Value = c.StartMode;
         _memoryFull.Value = c.MemoryFull;
         _interval.Text = c.Interval.ToString();
-        _at.Text = AtText(c);
+        var at = DefaultAt(c);
+        _atDate.Value = at.Date;
+        _atTime.Value = at.TimeOfDay;
         _loading = wasLoading;
         Edited();
     }
 
     /// <summary>The start time to show: the scheduled one, or tomorrow 08:00 as a starting point.</summary>
-    private static string AtText(LoggingConfig c) =>
-        (c.StartMode == StartMode.Scheduled && c.ScheduledStart is { } at ? at : DateTime.Today.AddDays(1).AddHours(8))
-        .ToString(Ui.DateTimeFormat, CultureInfo.InvariantCulture);
+    private static DateTime DefaultAt(LoggingConfig c) =>
+        c.StartMode == StartMode.Scheduled && c.ScheduledStart is { } at ? at : DateTime.Today.AddDays(1).AddHours(8);
+
+    /// <summary>The start time in the fields.</summary>
+    private DateTime At => _atDate.Value.Date + _atTime.Value;
+
+    /// <summary>A calendar to pick the start day; the time of day stays.</summary>
+    private void PickDate()
+    {
+        var picker = new DatePicker { X = 0, Y = 0, Culture = Ui.DateCulture, Value = _atDate.Value.Date };
+        var ok = new Button { Text = "OK", IsDefault = true };
+        var cancel = new Button { Text = "Cancel" };
+        using var dialog = new Dialog { Title = "Start day" };
+        dialog.Add(picker);
+        dialog.AddButton(cancel);
+        dialog.AddButton(ok);
+        bool chosen = false;
+        ok.Accepting += (_, e) =>
+        {
+            e.Handled = true;
+            chosen = true;
+            Shell.App.RequestStop(dialog);
+        };
+        cancel.Accepting += (_, e) =>
+        {
+            e.Handled = true;
+            Shell.App.RequestStop(dialog);
+        };
+        Shell.App.Run(dialog);
+        if (chosen) _atDate.Value = picker.Value.Date;
+    }
 
     private void Edited()
     {
         if (_loading) return;
-        _at.Enabled = _mode.Value == StartMode.Scheduled && _loaded is { IsLogging: false };
+        bool scheduled = _mode.Value == StartMode.Scheduled && _loaded is { IsLogging: false };
+        _atDate.Enabled = _atTime.Enabled = _calendar.Enabled = scheduled;
         UpdateEstimate();
         RaiseDirtyChanged();
     }
@@ -143,7 +188,7 @@ internal sealed class RecordingScreen : Screen
         string span = $"{_maxSamples} samples × {interval} = {Ui.Duration(full)}";
         if (_memoryFull.Value == MemoryFullPolicy.Overwrite)
             _estimate.Text = $"{span}, then it overwrites the oldest samples.";
-        else if (_mode.Value == StartMode.Scheduled && TryParseAt(_at.Text, out var at))
+        else if (_mode.Value == StartMode.Scheduled && At is var at)
             _estimate.Text = $"{span}.\nStarts {at:yyyy-MM-dd HH:mm}, memory full around {at + full:yyyy-MM-dd HH:mm}.";
         else
             _estimate.Text = $"{span}, then recording stops.";
@@ -151,8 +196,8 @@ internal sealed class RecordingScreen : Screen
 
     public override async Task<bool> ApplyAsync()
     {
-        var (dirty, mode, policy, intervalText, atText) = await Shell.OnUiAsync(() =>
-            (IsDirty, _mode.Value, _memoryFull.Value, _interval.Text, _at.Text));
+        var (dirty, mode, policy, intervalText, atValue) = await Shell.OnUiAsync(() =>
+            (IsDirty, _mode.Value, _memoryFull.Value, _interval.Text, At));
         if (!dirty || _loaded is not { } current || mode is not { } m || policy is not { } p) return false;
 
         if (!TryParseInterval(intervalText, out var interval))
@@ -160,16 +205,7 @@ internal sealed class RecordingScreen : Screen
             await Shell.ErrorAsync($"\"{intervalText}\" is not an interval. Use hh:mm:ss, e.g. 00:05:00.");
             return false;
         }
-        DateTime? at = null;
-        if (m == StartMode.Scheduled)
-        {
-            if (!TryParseAt(atText, out var parsed))
-            {
-                await Shell.ErrorAsync($"\"{atText}\" is not a date and time. Use {Ui.DateTimeFormat}.");
-                return false;
-            }
-            at = parsed;
-        }
+        DateTime? at = m == StartMode.Scheduled ? atValue : null;
 
         bool startChanged = m != current.StartMode || (m == StartMode.Scheduled && at != current.ScheduledStart);
         // A scheduled start begins a new recording by itself, replacing what is stored.
@@ -189,7 +225,4 @@ internal sealed class RecordingScreen : Screen
 
     private static bool TryParseInterval(string text, out TimeSpan interval) =>
         TimeSpan.TryParse(text.Trim(), CultureInfo.InvariantCulture, out interval) && interval > TimeSpan.Zero;
-
-    private static bool TryParseAt(string text, out DateTime at) =>
-        DateTime.TryParseExact(text.Trim(), Ui.DateTimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out at);
 }

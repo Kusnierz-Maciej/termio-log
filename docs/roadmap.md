@@ -111,6 +111,11 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       exporter (`CsvSampleReader`, round-trip tests) and charts it without alarm lines (the CSV
       has no limits). A newer download, or Last download, goes back to the logger's data.
       Verified on the simulated logger, including a damaged file (error names the line).
+- [x] TUI Recording: the start time is a date field and a 24-hour time field (digits only,
+      ISO whatever the computer's region) plus a Calendar... dialog to click a day. Terminal.Gui's
+      calendar does not move by arrow keys (they leave the grid), so typing stays the keyboard
+      way. Verified on the simulated logger: type, apply with the replace-samples question,
+      calendar pick.
 
 ## Known unknowns (need real hardware / vendor)
 - **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.
