@@ -1,0 +1,125 @@
+name: Release
+run-name: Release ${{ inputs.tag || github.ref_name }}
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build (e.g. v1.0.0)'
+        required: true
+
+jobs:
+  build-and-release:
+    # macOS runner: the SDK ad-hoc signs the osx apphost only when publishing on macOS, and an
+    # unsigned arm64 binary is killed on launch. Windows and Linux cross-publish fine from here.
+    runs-on: macos-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write   # create the GitHub release and upload assets
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          # Full history + tags so we can diff against the previous release tag.
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Resolve tag and version
+        id: ver
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          # The tag is the source of truth for the version. Strip the leading v.
+          version="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building **$TAG** (version $version)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test
+        run: dotnet test src/TermioLog.slnx -c Release
+
+      # One self-contained single-file binary per platform: no .NET install needed on the user's
+      # machine. Not trimmed: HidSharp reports trim warnings and its Windows/Linux paths are
+      # untested on hardware. The archive compresses the binary to about 30 MB.
+      - name: Publish binaries
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          mkdir -p dist
+          for rid in osx-arm64 osx-x64 linux-x64 linux-arm64 win-x64; do
+            out="publish/$rid"
+            dotnet publish src/TermioLog.Console/TermioLog.Console.csproj \
+              -c Release -r "$rid" --self-contained \
+              -p:PublishSingleFile=true \
+              -p:DebugType=none \
+              -p:Version="$VERSION" \
+              -o "$out"
+            cp README.md LICENSE "$out/"
+            name="termiolog-$TAG-$rid"
+            case "$rid" in
+              win-*) (cd "$out" && zip -q "../../dist/$name.zip" termiolog.exe README.md LICENSE) ;;
+              *)     tar -czf "dist/$name.tar.gz" -C "$out" termiolog README.md LICENSE ;;
+            esac
+          done
+          (cd dist && shasum -a 256 * > SHA256SUMS.txt)
+          ls -la dist >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test (osx-arm64, mock device)
+        run: |
+          ./publish/osx-arm64/termiolog --version
+          ./publish/osx-arm64/termiolog info --mock
+
+      # Only runs if every step above succeeded, so a failed build leaves the tag
+      # dangling with no release — re-run this workflow for the same tag once fixed,
+      # or bump to the next patch version.
+      - name: Create GitHub release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          # On a re-run the release already exists: refresh its assets, keep its (polished) notes.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            echo "Release $TAG already existed — assets re-uploaded." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Raw changelog: every commit since the previous tag as "- <sha> <title>".
+          # These bullets are transcribed into a polished "## What's changed" section
+          # afterwards (see the create-release skill); the "## Download" section below is final.
+          prev=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || echo "")
+          range=${prev:+$prev..}${TAG}
+          {
+            echo "## Commits"
+            echo
+            git log "$range" --no-merges --pretty='- %h %s'
+            echo
+            echo "## Download"
+            echo
+            echo "| Platform | File |"
+            echo "|---|---|"
+            echo "| macOS, Apple Silicon | \`termiolog-$TAG-osx-arm64.tar.gz\` |"
+            echo "| macOS, Intel | \`termiolog-$TAG-osx-x64.tar.gz\` |"
+            echo "| Linux x64 | \`termiolog-$TAG-linux-x64.tar.gz\` |"
+            echo "| Linux ARM64 (e.g. Raspberry Pi) | \`termiolog-$TAG-linux-arm64.tar.gz\` |"
+            echo "| Windows x64 | \`termiolog-$TAG-win-x64.zip\` |"
+            echo
+            echo "Self-contained: no .NET install needed. Checksums are in \`SHA256SUMS.txt\`."
+            echo "Tested on macOS only. On macOS, if the downloaded binary is blocked, run"
+            echo "\`xattr -d com.apple.quarantine termiolog\` once."
+          } > notes.md
+
+          gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md --verify-tag
+          echo "Created release $TAG" >> "$GITHUB_STEP_SUMMARY"

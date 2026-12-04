@@ -44,6 +44,23 @@ Global options: `--mock` uses a simulated device (no hardware needed),
 `--device <name>` sets the HID product name (default `Logger`).
 Add `--help` to any command for its options.
 
+## Install
+
+Download the archive for your platform from
+[Releases](https://github.com/Kusnierz-Maciej/termio-log/releases)
+(`termiolog-v<version>-<platform>.tar.gz`, or `.zip` on Windows). Each one holds a single,
+self-contained `termiolog` binary, so you don't need .NET installed. To check a download,
+compare it against `SHA256SUMS.txt`.
+
+```sh
+tar xzf termiolog-v1.0.0-osx-arm64.tar.gz
+xattr -d com.apple.quarantine termiolog   # macOS: only if it was downloaded with a browser
+./termiolog info
+```
+
+The binary isn't signed by Apple, so macOS blocks it after a browser download until you remove
+the quarantine flag as shown above.
+
 ## Build
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
@@ -58,7 +75,7 @@ dotnet run --project src/TermioLog.Console -- info
 
 # publish a standalone binary for Apple Silicon (into ./out)
 dotnet publish src/TermioLog.Console -c Release -r osx-arm64 --self-contained -o out
-./out/TermioLog.Console info
+./out/termiolog info
 ```
 
 Use `-r osx-x64` for Intel Macs.
@@ -93,7 +110,7 @@ termiolog start --mode Scheduled --at "2026-12-24 08:00:00"
 termiolog download --out readings.csv
 ```
 
-`termiolog` above stands for `./out/TermioLog.Console` or
+`termiolog` above is the release binary, or `./out/termiolog`, or
 `dotnet run --project src/TermioLog.Console --`.
 
 ## License
