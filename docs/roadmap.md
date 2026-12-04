@@ -41,8 +41,11 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       shows old → new and asks to confirm; low byte 0xFF = not set). Reads verified on hardware;
       calibration decode cross-checked with the vendor app (it wrote −0.5 → we read `0xFF7B`);
       `calibrate save --unset` verified on hardware (back to `0xFFFF`; full register re-dump
-      identical to the original backup apart from the clock). Still to verify on hardware:
-      `calibrate save --temp` and `thresholds set`.
+      identical to the original backup apart from the clock). `calibrate save --temp -2.5`
+      (`0xFF67`) and `thresholds set` 1..9 °C verified on hardware and in the vendor app on
+      Windows, then restored.
+- [ ] Confirm reg 0 high-byte bits 9/10 as latched ↑/↓ alarm flags (needs a short new recording
+      — download the stored log first), then expose them in `info`/`live`.
 - [x] Real device: reads (info/clock/name/interval/capacity) + `name set` verified; write fixes
       (2 ms byte pacing, ≤4 registers per write) and battery decode (high byte of reg 23).
 - [x] **Batched `download`** (reg 144, count 0 → 62-sample batches, ~3 min for full memory),

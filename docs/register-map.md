@@ -10,7 +10,7 @@ relying on a write.
 
 | Reg(s) | Name                     | Type / encoding | Notes |
 |--------|--------------------------|-----------------|-------|
-| 0      | Logger state / flags     | word; bits in **low byte**: bit0–1 start-mode, bit2 logging on, bit3 wrap-around | ✅ also the base for `StartLog`, `Logging`, `WrapArround` reads |
+| 0      | Logger state / flags     | word; bits in **low byte**: bit0–1 start-mode, bit2 logging on, bit3 wrap-around. **High byte undecoded:** this unit reads `0x06` (bits 9 and 10) while its display shows both ↑ and ↓ alarm arrows; the bits stay set when the live temperature is moved inside the thresholds → *likely latched alarm flags* (unconfirmed; vendor app never reads them) | ✅ also the base for `StartLog`, `Logging`, `WrapArround` reads |
 | 1      | Clock: year              | `ushort` year | ✅ |
 | 1(+1)..4 | Clock: date & time     | reg1=year, reg2=`MakeWord(month, day)`, reg3=`MakeWord(hour, minute)`, reg4=`MakeWord(second, _)` | ✅ clock parameter spans regs **1–4** |
 | 5–8    | Recording start date/time | same layout as clock (year, mon/day, hr/min, sec) | start of registration |
@@ -43,6 +43,7 @@ Two 16-bit words form one 32-bit value (`MakeLong(word0, word1)`):
 | 256–277 | Logger name       | 22 words = 44 bytes UTF-8 (`HiByte` then `LoByte` per word) | written in 4-word chunks (regs 256, 260, 264, 268, 272, +2) |
 | 280–282 | Serial number     | words | provenance |
 | 283–284 | Activation date   | BCD bytes: year = `r283.Lo + 0x2000` (two-digit year → 20yy), month = r284.Hi, day = r284.Lo | ✅ `Codec.DecodeActivationDate`; this unit = 2019-03-13 |
+| 295.Lo–299 | Firmware copy of thresholds | byte stream starting at reg 295's **low byte** = regs 18–21 (shifted by one byte). Updated by the firmware when thresholds are written (verified 2026-12-04: 1/9 °C → `00 20 00 00 01 20 00 00`, and back). Neighbouring regs 289–295 look like a similar copy of the logging config (start time, interval) | read-only, informational |
 | 300     | Temp calibration offset  | word; value = `(Lo − 128) / 10` (signed tenths, +128 bias), Hi byte not part of it and **kept on write**; **Lo `0xFF` = not set** (erased; this unit reads `0xFFFF`). Vendor range ±10. **Verified 2026-12-04:** vendor app wrote −0.5 → we read `0xFF7B` = −0.5 (Hi kept). Vendor app shows an empty box for `0xFF`. `calibrate save --unset` writes Lo `0xFF` back | service — hidden "Korekta" tab (Ctrl+Shift+S); written with fn 16 |
 | 301     | Humidity calibration offset | word; same encoding as reg 300 | service; humidity models only |
 
