@@ -50,10 +50,11 @@ Global options: `--device <name>` sets the HID product name (default `Logger`),
 `--mock` uses a simulated device, so you can try the tool without a logger (not shown in `--help`).
 Add `--help` to any command for its options.
 
-A new recording replaces the samples stored on the logger. `start --now`, `log start` and
-`start --at` therefore ask first when there are stored samples (download them before you say
-yes). Add `--yes` (`-y`) to skip the question, e.g. in scripts: without a terminal to ask on,
-these commands refuse rather than guess.
+A new recording replaces the samples stored on the logger. There is no separate erase: the
+firmware has no command for it, so starting a new recording is how old data goes away.
+`start --now`, `log start` and `start --at` therefore ask first when there are stored samples
+(download them before you say yes). Add `--yes` (`-y`) to skip the question, e.g. in scripts:
+without a terminal to ask on, these commands refuse rather than guess.
 
 Output uses colours, tables, a progress bar for `download` and a live view for `live --watch`.
 When the output goes to a file or another program it is plain text.
