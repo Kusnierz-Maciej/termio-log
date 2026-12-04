@@ -176,6 +176,34 @@ the one destructive operation.
 
 Resolved above — regs 9–10, `seconds = uint32 >> 8`.
 
+## Full register scan (2026-12-04) — unmapped registers; display min/max not readable
+
+A read-only scan (function 3 only) of addresses 0–65535 on the real logger (serial
+000033651903, temp-only, firmware 0x011E), four reads over ~10 minutes with the temperature
+moving 22.3 → 22.6 → 22.5 °C.
+
+**Readable areas:** 0–56, 256–380, 504–511, and 65520–65535. The last area reads all zeros
+(probably the address counter running past the end); everything else times out. The vendor app
+only reads 0–28, 256–345 and the sample stream.
+
+**The min/max on the logger's display cannot be read over USB.** With the display showing
+min 22.0 / max 22.5, and later max 22.6 while the live value was 22.5, no register held 22.0 or
+22.6 as packed BCD, as live-reading BCD (`<< 1`), as binary tenths, or at any byte offset. The
+vendor app never shows it either. The apps show the min/max of the downloaded samples instead.
+
+Unmapped registers (none used by the vendor app; meanings are guesses):
+
+| Reg | Seen | Notes |
+|-----|------|-------|
+| 24 | `0x0033` constant | packed BCD 3.3; maybe a supply voltage or a low-battery limit (V). Unconfirmed |
+| 50 | `0x0033` constant | same value as reg 24 |
+| 55 | `0x0037` constant | packed BCD 3.7; maybe the battery voltage (a fresh 3.6 V lithium cell reads ~3.7 V). Unconfirmed: watch for it falling over weeks |
+| 42–43 | `0x0166` → `0x016B` → `0x0169` | always equal; follows the temperature (+5 counts for +0.3 °C): probably the raw sensor/ADC value |
+| 30, 31, 37, 40, 46, 47, 49, 51 | change between reads | do not follow the temperature; counters or timers |
+| 29, 32–36, 38, 39, 41, 44, 45, 48, 52–54, 56 | constant | unknown |
+| 278–279, 285–288, 291–294 | constant | unknown (block 2) |
+| 302–380, 504–511 | `0xFFFF` | empty |
+
 ## Still-to-verify list
 
 - **Erase / reset**: no discrete erase command exists in the reference app (see above). If the
