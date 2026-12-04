@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TermioLog.Hal\TermioLog.Hal.csproj" />
+    <ProjectReference Include="..\TermioLog.Application\TermioLog.Application.csproj" />
   </ItemGroup>
 
 </Project>

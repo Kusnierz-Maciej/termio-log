@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using Terminal.Gui.Drawing;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
@@ -122,4 +123,31 @@ internal static class Ui
     }
 
     public static Label Value(string text = "-") => new() { Text = text, Width = Dim.Fill() };
+
+    /// <summary>
+    /// Limit a file dialog's places tree to folders that are safe to list. The default tree lists
+    /// Desktop, Documents, volumes... when the dialog opens; macOS can block that (privacy prompt,
+    /// sleeping network volume) and the dialog never shows.
+    /// </summary>
+    public static void SafePlaces(FileDialog dialog, string? near)
+    {
+        var fs = new FileSystem();
+        dialog.Style.TreeRootGetter = () =>
+        {
+            var roots = new Dictionary<IDirectoryInfo, string>();
+            void Root(string? dir, string name)
+            {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir) || roots.Keys.Any(k => k.FullName == dir)) return;
+                roots[fs.DirectoryInfo.New(dir)] = name;
+            }
+            Root(near, "File folder");
+            Root(Environment.CurrentDirectory, "Current folder");
+            Root(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Home");
+            return roots;
+        };
+    }
+
+    /// <summary>A leading ~ means the home folder, as in a shell.</summary>
+    public static string ExpandHome(string path) =>
+        path.StartsWith('~') ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..] : path;
 }

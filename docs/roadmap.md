@@ -107,7 +107,10 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       which macOS can block (privacy prompt, sleeping volume) so the dialog never appears.
 - [x] TUI quit crash fixed: disposing the session after the app raised a "disconnected" event
       that posted to the shut-down UI (NotInitializedException).
-- [ ] Graph viewer for the CSV (separate project — explicitly out of scope now).
+- [x] Chart a saved CSV: the TUI Chart screen's Open CSV... reads a file written by the
+      exporter (`CsvSampleReader`, round-trip tests) and charts it without alarm lines (the CSV
+      has no limits). A newer download, or Last download, goes back to the logger's data.
+      Verified on the simulated logger, including a damaged file (error names the line).
 
 ## Known unknowns (need real hardware / vendor)
 - **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.

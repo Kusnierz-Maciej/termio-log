@@ -87,5 +87,8 @@ internal sealed class Shell(IApplication app, DeviceSession session)
     public Task InfoAsync(string title, string message) => AskAsync(title, message, "OK");
 }
 
-/// <summary>Samples from the Download screen, with what the chart needs to draw them.</summary>
-internal sealed record Downloaded(IReadOnlyList<Sample> Samples, ExportMetadata Meta, Thresholds Thresholds);
+/// <summary>
+/// Samples to chart: from the Download screen (with the logger's alarm limits), or from a CSV file
+/// (<paramref name="File"/>; a CSV has no alarm limits, so <paramref name="Thresholds"/> is null).
+/// </summary>
+internal sealed record Downloaded(IReadOnlyList<Sample> Samples, ExportMetadata Meta, Thresholds? Thresholds, string? File = null);

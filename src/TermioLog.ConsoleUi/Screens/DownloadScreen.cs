@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.IO.Abstractions;
 using Terminal.Gui.Drawing;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
@@ -141,33 +140,17 @@ internal sealed class DownloadScreen : Screen
     /// <summary>Pick the CSV file in a save dialog; the path field gets the result.</summary>
     private void Browse()
     {
-        string current = ExpandHome(_path.Text.Trim());
+        string current = Ui.ExpandHome(_path.Text.Trim());
         using var dialog = new SaveDialog
         {
             Title = "Save samples as CSV",
             AllowedTypes = [new AllowedType("CSV file", ".csv")],
             Path = string.IsNullOrEmpty(current) ? Environment.CurrentDirectory : current,
         };
-        // The default places tree lists Desktop, Documents, volumes... at open; macOS can block
-        // that (privacy prompt, sleeping network volume) and the dialog never shows. Offer only
-        // folders that are safe to list.
-        var fs = new FileSystem();
-        dialog.Style.TreeRootGetter = () =>
-        {
-            var roots = new Dictionary<IDirectoryInfo, string>();
-            void Root(string? dir, string name)
-            {
-                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir) || roots.Keys.Any(k => k.FullName == dir)) return;
-                roots[fs.DirectoryInfo.New(dir)] = name;
-            }
-            Root(Path.GetDirectoryName(current), "Save folder");
-            Root(Environment.CurrentDirectory, "Current folder");
-            Root(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Home");
-            return roots;
-        };
+        Ui.SafePlaces(dialog, Path.GetDirectoryName(current));
         Shell.App.Run(dialog);
         if (dialog.Canceled || string.IsNullOrWhiteSpace(dialog.FileName)) return;
-        string chosen = ExpandHome(dialog.FileName.Trim());
+        string chosen = Ui.ExpandHome(dialog.FileName.Trim());
         // A bare name typed over the path: put it in the folder the dialog opened in. The field
         // shows the full result, so the user sees where Save CSV will write.
         if (!Path.IsPathRooted(chosen))
@@ -184,13 +167,10 @@ internal sealed class DownloadScreen : Screen
     private string DefaultFileName() =>
         $"termiolog-{(string.IsNullOrWhiteSpace(_serial) ? "logger" : _serial)}-{DateTime.Now:yyyyMMdd-HHmm}.csv";
 
-    private static string ExpandHome(string path) =>
-        path.StartsWith('~') ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..] : path;
-
     private async Task SaveAsync()
     {
         if (await Shell.OnUiAsync(() => Shell.LastDownload) is not { Samples: { Count: > 0 } samples, Meta: var meta }) return;
-        var file = new FileInfo(ExpandHome((await Shell.OnUiAsync(() => _path.Text)).Trim()));
+        var file = new FileInfo(Ui.ExpandHome((await Shell.OnUiAsync(() => _path.Text)).Trim()));
         if (file.Exists && await Shell.AskAsync("Replace file?", $"{file.FullName} exists. Replace it?", "Replace", "Cancel") != 0)
             return;
 
