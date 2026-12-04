@@ -40,7 +40,8 @@ Solution `src/TermioLog.slnx`, .NET 10 / C# 14:
   `MockTransport`), Modbus (`ModbusClient` + CRC + retry), `Registers/` (`Reg` + `Codec`),
   domain records (`Model/Models.cs`), device facade: `ILoggerDevice` → base `LoggerDevice` →
   `Variants/LoggerDeviceTempHum`, selected by `LoggerDeviceFactory`. Capacity per model in
-  `DeviceCapacity` (this unit = 32000 samples).
+  `DeviceCapacity` (this unit = 32000 samples). This unit reports device type `0x0310`
+  (reg 17, verified 2026-12-04) → temp-only `LoggerDevice`.
 - **`TermioLog.Application`** — cross-cutting, non-HAL/non-UI. `ISampleExporter` +
   hand-rolled `CsvSampleExporter`. References HAL for the record types only.
 - **`TermioLog.Console`** — one file per verb in `Commands/` (shared options + device helper in
@@ -71,8 +72,8 @@ Try it offline: `dotnet run --project TermioLog.Console -- info --mock`
 - **Erase**: no firmware command exists — "remove data" = fresh run / wrap-around overwrite
   only. Do not invent a destructive register write.
 - Production/activation date BCD decode (regs 25, 283+) left unparsed.
-- Device-type → capacity mapping: only the 32000-sample default is wired (vendor app has no
-  per-type table). Humidity detection matches the vendor app: reg 17 high byte `0x02` → TempHum.
+- Device-type → capacity: only `0x0310` = 32000 is confirmed (this unit); other types fall back
+  to 32000. Humidity detection matches the vendor app: reg 17 high byte `0x02` → TempHum.
 - Later: `TermioLog.ConsoleUi` (Terminal.Gui) — separate process from the Spectre Console
   (never both in one process).
 
