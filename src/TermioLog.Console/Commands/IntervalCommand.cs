@@ -19,7 +19,7 @@ internal static class IntervalCommand
         {
             var ts = TimeSpan.Parse(parse.GetValue(value)!, CultureInfo.InvariantCulture);
             await device.SetIntervalAsync(ts, ct);
-            System.Console.WriteLine($"Interval set to {ts}.");
+            Ui.Success($"Interval set to {ts}.");
         }));
 
         cmd.Add(get);

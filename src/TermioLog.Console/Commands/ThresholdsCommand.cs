@@ -34,7 +34,7 @@ internal static class ThresholdsCommand
                 newHMin ?? current.HumMin, newHMax ?? current.HumMax);
             await device.SetThresholdsAsync(wanted, ct);
 
-            System.Console.WriteLine("Thresholds set. Device now reports:");
+            Ui.Success("Thresholds set. Device now reports:");
             Print(await device.ReadThresholdsAsync(ct));
         }));
 
@@ -45,8 +45,9 @@ internal static class ThresholdsCommand
 
     private static void Print(Thresholds t)
     {
-        System.Console.WriteLine($"Temperature: {t.TempMin:0.0} .. {t.TempMax:0.0} °C");
+        var rows = new List<(string, string)> { ("Temperature", $"{t.TempMin:0.0} .. {t.TempMax:0.0} °C") };
         if (t.HumMin is { } lo && t.HumMax is { } hi)
-            System.Console.WriteLine($"Humidity:    {lo:0.0} .. {hi:0.0} %RH");
+            rows.Add(("Humidity", $"{lo:0.0} .. {hi:0.0} %RH"));
+        Ui.KeyValues([.. rows]);
     }
 }

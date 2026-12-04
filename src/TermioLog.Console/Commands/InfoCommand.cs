@@ -12,17 +12,23 @@ internal static class InfoCommand
             var info = device.Info;
             var clock = await device.ReadClockAsync(ct);
             var live = await device.ReadLiveAsync(ct);
-            System.Console.WriteLine($"Name:        {info.Name}");
-            System.Console.WriteLine($"Serial:      {info.SerialNumber}");
-            System.Console.WriteLine($"Type:        0x{info.DeviceType:X4}");
-            System.Console.WriteLine($"Firmware:    {info.FirmwareVersion}");
-            System.Console.WriteLine($"Produced:    {info.ProductionDate?.ToString("yyyy-MM-dd") ?? "-"}");
-            System.Console.WriteLine($"Activated:   {info.IsActivated}"
-                + (info.ActivationDate is { } a ? $" ({a:yyyy-MM-dd})" : ""));
-            System.Console.WriteLine($"Humidity:    {info.HasHumidity}");
-            System.Console.WriteLine($"Clock:       {clock:yyyy-MM-dd HH:mm:ss}");
-            System.Console.WriteLine($"Battery:     {live.BatteryPercent} %");
-            System.Console.WriteLine($"Alarms:      {Alarms.Describe(live)}");
+            string battery = live.BatteryPercent switch
+            {
+                < 20 => $"[red]{live.BatteryPercent} %[/]",
+                < 50 => $"[yellow]{live.BatteryPercent} %[/]",
+                _ => $"[green]{live.BatteryPercent} %[/]",
+            };
+            Ui.KeyValues(
+                ("Name", $"[bold]{Ui.V(info.Name)}[/]"),
+                ("Serial", Ui.V(info.SerialNumber)),
+                ("Type", $"0x{info.DeviceType:X4}"),
+                ("Firmware", Ui.V(info.FirmwareVersion)),
+                ("Produced", Ui.V(info.ProductionDate?.ToString("yyyy-MM-dd"))),
+                ("Activated", Ui.V(info.IsActivated + (info.ActivationDate is { } a ? $" ({a:yyyy-MM-dd})" : ""))),
+                ("Humidity", info.HasHumidity ? "yes" : "no"),
+                ("Clock", $"{clock:yyyy-MM-dd HH:mm:ss}"),
+                ("Battery", battery),
+                ("Alarms", Alarms.Markup(live)));
         }));
         return cmd;
     }

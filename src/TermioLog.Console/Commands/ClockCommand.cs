@@ -24,7 +24,7 @@ internal static class ClockCommand
                 value = DateTime.Parse(s, CultureInfo.InvariantCulture);
             else throw new ArgumentException("Provide --now or --to \"yyyy-MM-dd HH:mm:ss\".");
             await device.SetClockAsync(value, ct);
-            System.Console.WriteLine($"Clock set to {value:yyyy-MM-dd HH:mm:ss}.");
+            Ui.Success($"Clock set to {value:yyyy-MM-dd HH:mm:ss}.");
         }));
 
         cmd.Add(get);

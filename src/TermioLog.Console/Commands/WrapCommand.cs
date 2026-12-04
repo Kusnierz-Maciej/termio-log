@@ -13,7 +13,7 @@ internal static class WrapCommand
         {
             var p = parse.GetValue(policy);
             await device.SetMemoryFullPolicyAsync(p, ct);
-            System.Console.WriteLine($"Memory-full policy set to {p}.");
+            Ui.Success($"Memory-full policy set to {p}.");
         }));
         return cmd;
     }

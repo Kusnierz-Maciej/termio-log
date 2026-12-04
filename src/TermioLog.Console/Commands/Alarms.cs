@@ -16,4 +16,9 @@ internal static class Alarms
         (false, true) => "↓ below min (latched)",
         _ => "none",
     };
+
+    /// <summary><see cref="Describe"/> in red when an arrow is latched, green when none.</summary>
+    public static string Markup(LiveReading r) => r.WentAboveMax || r.WentBelowMin
+        ? $"[red]{Spectre.Console.Markup.Escape(Describe(r))}[/]"
+        : "[green]none[/]";
 }

@@ -1,4 +1,5 @@
 using System.CommandLine;
+using Spectre.Console;
 using TermioLog.Hal.Devices;
 
 namespace TermioLog.Console.Commands;
@@ -27,12 +28,12 @@ internal static class DeviceCommand
         }
         catch (OperationCanceledException)
         {
-            System.Console.Error.WriteLine("Cancelled.");
+            Ui.Err.MarkupLine("[yellow]Cancelled.[/]");
             return 130;
         }
         catch (Exception ex)
         {
-            System.Console.Error.WriteLine($"Error: {ex.Message}");
+            Ui.Error(ex.Message);
             return 1;
         }
     }

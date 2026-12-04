@@ -35,7 +35,8 @@ Protocol notes are in [`docs/`](docs/).
 | `clock get` / `clock set --to … \| --now` | Read or set the device clock |
 | `name get` / `name set <value>` | Read or set the device name |
 | `interval get` / `interval set <duration>` | Read or set the logging interval |
-| `start --mode Button\|FromComputer\|Scheduled [--at …]` | Choose how a recording begins |
+| `start --mode Button\|FromComputer\|Scheduled` | Choose how a recording begins |
+| `start --at "yyyy-MM-dd HH:mm:ss"` | Start recording at that time (switches to Scheduled) |
 | `start --now` | Switch to start-from-computer and start recording now |
 | `log start` / `log stop` | Start or stop recording now |
 | `wrap Overwrite\|Stop` | What to do when memory is full |
@@ -48,6 +49,14 @@ Protocol notes are in [`docs/`](docs/).
 Global options: `--device <name>` sets the HID product name (default `Logger`),
 `--mock` uses a simulated device, so you can try the tool without a logger (not shown in `--help`).
 Add `--help` to any command for its options.
+
+A new recording replaces the samples stored on the logger. `start --now`, `log start` and
+`start --at` therefore ask first when there are stored samples (download them before you say
+yes). Add `--yes` (`-y`) to skip the question, e.g. in scripts: without a terminal to ask on,
+these commands refuse rather than guess.
+
+Output uses colours, tables, a progress bar for `download` and a live view for `live --watch`.
+When the output goes to a file or another program it is plain text.
 
 ## Install
 
@@ -112,7 +121,7 @@ termiolog capacity
 termiolog log stop
 
 # or start at a set time
-termiolog start --mode Scheduled --at "2026-12-24 08:00:00"
+termiolog start --at "2026-12-24 08:00:00"
 
 # save everything recorded to CSV
 termiolog download --out readings.csv

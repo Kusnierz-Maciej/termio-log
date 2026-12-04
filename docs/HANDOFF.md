@@ -62,9 +62,7 @@ or offline with the hidden `--mock`: `dotnet run --project TermioLog.Console -- 
    protocol.md pitfalls. All writes are now verified on hardware (2026-12-04; see roadmap).
    **`download`** now reads reg 144 in device-sized batches (62 samples, ~1 s each) with
    re-seek on failure — see register-map.md "Downloading data".
-2. **Spectre.Console** in the Console: tables for `info`/`capacity`/`thresholds`, a real
-   progress bar for `download` (current text progress races because `Progress<T>` callbacks
-   run on pool threads), colored success/error. Decision logged in roadmap.
+2. **Spectre.Console** in the Console — done 2026-12-04 (see roadmap).
 3. `thresholds get/set` and `calibrate get/save` exist; reads verified on hardware. Verify the
    writes against the vendor app on Windows (calibration is a hidden service tab, Ctrl+Shift+S;
    the original raw register backup is on the owner's Desktop). Calibration low byte 0xFF = not set.

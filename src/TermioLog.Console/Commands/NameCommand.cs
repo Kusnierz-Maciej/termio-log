@@ -17,7 +17,7 @@ internal static class NameCommand
         set.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
             await device.SetNameAsync(parse.GetValue(value)!, ct);
-            System.Console.WriteLine("Name set.");
+            Ui.Success("Name set.");
         }));
 
         cmd.Add(get);

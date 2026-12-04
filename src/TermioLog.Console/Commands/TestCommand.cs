@@ -1,4 +1,5 @@
 using System.CommandLine;
+using Spectre.Console;
 using TermioLog.Hal.Diagnostics;
 
 namespace TermioLog.Console.Commands;
@@ -27,7 +28,7 @@ internal static class TestCommand
     {
         if (rounds < 1)
         {
-            System.Console.Error.WriteLine("Error: --rounds must be at least 1.");
+            Ui.Error("--rounds must be at least 1.");
             return 1;
         }
 
@@ -41,62 +42,70 @@ internal static class TestCommand
         }
         catch (Exception ex)
         {
-            System.Console.WriteLine($"Device:  not found ({ex.Message})");
-            System.Console.WriteLine();
-            System.Console.WriteLine("Check the cable and that the logger is plugged in. If it is connected through a");
-            System.Console.WriteLine("dock or hub, unplug and replug the dock: it can stop passing the logger through.");
+            Ui.Out.MarkupLine($"[grey]Device[/]  [red]not found[/] ({Markup.Escape(ex.Message)})");
+            Ui.Out.WriteLine();
+            Ui.Out.WriteLine("Check the cable and that the logger is plugged in. If it is connected through a");
+            Ui.Out.WriteLine("dock or hub, unplug and replug the dock: it can stop passing the logger through.");
             return 1;
         }
-        System.Console.WriteLine($"Device:  found \"{product}\"{(mock ? " (mock)" : "")}");
+        Ui.Out.MarkupLine($"[grey]Device[/]  found [bold]{Markup.Escape(product)}[/]{(mock ? " (mock)" : "")}");
 
         LinkTestResult result;
         try
         {
-            result = LinkTest.Run(transport, rounds, ct: ct);
+            result = Ui.Out.Status().Start($"Reading {rounds}× per reply size...", _ => LinkTest.Run(transport, rounds, ct: ct));
         }
         catch (OperationCanceledException)
         {
-            System.Console.Error.WriteLine("Cancelled.");
+            Ui.Err.MarkupLine("[yellow]Cancelled.[/]");
             return 130;
         }
 
+        var table = new Table().Border(TableBorder.Rounded)
+            .AddColumn("Read").AddColumn(new TableColumn("OK").RightAligned()).AddColumn("Details");
         foreach (var step in result.Steps)
         {
             string label = $"{step.Registers} register{(step.Registers == 1 ? "" : "s")} ({step.ExpectedBytes} bytes)";
-            string line = $"Read {label,-24} {step.Ok}/{step.Attempts.Count} ok";
-            if (step.Ok < step.Attempts.Count)
+            bool allOk = step.Ok == step.Attempts.Count;
+            string details;
+            if (allOk)
             {
-                var partial = step.Attempts.Where(a => a.Outcome == ExchangeOutcome.Incomplete).ToList();
-                if (step.NoReply > 0) line += $", {step.NoReply} no reply";
-                if (partial.Count > 0)
-                    line += $", {partial.Count} incomplete (got {partial.Min(a => a.BytesReceived)}–{partial.Max(a => a.BytesReceived)} of {step.ExpectedBytes} bytes)";
+                details = $"avg {step.Attempts.Average(a => a.Elapsed.TotalMilliseconds):0} ms";
             }
             else
             {
-                line += $", avg {step.Attempts.Average(a => a.Elapsed.TotalMilliseconds):0} ms";
+                var parts = new List<string>();
+                var partial = step.Attempts.Where(a => a.Outcome == ExchangeOutcome.Incomplete).ToList();
+                if (step.NoReply > 0) parts.Add($"{step.NoReply} no reply");
+                if (partial.Count > 0)
+                    parts.Add($"{partial.Count} incomplete (got {partial.Min(a => a.BytesReceived)}–{partial.Max(a => a.BytesReceived)} of {step.ExpectedBytes} bytes)");
+                details = string.Join(", ", parts);
             }
-            System.Console.WriteLine(line);
+            table.AddRow(
+                new Markup(Markup.Escape(label)),
+                new Markup($"[{(allOk ? "green" : "red")}]{step.Ok}/{step.Attempts.Count}[/]"),
+                new Markup(Markup.Escape(details)));
         }
+        Ui.Out.Write(table);
 
-        System.Console.WriteLine();
         switch (result.Verdict)
         {
             case LinkVerdict.Ok:
-                System.Console.WriteLine("Result:  OK — communication works.");
+                Ui.Out.MarkupLine("[green bold]OK[/] — communication works.");
                 return 0;
             case LinkVerdict.NoReply:
-                System.Console.WriteLine("Result:  FAIL — the logger does not answer.");
-                System.Console.WriteLine("Unplug and replug the logger (and the dock or hub, if any). If another program");
-                System.Console.WriteLine("(e.g. the vendor app or a browser using WebHID) has it open, close it.");
+                Ui.Out.MarkupLine("[red bold]FAIL[/] — the logger does not answer.");
+                Ui.Out.WriteLine("Unplug and replug the logger (and the dock or hub, if any). If another program");
+                Ui.Out.WriteLine("(e.g. the vendor app or a browser using WebHID) has it open, close it.");
                 return 1;
             case LinkVerdict.LosesBytes:
-                System.Console.WriteLine("Result:  FAIL — longer replies lose bytes.");
-                System.Console.WriteLine("On Apple Silicon Macs this happens when the logger is plugged in directly or");
-                System.Console.WriteLine("through a plain USB-C adapter. Connect it through a USB hub or dock instead.");
+                Ui.Out.MarkupLine("[red bold]FAIL[/] — longer replies lose bytes.");
+                Ui.Out.WriteLine("On Apple Silicon Macs this happens when the logger is plugged in directly or");
+                Ui.Out.WriteLine("through a plain USB-C adapter. Connect it through a USB hub or dock instead.");
                 return 1;
             default:
-                System.Console.WriteLine("Result:  FAIL — some reads failed.");
-                System.Console.WriteLine("Try another port or cable, or connect through a USB hub, then run the test again.");
+                Ui.Out.MarkupLine("[red bold]FAIL[/] — some reads failed.");
+                Ui.Out.WriteLine("Try another port or cable, or connect through a USB hub, then run the test again.");
                 return 1;
         }
     }

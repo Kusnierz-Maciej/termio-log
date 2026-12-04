@@ -12,14 +12,15 @@ internal static class CapacityCommand
             var config = await device.ReadLoggingConfigAsync(ct);
             int stored = await device.ReadStoredSampleCountAsync(ct);
             var est = device.EstimateCapture(config, stored);
-            System.Console.WriteLine($"Interval:        {est.Interval}");
-            System.Console.WriteLine($"Max samples:     {est.MaxSamples}");
-            System.Console.WriteLine($"Stored:          {est.StoredSamples}");
-            System.Console.WriteLine($"Remaining:       {est.RemainingSamples}");
-            System.Console.WriteLine($"Full duration:   {est.FullDuration}");
-            System.Console.WriteLine(est.IsContinuous
-                ? "End:             continuous (overwrites oldest)"
-                : $"Estimated end:   {(est.EstimatedEnd is { } e ? e.ToString("yyyy-MM-dd HH:mm:ss") : "unknown (no scheduled start)")}");
+            Ui.KeyValues(
+                ("Interval", Ui.V(est.Interval)),
+                ("Max samples", Ui.V(est.MaxSamples)),
+                ("Stored", Ui.V(est.StoredSamples)),
+                ("Remaining", Ui.V(est.RemainingSamples)),
+                ("Full duration", Ui.V(est.FullDuration)),
+                est.IsContinuous
+                    ? ("End", "continuous (overwrites oldest)")
+                    : ("Estimated end", Ui.V(est.EstimatedEnd is { } e ? e.ToString("yyyy-MM-dd HH:mm:ss") : "unknown (no scheduled start)")));
         }));
         return cmd;
     }

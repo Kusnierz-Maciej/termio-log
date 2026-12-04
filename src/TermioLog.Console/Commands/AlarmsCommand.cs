@@ -1,4 +1,5 @@
 using System.CommandLine;
+using Spectre.Console;
 
 namespace TermioLog.Console.Commands;
 
@@ -18,9 +19,9 @@ internal static class AlarmsCommand
         {
             await device.ResetAlarmsAsync(ct);
             var live = await device.ReadLiveAsync(ct);
-            System.Console.WriteLine($"Alarms reset. Device now reports: {Alarms.Describe(live)}");
+            Ui.Out.MarkupLine($"[green]Alarms reset.[/] Device now reports: {Alarms.Markup(live)}");
             if (live.WentAboveMax || live.WentBelowMin)
-                System.Console.WriteLine("The temperature is still outside the thresholds, so the device set the arrow again.");
+                Ui.Warn("The temperature is still outside the thresholds, so the device set the arrow again.");
         }));
 
         cmd.Add(get);

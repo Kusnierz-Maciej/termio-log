@@ -1,4 +1,5 @@
 using System.CommandLine;
+using Spectre.Console;
 using TermioLog.Hal.Model;
 using TermioLog.Hal.Registers;
 
@@ -21,7 +22,7 @@ internal static class CalibrateCommand
         var temp = new Option<float?>("--temp") { Description = $"Temperature correction, °C ({Codec.CorrectionMin}..{Codec.CorrectionMax}, 0.1 steps)." };
         var hum = new Option<float?>("--hum") { Description = $"Humidity correction, %RH ({Codec.CorrectionMin}..{Codec.CorrectionMax}); humidity models only." };
         var unset = new Option<bool>("--unset") { Description = "Return all corrections to \"not set\" (raw low byte 0xFF, as from the factory)." };
-        var yes = new Option<bool>("--yes") { Description = "Skip the confirmation prompt." };
+        var yes = Ui.YesOption();
         var save = new Command("save", "Write calibration corrections to the device; values not given are kept.")
             { temp, hum, unset, yes };
         save.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
@@ -44,21 +45,21 @@ internal static class CalibrateCommand
             ushort? newTempRaw = newTemp is { } t ? Codec.EncodeCorrection(current.TempRaw ?? 0, t) : null;
             ushort? newHumRaw = newHum is { } h ? Codec.EncodeCorrection(current.HumRaw ?? 0, h) : null;
 
-            System.Console.WriteLine("Current:");
+            Ui.Out.MarkupLine("[bold]Current[/]");
             Print(current);
-            System.Console.WriteLine("Will write:");
-            if (newTempRaw is { } nt)
-                System.Console.WriteLine($"  Temperature: {Value(newTemp, "°C"),-10} (raw 0x{nt:X4})");
-            if (newHumRaw is { } nh)
-                System.Console.WriteLine($"  Humidity:    {Value(newHum, "%RH"),-10} (raw 0x{nh:X4})");
+            Ui.Out.MarkupLine("[bold]Will write[/]");
+            var rows = new List<(string, string)>();
+            if (newTempRaw is { } nt) rows.Add(("Temperature", Row(Value(newTemp, "°C"), $"0x{nt:X4}")));
+            if (newHumRaw is { } nh) rows.Add(("Humidity", Row(Value(newHum, "%RH"), $"0x{nh:X4}")));
+            Ui.KeyValues([.. rows]);
 
-            if (!parse.GetValue(yes) && !Confirm("Write calibration to the device?"))
+            if (!Ui.Confirm("Write calibration to the device?", parse.GetValue(yes)))
             {
-                System.Console.WriteLine("Not written.");
+                Ui.Out.WriteLine("Not written.");
                 return;
             }
             await device.SetCalibrationAsync(new Calibration(newTemp, newHum), ct);
-            System.Console.WriteLine("Saved. Device now reports:");
+            Ui.Success("Saved. Device now reports:");
             Print(await device.ReadCalibrationAsync(ct));
         }));
 
@@ -70,39 +71,37 @@ internal static class CalibrateCommand
     private static async Task Unset(Hal.Devices.ILoggerDevice device, bool yes, CancellationToken ct)
     {
         var current = await device.ReadCalibrationAsync(ct);
-        System.Console.WriteLine("Current:");
+        Ui.Out.MarkupLine("[bold]Current[/]");
         Print(current);
-        System.Console.WriteLine("Will write:");
-        System.Console.WriteLine($"  Temperature: {"not set",-10} (raw 0x{Codec.EncodeCorrectionNotSet(current.TempRaw ?? 0):X4})");
+        Ui.Out.MarkupLine("[bold]Will write[/]");
+        var rows = new List<(string, string)>
+            { ("Temperature", Row("not set", $"0x{Codec.EncodeCorrectionNotSet(current.TempRaw ?? 0):X4}")) };
         if (current.HumRaw is { } hr)
-            System.Console.WriteLine($"  Humidity:    {"not set",-10} (raw 0x{Codec.EncodeCorrectionNotSet(hr):X4})");
+            rows.Add(("Humidity", Row("not set", $"0x{Codec.EncodeCorrectionNotSet(hr):X4}")));
+        Ui.KeyValues([.. rows]);
 
-        if (!yes && !Confirm("Reset calibration to not set?"))
+        if (!Ui.Confirm("Reset calibration to not set?", yes))
         {
-            System.Console.WriteLine("Not written.");
+            Ui.Out.WriteLine("Not written.");
             return;
         }
         await device.UnsetCalibrationAsync(ct);
-        System.Console.WriteLine("Saved. Device now reports:");
+        Ui.Success("Saved. Device now reports:");
         Print(await device.ReadCalibrationAsync(ct));
     }
 
     private static void Print(Calibration c)
     {
-        System.Console.WriteLine($"  Temperature: {Value(c.TempOffset, "°C"),-10} (raw {Raw(c.TempRaw)})");
+        var rows = new List<(string, string)> { ("Temperature", Row(Value(c.TempOffset, "°C"), Raw(c.TempRaw))) };
         if (c.HumRaw is not null)
-            System.Console.WriteLine($"  Humidity:    {Value(c.HumOffset, "%RH"),-10} (raw {Raw(c.HumRaw)})");
+            rows.Add(("Humidity", Row(Value(c.HumOffset, "%RH"), Raw(c.HumRaw))));
+        Ui.KeyValues([.. rows]);
     }
 
     /// <summary>Signed offset with unit, or "not set" for an erased register (low byte 0xFF).</summary>
     private static string Value(float? v, string unit) => v is { } x ? $"{x.ToString("+0.0;-0.0;0.0")} {unit}" : "not set";
     private static string Raw(ushort? w) => w is { } x ? $"0x{x:X4}" : "-";
 
-    private static bool Confirm(string question)
-    {
-        if (System.Console.IsInputRedirected)
-            throw new InvalidOperationException("No terminal to confirm on; pass --yes to write.");
-        System.Console.Write($"{question} [y/N] ");
-        return System.Console.ReadLine()?.Trim().ToLowerInvariant() is "y" or "yes";
-    }
+    /// <summary>Value plus its raw register word, dimmed.</summary>
+    private static string Row(string value, string raw) => $"{Ui.V(value),-10} [grey](raw {raw})[/]";
 }

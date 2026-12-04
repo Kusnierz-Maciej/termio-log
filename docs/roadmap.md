@@ -33,9 +33,16 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 ### Next
 - [x] Tests (`TermioLog.Hal.Tests`): CRC vector, temp/hum BCD round-trip, interval/name/clock
       encode-decode, intra-session mock write→read round-trips, capacity math. **15 passing.**
-- [ ] Add **Spectre.Console** to the Console: render `info`/`capacity`/`thresholds` as tables,
-      `download` with a Spectre progress bar (fixes the current racy text progress), colored
-      success/error, confirmation prompt before destructive-ish actions (start/stop/wrap).
+- [x] **Spectre.Console** in the Console (2026-12-04): `info`/`capacity`/`thresholds`/`calibrate`
+      as grids, `test` as a table with a spinner, `download` progress bar (reports inline, so no
+      more out-of-order text), `live --watch` as an in-place panel coloured against the
+      thresholds, green success / red errors. `start --now`, `log start` and `start --at` ask
+      before replacing stored samples; `--yes`/`-y` skips, and without a terminal they refuse.
+      Plain text when redirected; single-value reads stay plain for scripts. Trims cleanly
+      (only HidSharp warns). Spectre's own parser (Spectre.Console.Cli) deliberately not used:
+      reflection-based binding vs. our trimmed builds.
+- [x] `start --at` alone switches to Scheduled (says so if the mode changed); `--at` with
+      another `--mode` is an error.
 - [x] Console `thresholds get/set` (partial set keeps the rest; refused while logging, as the
       vendor app locks them) and `calibrate get/save` (vendor encoding, keeps the high byte,
       shows old → new and asks to confirm; low byte 0xFF = not set). Reads verified on hardware;

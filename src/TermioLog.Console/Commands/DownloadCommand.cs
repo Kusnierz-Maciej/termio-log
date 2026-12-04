@@ -1,5 +1,7 @@
 using System.CommandLine;
+using Spectre.Console;
 using TermioLog.Application.Export;
+using TermioLog.Hal.Devices;
 using TermioLog.Hal.Model;
 
 namespace TermioLog.Console.Commands;
@@ -13,13 +15,9 @@ internal static class DownloadCommand
         cmd.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
             var file = parse.GetValue(output)!;
-            var samples = new List<Sample>();
-            var progress = new Progress<DownloadProgress>(p =>
-                System.Console.Write($"\rDownloading {p.Read}/{p.Total}..."));
-
-            await foreach (var s in device.DownloadAsync(progress, ct))
-                samples.Add(s);
-            System.Console.WriteLine();
+            var samples = Ui.Interactive
+                ? await DownloadWithProgressBarAsync(device, ct)
+                : await CollectAsync(device, progress: null, ct);
 
             var info = device.Info;
             var config = await device.ReadLoggingConfigAsync(ct);
@@ -30,8 +28,51 @@ internal static class DownloadCommand
 
             await using var stream = file.Create();
             await new CsvSampleExporter().ExportAsync(meta, samples, stream, ct);
-            System.Console.WriteLine($"Wrote {samples.Count} samples to {file.FullName}.");
+            Ui.Success($"Wrote {samples.Count} sample{(samples.Count == 1 ? "" : "s")} to {file.FullName}.");
         }));
         return cmd;
+    }
+
+    private static async Task<List<Sample>> DownloadWithProgressBarAsync(ILoggerDevice device, CancellationToken ct)
+    {
+        List<Sample> samples = [];
+        await Ui.Out.Progress()
+            .AutoClear(false)
+            .Columns(
+                new TaskDescriptionColumn(),
+                new ProgressBarColumn(),
+                new PercentageColumn(),
+                new RemainingTimeColumn(),
+                new SpinnerColumn())
+            .StartAsync(async ctx =>
+            {
+                var task = ctx.AddTask("Downloading", maxValue: 1);
+                var progress = new InlineProgress(p =>
+                {
+                    task.MaxValue = Math.Max(1, p.Total);
+                    task.Value = p.Read;
+                    task.Description = $"Downloading {p.Read}/{p.Total}";
+                });
+                samples = await CollectAsync(device, progress, ct);
+                task.Value = task.MaxValue; // also completes an empty download
+            });
+        return samples;
+    }
+
+    private static async Task<List<Sample>> CollectAsync(ILoggerDevice device, IProgress<DownloadProgress>? progress, CancellationToken ct)
+    {
+        var samples = new List<Sample>();
+        await foreach (var s in device.DownloadAsync(progress, ct))
+            samples.Add(s);
+        return samples;
+    }
+
+    /// <summary>
+    /// Reports on the caller's thread. <see cref="Progress{T}"/> posts to the thread pool, so
+    /// updates could arrive out of order — the old text progress showed exactly that.
+    /// </summary>
+    private sealed class InlineProgress(Action<DownloadProgress> report) : IProgress<DownloadProgress>
+    {
+        public void Report(DownloadProgress value) => report(value);
     }
 }
