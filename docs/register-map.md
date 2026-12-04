@@ -18,7 +18,7 @@ relying on a write.
 | 11–12  | Write index (records stored) | double word, packed (see `CWriteIndex`) | **total samples on the device** = fill level |
 | 13–14  | Read index (record to read) | double word, packed: see `CReadIndex` | set to `1` to start a full download |
 | 15–16  | Live temperature / humidity | double word; temp = `(word0 >> 1)` BCD-ish, hum = `(long >> 4) & 0x1FFF` | ✅ decode via `Decode_TempHum` |
-| 17     | Device type              | word | used by per-production factory |
+| 17     | Device type              | word | vendor shows it as `"X4"` hex; **high byte `0x02` (`0x02xx`) = temp + humidity**, anything else = temp-only (only use in vendor app besides display/file header) |
 | 18–19  | Lower threshold (temp/hum) | double word, temp+hum packed (like live reading) | alarm min |
 | 20–21  | Upper threshold (temp/hum) | double word, temp+hum packed | alarm max |
 | 22     | Firmware version         | word | factory / display |

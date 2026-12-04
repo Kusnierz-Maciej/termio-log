@@ -53,8 +53,9 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 ## Known unknowns (need real hardware / vendor)
 - **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.
 - **Production/activation date** BCD decoding (regs 25, 283+) — left unparsed for now.
-- **Device-type → humidity presence & capacity** mapping in `LoggerDeviceFactory` /
-  `DeviceCapacity` — only the default (32000 samples, temp-only) is wired.
+- **Device-type → capacity** mapping in `DeviceCapacity` — only the 32000-sample default is
+  wired; the vendor app has no per-type capacity table, so this needs hardware/datasheet.
+  (Humidity presence is done: high byte `0x02` of reg 17 → `LoggerDeviceTempHum`, as in the vendor app.)
 
 ## Explicitly out of scope (now)
 - PDF export (CSV only), firmware update, GUI/chart viewer.

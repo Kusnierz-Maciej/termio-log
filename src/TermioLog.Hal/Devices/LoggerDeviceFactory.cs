@@ -29,11 +29,15 @@ public static class LoggerDeviceFactory
         return device;
     }
 
-    /// <summary>Pick the concrete implementation for a device-type value. Extend as models are added.</summary>
-    public static ILoggerDevice Select(ushort deviceType, IModbusClient modbus) => deviceType switch
+    /// <summary>
+    /// Pick the concrete implementation for a device-type value. Mirrors the vendor app
+    /// (<c>GM.ReadConfig_1_Ok</c>): it formats reg 17 as <c>"X4"</c> and treats a leading
+    /// <c>"02"</c> — i.e. high byte <c>0x02</c> (<c>0x02xx</c>) — as a temperature + humidity model.
+    /// Everything else is temperature-only.
+    /// </summary>
+    public static ILoggerDevice Select(ushort deviceType, IModbusClient modbus) => (deviceType >> 8) switch
     {
-        // Map specific humidity-capable types here, e.g.:
-        // 0x0002 => new Variants.LoggerDeviceTempHum(modbus),
+        0x02 => new Variants.LoggerDeviceTempHum(modbus),
         _ => new LoggerDevice(modbus),
     };
 }

@@ -71,7 +71,8 @@ Try it offline: `dotnet run --project TermioLog.Console -- info --mock`
 - **Erase**: no firmware command exists — "remove data" = fresh run / wrap-around overwrite
   only. Do not invent a destructive register write.
 - Production/activation date BCD decode (regs 25, 283+) left unparsed.
-- Device-type → humidity/capacity mapping: only the temp-only, 32000-sample default is wired.
+- Device-type → capacity mapping: only the 32000-sample default is wired (vendor app has no
+  per-type table). Humidity detection matches the vendor app: reg 17 high byte `0x02` → TempHum.
 - Later: `TermioLog.ConsoleUi` (Terminal.Gui) — separate process from the Spectre Console
   (never both in one process).
 
