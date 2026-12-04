@@ -59,18 +59,21 @@ jobs:
           mkdir -p dist
           for rid in osx-arm64 osx-x64 linux-x64 linux-arm64 win-x64; do
             out="publish/$rid"
-            dotnet publish src/TermioLog.Console/TermioLog.Console.csproj \
-              -c Release -r "$rid" --self-contained \
-              -p:PublishSingleFile=true \
-              -p:PublishTrimmed=true \
-              -p:DebugType=none \
-              -p:Version="$VERSION" \
-              -o "$out"
+            # Both apps go in one archive per platform: the CLI and the TUI.
+            for proj in TermioLog.Console TermioLog.ConsoleUi; do
+              dotnet publish "src/$proj/$proj.csproj" \
+                -c Release -r "$rid" --self-contained \
+                -p:PublishSingleFile=true \
+                -p:PublishTrimmed=true \
+                -p:DebugType=none \
+                -p:Version="$VERSION" \
+                -o "$out"
+            done
             cp README.md LICENSE "$out/"
             name="termiolog-$TAG-$rid"
             case "$rid" in
-              win-*) (cd "$out" && zip -q "../../dist/$name.zip" termiolog.exe README.md LICENSE) ;;
-              *)     tar -czf "dist/$name.tar.gz" -C "$out" termiolog README.md LICENSE ;;
+              win-*) (cd "$out" && zip -q "../../dist/$name.zip" termiolog.exe termiolog-tui.exe README.md LICENSE) ;;
+              *)     tar -czf "dist/$name.tar.gz" -C "$out" termiolog termiolog-tui README.md LICENSE ;;
             esac
           done
           ls -la dist >> "$GITHUB_STEP_SUMMARY"
@@ -80,6 +83,7 @@ jobs:
         run: |
           ./publish/osx-arm64/termiolog --version
           ./publish/osx-arm64/termiolog info --mock
+          ./publish/osx-arm64/termiolog-tui --version
 
       # Only runs if every step above succeeded, so a failed build leaves the tag
       # dangling with no release — re-run this workflow for the same tag once fixed,
@@ -117,14 +121,15 @@ jobs:
             echo "| Linux ARM64 (e.g. Raspberry Pi) | \`termiolog-$TAG-linux-arm64.tar.gz\` |"
             echo "| Windows x64 | \`termiolog-$TAG-win-x64.zip\` |"
             echo
-            echo "Self-contained: no .NET install needed."
+            echo "Self-contained: no .NET install needed. Each archive has \`termiolog\` (command line)"
+            echo "and \`termiolog-tui\` (interactive terminal app)."
             echo
             echo "**Apple Silicon Macs: connect the logger through a USB hub or dock**, not directly"
             echo "and not through a plain USB-A to USB-C adapter, or replies lose bytes."
             echo "\`termiolog test\` checks the connection."
             echo
             echo "Tested on macOS only. On macOS, if the downloaded binary is blocked, run"
-            echo "\`xattr -d com.apple.quarantine termiolog\` once."
+            echo "\`xattr -d com.apple.quarantine termiolog termiolog-tui\` once."
           } > notes.md
 
           gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md --verify-tag

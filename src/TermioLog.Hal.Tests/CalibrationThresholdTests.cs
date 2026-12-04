@@ -207,6 +207,19 @@ public class CalibrationThresholdTests
         Assert.Equal(below, live.WentBelowMin);
     }
 
+    [Theory]
+    [InlineData((ushort)0x0600, false)]   // button mode, alarm arrows latched, not recording
+    [InlineData((ushort)0x0405, true)]    // recording (bit 2), alarm arrows don't matter
+    [InlineData((ushort)0x0005, true)]
+    public async Task Live_reading_tells_whether_recording(ushort reg0, bool logging)
+    {
+        var mock = new MockTransport();
+        mock[Reg.State] = reg0;
+        var device = new LoggerDevice(new ModbusClient(mock));
+        Assert.Equal(logging, (await device.ReadLiveAsync()).IsLogging);
+        Assert.Equal(logging, (await device.ReadLoggingConfigAsync()).IsLogging);
+    }
+
     [Fact]
     public async Task Alarm_reset_clears_only_the_high_byte_of_reg0()
     {

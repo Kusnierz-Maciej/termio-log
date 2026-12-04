@@ -36,6 +36,9 @@ public readonly record struct LiveReading(float Temperature, float? Humidity, us
 
     /// <summary>↓ on the display: the temperature went below the lower threshold (latched until a new recording starts or an alarm reset).</summary>
     public bool WentBelowMin => (StateWord & Registers.Reg.StateBelowMin) != 0;
+
+    /// <summary>Recording is running (reg 0 bit 2, same bit as <see cref="LoggingConfig.IsLogging"/>).</summary>
+    public bool IsLogging => (StateWord & Registers.Reg.StateLogging) != 0;
 }
 
 /// <summary>Alarm thresholds. Humidity values are null on temperature-only models.</summary>

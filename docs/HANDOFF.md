@@ -74,8 +74,8 @@ or offline with the hidden `--mock`: `dotnet run --project TermioLog.Console -- 
   only. Do not invent a destructive register write.
 - Device-type → capacity: only `0x0310` = 32000 is confirmed (this unit); other types fall back
   to 32000. Humidity detection matches the vendor app: reg 17 high byte `0x02` → TempHum.
-- Later: `TermioLog.ConsoleUi` (Terminal.Gui) — separate process from the Spectre Console
-  (never both in one process).
+- `TermioLog.ConsoleUi` (`termiolog-tui`, Terminal.Gui) is a separate process from the Spectre
+  Console (never both in one process). All device calls go through `DeviceSession`, one at a time.
 
 ## Scope reminders (from the user)
 

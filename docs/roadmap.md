@@ -7,7 +7,7 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - **Command-driven `TermioLog.Console`** → use **Spectre.Console** for presentation (tables,
   colored status, real progress bars, prompts). It layers on top of System.CommandLine; the
   verbs stay the same, only the *rendering* gets nicer.
-- **Interactive `TermioLog.ConsoleUi` (later)** → use **Terminal.Gui** for a full TUI
+- **Interactive `TermioLog.ConsoleUi` (`termiolog-tui`)** → **Terminal.Gui** for a full TUI
   (windows, menus, live panels, keyboard navigation).
 - Both consume the **same `ILoggerDevice` (HAL) + `ISampleExporter` (Application)** — no HAL
   changes needed for either.
@@ -90,7 +90,16 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       If Windows breaks, add a trimmer root for HidSharp or turn trimming off for that platform.
 
 ### Later
-- [ ] `TermioLog.ConsoleUi` (Terminal.Gui interactive app) reusing HAL + Application.
+- [x] `TermioLog.ConsoleUi` → `termiolog-tui` (2026-12-04), Terminal.Gui 2.6.0, reusing HAL +
+      Application (`DeviceConnection` moved to Application for both apps). Screen list left,
+      screen right, status line + key bar. Screens: Overview, Measurements, Recording, Download,
+      Device, Calibration (always shown, with a "note the current values" warning), Connection.
+      Edits staged until Apply/Ctrl+S, `*` marks unsaved screens, leaving asks Apply/Discard/Stay.
+      One `DeviceSession` serialises all device calls (status bar and screens poll) and reconnects
+      after link errors. Recording settings and thresholds locked while recording. Verified on
+      hardware: all screens, download, link test, rename round-trip; trimmed osx-arm64 single file
+      runs (native Oniguruma lib bundled via IncludeNativeLibrariesForSelfExtract). English only.
+- [ ] TUI next version: chart of downloaded samples (vendor "Pokaż wykres").
 - [ ] Graph viewer for the CSV (separate project — explicitly out of scope now).
 
 ## Known unknowns (need real hardware / vendor)

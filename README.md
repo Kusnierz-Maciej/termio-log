@@ -1,6 +1,6 @@
 # TermioLog
 
-A cross-platform command-line tool for the **Termoprodukt "Logger"** USB temperature
+A cross-platform command-line tool and terminal app for the **Termoprodukt "Logger"** USB temperature
 (and temperature/humidity) datalogger, made by [Termoprodukt](http://www.termoprodukt.com.pl).
 
 The manufacturer's own software, **TempLogger** (window title *ThermoLogger*; the older
@@ -59,16 +59,38 @@ without a terminal to ask on, these commands refuse rather than guess.
 Output uses colours, tables, a progress bar for `download` and a live view for `live --watch`.
 When the output goes to a file or another program it is plain text.
 
+## Interactive app: `termiolog-tui`
+
+`termiolog-tui` does the same things as `termiolog`, in screens you move between with the
+keyboard: the list on the left, the selected screen on the right, a status line with the
+temperature, alarms, battery and recording state at the bottom.
+
+| Screen | What it shows and does |
+|---|---|
+| Overview | Everything at a glance; Start now, Stop, Sync clock, Reset alarms |
+| Measurements | Live reading every second; alarm thresholds |
+| Recording | Start mode, start time, interval, memory full; capacity estimate; Start now, Stop |
+| Download | Download with a progress bar, preview, save as CSV |
+| Device | Name, clock (sync or set), serial, type, firmware, dates |
+| Calibration | Calibration corrections, old → new before writing |
+| Connection | The `test` link check; reconnect after replugging |
+
+Edits are not written until you press **Apply** (or Ctrl+S); a `*` marks a screen with unsaved
+changes. Keys: ↑ ↓ choose a screen, Enter goes into it, Esc back to the list, F5 reads the
+values again, F1 help, Ctrl+Q quits. Starting a recording asks first when samples are stored,
+as in the CLI. `termiolog-tui --mock` runs it against a simulated logger.
+
 ## Install
 
 Download the archive for your platform from
 [Releases](https://github.com/Kusnierz-Maciej/termio-log/releases)
-(`termiolog-v<version>-<platform>.tar.gz`, or `.zip` on Windows). Each one holds a single,
-self-contained `termiolog` binary, so you don't need .NET installed.
+(`termiolog-v<version>-<platform>.tar.gz`, or `.zip` on Windows). Each one holds two
+self-contained binaries, `termiolog` (command line) and `termiolog-tui` (interactive), so you
+don't need .NET installed.
 
 ```sh
 tar xzf termiolog-v1.0.0-osx-arm64.tar.gz
-xattr -d com.apple.quarantine termiolog   # macOS: only if it was downloaded with a browser
+xattr -d com.apple.quarantine termiolog termiolog-tui   # macOS: only after a browser download
 ./termiolog info
 ```
 
@@ -90,6 +112,7 @@ dotnet test src/TermioLog.slnx
 
 # run without installing
 dotnet run --project src/TermioLog.Console -- info
+dotnet run --project src/TermioLog.ConsoleUi
 
 # publish a standalone binary for Apple Silicon (into ./out)
 dotnet publish src/TermioLog.Console -c Release -r osx-arm64 --self-contained -o out

@@ -1,5 +1,6 @@
 using System.CommandLine;
 using Spectre.Console;
+using TermioLog.Application.Devices;
 using TermioLog.Hal.Diagnostics;
 
 namespace TermioLog.Console.Commands;

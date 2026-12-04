@@ -51,7 +51,7 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         ushort state = Modbus.ReadHoldingRegisters(Reg.State, 1)[0];
         byte low = state.LoByte();
         var mode = (StartMode)(low & 0x3);
-        bool logging = (low & 0x4) != 0;
+        bool logging = (low & Reg.StateLogging) != 0;
         var policy = (low & 0x8) != 0 ? MemoryFullPolicy.Overwrite : MemoryFullPolicy.Stop;
 
         var interval = DecodeInterval(Modbus.ReadHoldingRegisters(Reg.Interval, 2));
@@ -176,7 +176,7 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     public virtual Task ResetAlarmsAsync(CancellationToken ct = default) => Task.Run(() =>
     {
         ushort state = Modbus.ReadHoldingRegisters(Reg.State, 1)[0];
-        if ((state & 0x0004) != 0)
+        if ((state & Reg.StateLogging) != 0)
             throw new InvalidOperationException("Recording is running; stop it before resetting the alarm arrows.");
         Modbus.WriteMultipleRegisters(Reg.State, [(ushort)(state & 0x00FF)]);
     }, ct);

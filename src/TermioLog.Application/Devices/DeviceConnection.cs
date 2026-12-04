@@ -1,14 +1,14 @@
-﻿using TermioLog.Hal.Devices;
+using TermioLog.Hal.Devices;
 using TermioLog.Hal.Registers;
 using TermioLog.Hal.Transport;
 
-namespace TermioLog.Console;
+namespace TermioLog.Application.Devices;
 
 /// <summary>
-/// Opens an <see cref="ILoggerDevice"/> for the CLI. Honours a global --mock option so the tool
-/// runs offline against a seeded <see cref="MockTransport"/>; otherwise uses the real HID device.
+/// Opens an <see cref="ILoggerDevice"/> for the CLI and the TUI. With <c>mock</c> they run offline
+/// against a seeded <see cref="MockTransport"/>; otherwise they use the real HID device.
 /// </summary>
-internal static class DeviceConnection
+public static class DeviceConnection
 {
     public static async Task<ILoggerDevice> OpenAsync(bool mock, string productName, CancellationToken ct)
     {
