@@ -90,7 +90,7 @@ self-contained binaries, `termiolog` (command line) and `termiolog-tui` (interac
 don't need .NET installed.
 
 ```sh
-tar xzf termiolog-v1.0.0-osx-arm64.tar.gz
+tar xzf termiolog-v0.1.0-osx-arm64.tar.gz
 xattr -d com.apple.quarantine termiolog termiolog-tui   # macOS: only after a browser download
 ./termiolog info
 ```
@@ -99,8 +99,17 @@ xattr -d com.apple.quarantine termiolog termiolog-tui   # macOS: only after a br
 adapter is not enough (not even Apple's): without a hub in between the logger loses bytes and
 nothing works. Run `./termiolog test` to check the connection.
 
-The binary isn't signed by Apple, so macOS blocks it after a browser download until you remove
-the quarantine flag as shown above.
+### macOS: "Apple could not verify…"
+
+The binaries aren't signed by Apple, so after a browser download macOS blocks them. Either
+remove the quarantine flag with the `xattr` line above, or allow each app in System Settings:
+
+1. Run `./termiolog`. macOS says it "Not Opened" / "Apple could not verify…". **Don't click
+   Move to Trash**: click **Done**.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**. It says
+   "termiolog" was blocked; click **Open Anyway** and confirm with your password or Touch ID.
+3. Run `./termiolog` again and choose **Open Anyway** in the dialog. macOS remembers the choice.
+4. Do the same for `./termiolog-tui`.
 
 ## Build
 
