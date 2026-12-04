@@ -43,7 +43,7 @@ Two 16-bit words form one 32-bit value (`MakeLong(word0, word1)`):
 | 256–277 | Logger name       | 22 words = 44 bytes UTF-8 (`HiByte` then `LoByte` per word) | written in 4-word chunks (regs 256, 260, 264, 268, 272, +2) |
 | 280–282 | Serial number     | words | provenance |
 | 283–284 | Activation date   | BCD bytes: year = `r283.Lo + 0x2000` (two-digit year → 20yy), month = r284.Hi, day = r284.Lo | ✅ `Codec.DecodeActivationDate`; this unit = 2019-03-13 |
-| 300     | Temp calibration offset  | word; value = `(Lo − 128) / 10` (signed tenths, +128 bias), Hi byte not part of it and **kept on write**; **Lo `0xFF` = not set** (erased; this unit reads `0xFFFF`). Vendor range ±10. `calibrate save --unset` writes Lo `0xFF` back | service — hidden "Korekta" tab (Ctrl+Shift+S); written with fn 16 |
+| 300     | Temp calibration offset  | word; value = `(Lo − 128) / 10` (signed tenths, +128 bias), Hi byte not part of it and **kept on write**; **Lo `0xFF` = not set** (erased; this unit reads `0xFFFF`). Vendor range ±10. **Verified 2026-12-04:** vendor app wrote −0.5 → we read `0xFF7B` = −0.5 (Hi kept). Vendor app shows an empty box for `0xFF`. `calibrate save --unset` writes Lo `0xFF` back | service — hidden "Korekta" tab (Ctrl+Shift+S); written with fn 16 |
 | 301     | Humidity calibration offset | word; same encoding as reg 300 | service; humidity models only |
 
 ## Control registers (write single, function 6)

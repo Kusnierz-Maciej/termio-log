@@ -39,7 +39,8 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] Console `thresholds get/set` (partial set keeps the rest; refused while logging, as the
       vendor app locks them) and `calibrate get/save` (vendor encoding, keeps the high byte,
       shows old → new and asks to confirm; low byte 0xFF = not set). Reads verified on hardware;
-      **writes not yet verified on hardware** — plan: cross-check with the vendor app on Windows.
+      calibration decode cross-checked with the vendor app (it wrote −0.5 → we read `0xFF7B`).
+      Still to verify on hardware: our own writes (`calibrate save`/`--unset`, `thresholds set`).
 - [x] Real device: reads (info/clock/name/interval/capacity) + `name set` verified; write fixes
       (2 ms byte pacing, ≤4 registers per write) and battery decode (high byte of reg 23).
 - [x] **Batched `download`** (reg 144, count 0 → 62-sample batches, ~3 min for full memory),
