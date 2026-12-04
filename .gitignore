@@ -1,0 +1,14 @@
+# Build output
+bin/
+obj/
+
+# Rider / IDE
+.idea/
+*.user
+
+# OS
+.DS_Store
+
+# Test results
+[Tt]est[Rr]esults/
+*.trx

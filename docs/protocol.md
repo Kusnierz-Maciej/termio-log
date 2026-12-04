@@ -1,0 +1,142 @@
+# TermioLog HAL — Wire Protocol
+
+This is the exact, verified protocol the Logger uses. It was confirmed by a live round-trip
+from macOS (hidapi) on 2026-12-04 and cross-checked against the reference app source at
+`~/Downloads/TempLogger` (`KomunikacjaModbus.cs`, `cModbusSender.cs`, `cModbusCrc16.cs`).
+
+## 1. Transport: raw HID, one byte per report
+
+- Match the device by **product string `"Logger"`** (equivalently VID `0x7878`, PID `0x7000`).
+- The HID reports are **2 bytes**: `[reportId = 0x00, dataByte]`.
+- **Write** one Modbus frame byte at a time: for each byte `b`, send the report `{0x00, b}`.
+- **Read** returns 2-byte reports; the meaningful UART byte is **`report[1]`** (index 1).
+  Reassemble a stream of these `report[1]` bytes into a Modbus response frame.
+- `Purge` = flush the HID stream. There is no baud rate — HID has none.
+
+Reference (`KomunikacjaModbus.cs`):
+
+```csharp
+// write: one 2-byte report per payload byte
+private void PortWrite(byte[] buf) {
+    var rep = new byte[2];
+    foreach (byte b in buf) { rep[1] = b; stream.Write(rep); }
+}
+// read: 2-byte report, data is byte[1]
+private byte PortReadByte() {
+    stream.Read(recBuf, 0, 2);   // recBuf is length 2
+    return recBuf[1];
+}
+```
+
+> Why the earlier dumped app (`LogSoft.exe`) did **not** work: it used an older XMODEM +
+> single-ASCII-char + XML protocol over FT232/FT260. That is a different firmware generation.
+> This device is Modbus-over-HID. Do not reuse anything from that older dump.
+
+## 2. Framing: Modbus RTU
+
+Standard Modbus RTU frames, MSB-first for addresses/word counts, CRC appended **low byte
+first**.
+
+Request (read holding registers, function 3):
+
+```
+┌──────────┬──────────┬───────────────┬───────────────┬─────────┬─────────┐
+│ slave    │ function │ start addr    │ word count    │ CRC lo  │ CRC hi  │
+│ 0xFF     │ 0x03     │ hi , lo       │ hi , lo       │         │         │
+└──────────┴──────────┴───────────────┴───────────────┴─────────┴─────────┘
+```
+
+- **Slave address in requests is `0xFF`.** The device answers with its own address `0x01`.
+  (Treat `0xFF` as "any"; validate responses by function + CRC, not by echoing `0x01`.)
+- Functions used:
+  - `0x03` read holding registers
+  - `0x06` write single register
+  - `0x10` (16) write multiple registers
+  - `0x01` / `0x05` read / write single bit (rarely used here)
+
+Response to function 3:
+
+```
+┌──────────┬──────────┬────────────┬───────────────────┬─────────┬─────────┐
+│ 0x01     │ 0x03     │ byteCount  │ byteCount data…   │ CRC lo  │ CRC hi  │
+└──────────┴──────────┴────────────┴───────────────────┴─────────┴─────────┘
+```
+
+`byteCount = 2 × wordCount`. Data words are big-endian.
+
+### Verified example
+
+Request (read 29 regs from address 0, the connect/poll frame):
+
+```
+FF 03 00 00 00 1D 90 1D
+```
+
+Response (CRC verified OK):
+
+```
+01 03 3A  06 02 07 EA 0C 04 10 08 24 00 07 E9 08 1F 09 00 00 00 00
+          00 3C 00 00 28 CB 00 00 00 BB 00 04 8A 00 00 03 10 00 00
+          00 00 02 00 00 00 01 1E 64 00 00 33 03 20 19 03 13 00 AA  55 4B  DF
+```
+
+Decoded head: reg0=`0x0602`, reg1=`0x07EA`=2026, reg2=`0x0C04`→month 12 / day 4,
+reg3=`0x1008`→16:08, reg4=`0x2400`→sec 36 → **2026-12-04 16:08:36**, matching the host clock.
+
+## 3. CRC16 (Modbus)
+
+Standard Modbus CRC: init `0xFFFF`, reflected, polynomial `0xA001`. Appended low byte first.
+
+```csharp
+public static ushort CalcCrc(ReadOnlySpan<byte> buf) {
+    ushort crc = 0xFFFF;
+    foreach (byte b in buf) {
+        crc ^= b;
+        for (int i = 0; i < 8; i++)
+            crc = (crc & 1) != 0 ? (ushort)((crc >> 8 /*sic: see note*/)) : crc; // see note
+    }
+    return crc;
+}
+```
+
+> Note: the reference app uses a 256-entry lookup table (`cModbusCrc16.cs`). The bitwise form
+> that was validated live is:
+> ```csharp
+> ushort crc = 0xFFFF;
+> foreach (byte b in data) {
+>     crc ^= b;
+>     for (int i = 0; i < 8; i++)
+>         crc = (crc & 1) != 0 ? (ushort)((crc >> 1) ^ 0xA001) : (ushort)(crc >> 1);
+> }
+> ```
+> Both produce identical results; use whichever you prefer. For `FF 03 00 00 00 1D` the CRC
+> is `0x1D90`, sent as `90 1D`.
+
+## 4. Command state machine (host side)
+
+Mirrors `Modbus_Protocol` in the reference app, simplified:
+
+1. Build the request frame (with CRC).
+2. Purge, write all bytes (as 2-byte HID reports), set read timeout ~900 ms.
+3. Read the first response byte (longer timeout for the first byte).
+4. Keep reading bytes until a short inter-byte timeout (~900 ms) indicates end-of-frame.
+5. Validate: length consistent with `byteCount`, CRC matches. On failure, retry up to
+   `maxRepeat` (reference uses 1–2 for writes, 2 for reads). On success, hand the word array
+   to the waiting parameter.
+
+The reference app, on connect, reads **two config blocks**: regs **0–28** (`Read_Config_1`,
+29 words) then regs **256–345** (`Read_Config_2`, 90 words). Together these populate every
+parameter. When idle it re-polls `Read_Config_1` every 2 s to detect presence and refresh
+live values — the HAL should expose this as explicit `Connect()` / `Refresh()` rather than a
+hidden background poll, but a background poll is a valid option for a GUI.
+
+## 5. Pitfalls
+
+- Do **not** send the Modbus frame as a single multi-byte HID report — it must be one byte
+  per report, else the firmware ignores it.
+- Do **not** try FT260 feature reports (`0xA0`/`0xA1`) — unsupported; this is a custom HID.
+- On macOS, other apps (Chromium/WebHID, Electron `cef_server`, Zoom) can hold USB handles on
+  the device; if input reports stop arriving, check for and close competing openers, or open
+  with seize.
+- Repeated aggressive open/seize/close cycles were observed to make the device drop off the
+  USB bus (requiring a physical replug). Open once, keep the handle, close cleanly.

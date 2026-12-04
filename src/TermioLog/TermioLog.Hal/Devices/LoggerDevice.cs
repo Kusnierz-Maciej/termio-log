@@ -1,0 +1,285 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using TermioLog.Hal.Modbus;
+using TermioLog.Hal.Model;
+using TermioLog.Hal.Registers;
+
+namespace TermioLog.Hal.Devices;
+
+/// <summary>
+/// Base implementation driving the common Logger firmware over Modbus. Per-production models
+/// subclass this and override only what differs (e.g. humidity presence, capacity). All device
+/// I/O runs on a worker thread via <see cref="Task.Run(Action)"/> because the underlying
+/// Modbus client is synchronous and blocking.
+/// </summary>
+public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
+{
+    protected IModbusClient Modbus { get; } = modbus;
+
+    public bool IsConnected { get; private set; }
+    public DeviceInfo Info { get; private set; }
+
+    public virtual async Task ConnectAsync(CancellationToken ct = default)
+    {
+        Info = await Task.Run(ReadDeviceInfo, ct).ConfigureAwait(false);
+        IsConnected = true;
+    }
+
+    public virtual Task<LiveReading> ReadLiveAsync(CancellationToken ct = default) => Task.Run(() =>
+    {
+        var r = Modbus.ReadHoldingRegisters(Reg.LiveTempHum, 2);
+        var (temp, hum) = DecodeTempHumPair(r[0], r[1]);
+        ushort state = Modbus.ReadHoldingRegisters(Reg.State, 1)[0];
+        int battery = Modbus.ReadHoldingRegisters(Reg.BatteryStatus, 1)[0];
+        return new LiveReading(temp, HasHumidity ? hum : null, state, battery);
+    }, ct);
+
+    public virtual Task<DateTime> ReadClockAsync(CancellationToken ct = default) => Task.Run(() =>
+        DecodeDateTime(Modbus.ReadHoldingRegisters(Reg.Clock, 4)), ct);
+
+    public virtual Task SetClockAsync(DateTime value, CancellationToken ct = default) => Task.Run(() =>
+        Modbus.WriteMultipleRegisters(Reg.Clock, EncodeDateTime(value)), ct);
+
+    public virtual Task<string> ReadNameAsync(CancellationToken ct = default) => Task.Run(() =>
+        DecodeName(Modbus.ReadHoldingRegisters(Reg.Name, 22)), ct);
+
+    public virtual Task SetNameAsync(string name, CancellationToken ct = default) => Task.Run(() =>
+        Modbus.WriteMultipleRegisters(Reg.Name, EncodeName(name)), ct);
+
+    public virtual Task<LoggingConfig> ReadLoggingConfigAsync(CancellationToken ct = default) => Task.Run(() =>
+    {
+        ushort state = Modbus.ReadHoldingRegisters(Reg.State, 1)[0];
+        byte low = state.LoByte();
+        var mode = (StartMode)(low & 0x3);
+        bool logging = (low & 0x4) != 0;
+        var policy = (low & 0x8) != 0 ? MemoryFullPolicy.Overwrite : MemoryFullPolicy.Stop;
+
+        var interval = DecodeInterval(Modbus.ReadHoldingRegisters(Reg.Interval, 2));
+        DateTime? scheduled = mode == StartMode.Scheduled
+            ? DecodeDateTime(Modbus.ReadHoldingRegisters(Reg.StartTime, 4))
+            : null;
+
+        return new LoggingConfig(mode, scheduled, interval, policy, logging);
+    }, ct);
+
+    public virtual Task SetIntervalAsync(TimeSpan interval, CancellationToken ct = default) => Task.Run(() =>
+    {
+        uint raw = (uint)interval.TotalSeconds << 8;
+        Modbus.WriteMultipleRegisters(Reg.Interval, [raw.HiWord(), raw.LoWord()]);
+    }, ct);
+
+    public virtual Task SetStartAsync(StartMode mode, DateTime? scheduledStart = null, CancellationToken ct = default)
+        => Task.Run(() =>
+    {
+        if (mode == StartMode.Scheduled && scheduledStart is { } start)
+            Modbus.WriteMultipleRegisters(Reg.StartTime, EncodeDateTime(start));
+        int m = (int)mode;
+        Modbus.WriteSingleRegister(Reg.StartModeBit0, (ushort)(m & 1));
+        Modbus.WriteSingleRegister(Reg.StartModeBit1, (ushort)(m & 2));
+    }, ct);
+
+    public virtual Task SetMemoryFullPolicyAsync(MemoryFullPolicy policy, CancellationToken ct = default)
+        => Task.Run(() => Modbus.WriteSingleRegister(Reg.WrapAround, (ushort)policy), ct);
+
+    public virtual Task StartLoggingNowAsync(CancellationToken ct = default)
+        => Task.Run(() => Modbus.WriteSingleRegister(Reg.Logging, 1), ct);
+
+    public virtual Task StopLoggingNowAsync(CancellationToken ct = default)
+        => Task.Run(() => Modbus.WriteSingleRegister(Reg.Logging, 0), ct);
+
+    public virtual Task<Thresholds> ReadThresholdsAsync(CancellationToken ct = default) => Task.Run(() =>
+    {
+        var lower = Modbus.ReadHoldingRegisters(Reg.LowerThreshold, 2);
+        var upper = Modbus.ReadHoldingRegisters(Reg.UpperThreshold, 2);
+        var (tMin, hMin) = DecodeTempHumPair(lower[0], lower[1]);
+        var (tMax, hMax) = DecodeTempHumPair(upper[0], upper[1]);
+        return new Thresholds(tMin, tMax, HasHumidity ? hMin : null, HasHumidity ? hMax : null);
+    }, ct);
+
+    public virtual Task SetThresholdsAsync(Thresholds t, CancellationToken ct = default) => Task.Run(() =>
+    {
+        Modbus.WriteMultipleRegisters(Reg.LowerThreshold, EncodeTempHumPair(t.TempMin, t.HumMin ?? 0f));
+        Modbus.WriteMultipleRegisters(Reg.UpperThreshold, EncodeTempHumPair(t.TempMax, t.HumMax ?? 0f));
+    }, ct);
+
+    public virtual Task<Calibration> ReadCalibrationAsync(CancellationToken ct = default) => Task.Run(() =>
+    {
+        float temp = Codec.DecodeTempHum(Modbus.ReadHoldingRegisters(Reg.TempCorrection, 1)[0]);
+        float? hum = HasHumidity
+            ? Codec.DecodeTempHum(Modbus.ReadHoldingRegisters(Reg.HumCorrection, 1)[0])
+            : null;
+        return new Calibration(temp, hum);
+    }, ct);
+
+    public virtual Task SetCalibrationAsync(Calibration c, CancellationToken ct = default) => Task.Run(() =>
+    {
+        Modbus.WriteSingleRegister(Reg.TempCorrection, Codec.EncodeTempHum((decimal)c.TempOffset));
+        if (HasHumidity && c.HumOffset is { } h)
+            Modbus.WriteSingleRegister(Reg.HumCorrection, Codec.EncodeTempHum((decimal)h));
+    }, ct);
+
+    public virtual Task<int> ReadStoredSampleCountAsync(CancellationToken ct = default) => Task.Run(() =>
+        (int)DecodePackedIndex(Modbus.ReadHoldingRegisters(Reg.WriteIndex, 2)), ct);
+
+    public virtual async IAsyncEnumerable<Sample> DownloadAsync(
+        IProgress<DownloadProgress>? progress = null,
+        [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        int total = await ReadStoredSampleCountAsync(ct).ConfigureAwait(false);
+        var config = await ReadLoggingConfigAsync(ct).ConfigureAwait(false);
+        DateTime start = config.ScheduledStart ?? await ReadClockAsync(ct).ConfigureAwait(false);
+
+        // Rewind to the first record.
+        await Task.Run(() => WritePackedIndex(Reg.ReadIndex, 1), ct).ConfigureAwait(false);
+
+        for (int i = 0; i < total; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            int index = i;
+            Sample sample = await Task.Run(() =>
+            {
+                var words = Modbus.ReadHoldingRegisters(Reg.LogStream, 2);
+                var (temp, hum) = DecodeTempHumPair(words[0], words[1]);
+                return new Sample(index + 1, start + config.Interval * index, temp, HasHumidity ? hum : null);
+            }, ct).ConfigureAwait(false);
+
+            progress?.Report(new DownloadProgress(i + 1, total));
+            yield return sample;
+        }
+    }
+
+    public virtual CaptureEstimate EstimateCapture(LoggingConfig config, int storedSamples)
+    {
+        int max = DeviceCapacity.MaxSamplesFor(Info.DeviceType);
+        TimeSpan full = config.Interval * max;
+        DateTime? start = config.ScheduledStart;
+        DateTime? end = config.MemoryFull == MemoryFullPolicy.Overwrite || start is null
+            ? null
+            : start + full;
+        return new CaptureEstimate(
+            MaxSamples: max,
+            StoredSamples: storedSamples,
+            RemainingSamples: Math.Max(0, max - storedSamples),
+            Interval: config.Interval,
+            FullDuration: full,
+            EstimatedEnd: end,
+            MemoryFull: config.MemoryFull);
+    }
+
+    public virtual ValueTask DisposeAsync()
+    {
+        IsConnected = false;
+        GC.SuppressFinalize(this);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>Whether this model carries a humidity sensor. Overridden by per-production variants.</summary>
+    protected virtual bool HasHumidity => false;
+
+    // ---- decode/encode helpers (device word layout) ----
+
+    private DeviceInfo ReadDeviceInfo()
+    {
+        var block1 = Modbus.ReadHoldingRegisters(0, 29);
+        var block2 = Modbus.ReadHoldingRegisters(Reg.Name, 90);
+
+        string name = DecodeName(block2.AsSpan(Reg.Name - Reg.Name, 22).ToArray());
+        ushort type = block1[Reg.DeviceType];
+        ushort firmware = block1[Reg.Firmware];
+        string serial = DecodeSerial(block2.AsSpan(Reg.SerialNumber - Reg.Name, 3));
+        bool activated = block1[Reg.Activation] != Reg.NotActivatedMagic;
+
+        return new DeviceInfo(
+            Name: name,
+            DeviceType: type,
+            FirmwareVersion: firmware,
+            SerialNumber: serial,
+            ProductionDate: null,   // reg 25 is BCD-encoded; decode when format confirmed
+            ActivationDate: null,   // regs 283+ BCD; decode when confirmed
+            IsActivated: activated,
+            HasHumidity: HasHumidity);
+    }
+
+    protected static DateTime DecodeDateTime(ushort[] w) => new(
+        year: w[0],
+        month: w[1].HiByte(),
+        day: w[1].LoByte(),
+        hour: w[2].HiByte(),
+        minute: w[2].LoByte(),
+        second: w[3].HiByte());
+
+    protected static ushort[] EncodeDateTime(DateTime dt) =>
+    [
+        (ushort)dt.Year,
+        Codec.MakeWord((byte)dt.Month, (byte)dt.Day),
+        Codec.MakeWord((byte)dt.Hour, (byte)dt.Minute),
+        Codec.MakeWord((byte)dt.Second, 0),
+    ];
+
+    protected static TimeSpan DecodeInterval(ushort[] w) =>
+        TimeSpan.FromSeconds(Codec.MakeLong(w[0], w[1]) >> 8);
+
+    protected static (float Temp, float Hum) DecodeTempHumPair(ushort w0, ushort w1)
+    {
+        float temp = Codec.DecodeTempHum(w0 >> 1);
+        uint combined = Codec.MakeLong(w0, w1);
+        float hum = Codec.DecodeTempHum((int)((combined >> 4) & 0x1FFF));
+        return (temp, hum);
+    }
+
+    protected static ushort[] EncodeTempHumPair(float temp, float hum)
+    {
+        ushort t = Codec.EncodeTempHum((decimal)temp);
+        uint h = Codec.EncodeTempHum((decimal)Math.Abs(hum));
+        uint packed = (uint)(t << 17) | ((h & 0x1FFF) << 4);
+        return [packed.HiWord(), packed.LoWord()];
+    }
+
+    protected static string DecodeName(ushort[] words)
+    {
+        var bytes = new byte[words.Length * 2];
+        for (int i = 0; i < words.Length; i++)
+        {
+            bytes[i * 2] = words[i].HiByte();
+            bytes[i * 2 + 1] = words[i].LoByte();
+        }
+        return Encoding.UTF8.GetString(bytes).TrimEnd('\0');
+    }
+
+    protected static ushort[] EncodeName(string name)
+    {
+        var bytes = Encoding.UTF8.GetBytes(name);
+        var words = new ushort[22];
+        for (int i = 0; i < words.Length; i++)
+        {
+            byte hi = i * 2 < bytes.Length ? bytes[i * 2] : (byte)0;
+            byte lo = i * 2 + 1 < bytes.Length ? bytes[i * 2 + 1] : (byte)0;
+            words[i] = Codec.MakeWord(hi, lo);
+        }
+        return words;
+    }
+
+    protected static string DecodeSerial(ReadOnlySpan<ushort> words)
+    {
+        var sb = new StringBuilder();
+        foreach (ushort w in words) sb.Append(w.ToString("X4"));
+        return sb.ToString();
+    }
+
+    // Index is packed across two words: hi = [0, w0.Hi], lo = [w0.Lo, w1.Hi]  (see CReadIndex/CWriteIndex)
+    protected static uint DecodePackedIndex(ushort[] w)
+    {
+        ushort high = Codec.MakeWord(0, w[0].HiByte());
+        ushort low = Codec.MakeWord(w[0].LoByte(), w[1].HiByte());
+        return Codec.MakeLong(high, low);
+    }
+
+    protected void WritePackedIndex(ushort address, uint index)
+    {
+        ushort hi = index.HiWord();
+        ushort lo = index.LoWord();
+        ushort w0 = Codec.MakeWord(hi.LoByte(), lo.HiByte());
+        ushort w1 = Codec.MakeWord(lo.LoByte(), 0);
+        Modbus.WriteMultipleRegisters(address, [w0, w1]);
+    }
+}

@@ -1,0 +1,56 @@
+# TermioLog — Roadmap & TODO
+
+Living status + plan. See `design-proposal.md` for the full architecture rationale.
+
+## UI library decision (confirmed)
+
+- **Command-driven `TermioLog.Console`** → use **Spectre.Console** for presentation (tables,
+  colored status, real progress bars, prompts). It layers on top of System.CommandLine; the
+  verbs stay the same, only the *rendering* gets nicer.
+- **Interactive `TermioLog.ConsoleUi` (later)** → use **Terminal.Gui** for a full TUI
+  (windows, menus, live panels, keyboard navigation).
+- Both consume the **same `ILoggerDevice` (HAL) + `ISampleExporter` (Application)** — no HAL
+  changes needed for either.
+- **Constraint:** never run Spectre live-rendering and Terminal.Gui in the *same* process —
+  each wants to own the console. Keeping them in separate projects (Console vs ConsoleUi)
+  avoids the conflict by construction. This is why the split is the right call.
+
+## Status
+
+### Done
+- [x] Protocol reverse-engineered & verified live (Modbus-RTU over HID). Docs in `docs/`.
+- [x] Solution layout: `TermioLog.Hal`, `TermioLog.Application`, `TermioLog.Console`, `TermioLog.Hal.Tests`.
+- [x] HAL: transport (`IHidTransport` + `HidSharpTransport` + `MockTransport`), Modbus client
+      (`ModbusClient` + CRC + retry), registers (`Reg` + `Codec`), domain records, device facade
+      (`ILoggerDevice` + base `LoggerDevice` + `LoggerDeviceTempHum` variant + factory).
+- [x] Application: `ISampleExporter` + hand-rolled `CsvSampleExporter`.
+- [x] Console: System.CommandLine 3.0 verb tree (info/live/clock/name/interval/start/log/wrap/
+      capacity/download), global `--mock`/`--device`, runs end-to-end against the mock.
+
+### In progress
+- (none)
+
+### Next
+- [x] Tests (`TermioLog.Hal.Tests`): CRC vector, temp/hum BCD round-trip, interval/name/clock
+      encode-decode, intra-session mock write→read round-trips, capacity math. **15 passing.**
+- [ ] Add **Spectre.Console** to the Console: render `info`/`capacity`/`thresholds` as tables,
+      `download` with a Spectre progress bar (fixes the current racy text progress), colored
+      success/error, confirmation prompt before destructive-ish actions (start/stop/wrap).
+- [ ] Add remaining verbs to the Console: `thresholds get/set`, `calibrate get/set`.
+- [ ] Verify every read/write against the **real device** (only `info`/`clock`/`capacity`
+      paths are mock-verified; writes are unproven on hardware).
+- [ ] CSV: confirm the log-stream decode (reg 144) matches real stored records and timestamps.
+
+### Later
+- [ ] `TermioLog.ConsoleUi` (Terminal.Gui interactive app) reusing HAL + Application.
+- [ ] Graph viewer for the CSV (separate project — explicitly out of scope now).
+
+## Known unknowns (need real hardware / vendor)
+- Exact **log-stream (reg 144) record format** — assumed one temp/hum double-word per sample.
+- **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.
+- **Production/activation date** BCD decoding (regs 25, 283+) — left unparsed for now.
+- **Device-type → humidity presence & capacity** mapping in `LoggerDeviceFactory` /
+  `DeviceCapacity` — only the default (32000 samples, temp-only) is wired.
+
+## Explicitly out of scope (now)
+- PDF export (CSV only), firmware update, GUI/chart viewer.

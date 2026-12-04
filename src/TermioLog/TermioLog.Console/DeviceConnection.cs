@@ -1,0 +1,35 @@
+using TermioLog.Hal.Devices;
+using TermioLog.Hal.Transport;
+
+namespace TermioLog.Console;
+
+/// <summary>
+/// Opens an <see cref="ILoggerDevice"/> for the CLI. Honours a global --mock option so the tool
+/// runs offline against a seeded <see cref="MockTransport"/>; otherwise uses the real HID device.
+/// </summary>
+internal static class DeviceConnection
+{
+    public static async Task<ILoggerDevice> OpenAsync(bool mock, string productName, CancellationToken ct)
+    {
+        IHidTransport transport = mock ? CreateSeededMock() : new HidSharpTransport();
+        return await LoggerDeviceFactory.CreateAsync(transport, productName, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A mock preloaded from the real 29-register capture (see docs/protocol.md) plus a plausible
+    /// config block 2, so offline commands return sensible values.
+    /// </summary>
+    private static MockTransport CreateSeededMock()
+    {
+        var mock = new MockTransport();
+        // Config block 1 (regs 0..28) from the verified live dump.
+        mock.Load(0,
+            0x0602, 0x07EA, 0x0C04, 0x1008, 0x2400, 0x07E9, 0x081F, 0x0900,
+            0x0000, 0x0000, 0x003C, 0x0000, 0x28CB, 0x0000, 0x00BB, 0x0004,
+            0x8A00, 0x0003, 0x1000, 0x0000, 0x0000, 0x0200, 0x0000, 0x0001,
+            0x1E64, 0x0000, 0x3303, 0x2019, 0x0313);
+        // A readable name ("MOCK") in the name block.
+        mock.Load(256, 0x4D4F, 0x434B);
+        return mock;
+    }
+}

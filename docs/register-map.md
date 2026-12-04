@@ -1,0 +1,154 @@
+# TermioLog HAL — Register Map
+
+Holding registers (function 3 to read, 6/16 to write). All addresses are **word** addresses,
+all words big-endian. Derived from the reference app's `CPar*` classes
+(`~/Downloads/TempLogger/TermoLogger/CPar*.cs`). Addresses marked ✅ were seen in the live
+29-register dump; others are from source and should be re-verified against hardware before
+relying on a write.
+
+## Config block 1 — read 29 regs from address 0 (`FF 03 0000 001D`)
+
+| Reg(s) | Name                     | Type / encoding | Notes |
+|--------|--------------------------|-----------------|-------|
+| 0      | Logger state / flags     | word; bits in **low byte**: bit0–1 start-mode, bit2 logging on, bit3 wrap-around | ✅ also the base for `StartLog`, `Logging`, `WrapArround` reads |
+| 1      | Clock: year              | `ushort` year | ✅ |
+| 1(+1)..4 | Clock: date & time     | reg1=year, reg2=`MakeWord(month, day)`, reg3=`MakeWord(hour, minute)`, reg4=`MakeWord(second, _)` | ✅ clock parameter spans regs **1–4** |
+| 5–8    | Recording start date/time | same layout as clock (year, mon/day, hr/min, sec) | start of registration |
+| 9–10   | **Logging interval** (write frequency) | double word; `seconds = uint32 >> 8`; encode `uint32 = totalSeconds << 8` (hi→reg9, lo→reg10) | ✅ resolved — see below |
+| 11–12  | Write index (records stored) | double word, packed (see `CWriteIndex`) | **total samples on the device** = fill level |
+| 13–14  | Read index (record to read) | double word, packed: see `CReadIndex` | set to `1` to start a full download |
+| 15–16  | Live temperature / humidity | double word; temp = `(word0 >> 1)` BCD-ish, hum = `(long >> 4) & 0x1FFF` | ✅ decode via `Decode_TempHum` |
+| 17     | Device type              | word | used by per-production factory |
+| 18–19  | Lower threshold (temp/hum) | double word, temp+hum packed (like live reading) | alarm min |
+| 20–21  | Upper threshold (temp/hum) | double word, temp+hum packed | alarm max |
+| 22     | Firmware version         | word | factory / display |
+| 23     | Battery status / log counter base | word | `CParBatteryStatus` & `CParLogCounter` both read @23 |
+| 25     | Production date          | word (BCD) | |
+| 28     | Activation status        | word; **`0x55AA` (21930) = NOT activated**, anything else = activated | ✅ (`AA 55` appears near end of dump) |
+
+### Temp/Humidity packing (regs 15–16, 18–21)
+
+Two 16-bit words form one 32-bit value (`MakeLong(word0, word1)`):
+
+- **Temperature** = decode `(word0 >> 1)`.
+- **Humidity**    = decode `((long >> 4) & 0x1FFF)`.
+- `Decode_TempHum(int)`: nibble-packed BCD — `d0/10 + d1 + d2*10 + (top2bits)*100`, with a
+  sign bit; i.e. up to ±399.9 with one decimal. See `Gl.Decode_TempHum` /
+  `CParTempHumBase.SP_BCDToDecimal`.
+
+## Config block 2 — read 90 regs from address 256 (`FF 03 0100 005A`)
+
+| Reg(s)  | Name              | Type / encoding | Notes |
+|---------|-------------------|-----------------|-------|
+| 256–277 | Logger name       | 22 words = 44 bytes UTF-8 (`HiByte` then `LoByte` per word) | written in 4-word chunks (regs 256, 260, 264, 268, 272, +2) |
+| 280–282 | Serial number     | words | provenance |
+| 283+    | Activation date   | double word, BCD (year offset +8192 trick — see `CParActivationDate`) | |
+| 300     | Temp calibration offset  | word | service |
+| 301     | Humidity calibration offset | word | service |
+
+## Control registers (write single, function 6)
+
+| Reg | Name              | Write value | Effect |
+|-----|-------------------|-------------|--------|
+| 80  | Start-mode bit 0  | `startMode & 1` | part of start-on-button vs immediate |
+| 81  | Start-mode bit 1  | `startMode & 2` | " |
+| 82  | Logging on/off    | `1` = start logging now, `0` = stop now | |
+| 83  | Wrap-around       | `1` = overwrite oldest when full, `0` = stop when full | |
+
+> Start mode (`CParStartLog`) is a 2-bit field (`& 3`): combinations select immediate start,
+> start at scheduled time, and/or start on the physical button. Confirm the exact mapping of
+> the two bits against the device UI before exposing labelled options.
+
+## Writing the clock (set device time)
+
+```
+reg1 = year
+reg2 = MakeWord(month, day)
+reg3 = MakeWord(hour, minute)
+reg4 = MakeWord(second, <preserve existing low byte>)
+```
+
+Write regs 1–4 with function 16 (write multiple). To set the **recording start time**, write
+the same layout to regs 5–8.
+
+## Writing the name (set device name)
+
+UTF-8 encode the string, pack two bytes per word (`MakeWord(high, low)`), into 22 words, pad
+with zeros, and write to regs 256.. in chunks (the reference writes 4 words at a time, final
+chunk 2 words).
+
+## Logging interval (set recording interval) — RESOLVED
+
+Parameter `CWriteFrequency` at **regs 9–10** (double word):
+
+- **Decode:** `seconds = uint32Value >> 8;  interval = TimeSpan.FromSeconds(seconds)`.
+- **Encode:** `uint32 = (uint)interval.TotalSeconds << 8;  reg9 = HiWord(uint32); reg10 = LoWord(uint32)`
+  then write regs 9–10 with function 16.
+- The UI edits it as days/hours/minutes/seconds (`FormTimeDuration`), max 99 days.
+
+## Start mode (regs 80/81) — RESOLVED
+
+2-bit field, written as two single-register writes: `reg80 = mode & 1`, `reg81 = mode & 2`.
+From the UI radio labels (`FormStartRegistration` / MainForm):
+
+| mode | meaning |
+|------|---------|
+| 0    | **Start directly from the computer** (immediate) — "Bezpośrednio z komputera" |
+| 1    | **Start at a scheduled time** — "O ustalonym czasie" (uses the start date/time at regs 5–8) |
+| 2    | **Start with the physical button on the logger** — "Przyciskiem na loggerze" |
+
+> So "set recording to start on button" = write start mode **2** (reg80=0, reg81=2).
+
+## Wrap-around (reg 83) — RESOLVED
+
+| value | UI label | meaning |
+|-------|----------|---------|
+| 1 | "Rejestruj od początku" | overwrite oldest when memory full (keep recording) |
+| 0 | "Zakończ logowanie" | stop logging when memory full |
+
+## Erasing data (remove data from device) — NOT A DISCRETE COMMAND
+
+**There is no erase/clear/format command in the reference app** — no button, menu, or register
+write for it. The stored-record count (write index, regs 11–12) resets when a **new
+registration run is started/activated** on the device, and old data is overwritten according
+to the wrap-around setting. So "remove data" is achieved indirectly by:
+
+- starting a fresh logging run (which resets the write index / overwrites), and/or
+- wrap-around = overwrite-oldest.
+
+If a true one-shot erase is required, it would need a firmware command this app does not use —
+treat it as **unsupported / needs vendor confirmation** rather than guessing a destructive
+register write.
+
+## Downloading data (get data from device)
+
+1. Read config blocks 1 & 2 (need name, type, serial, start time, interval, thresholds to
+   build the file header).
+2. `readIndex (regs 13–14) = 1` to rewind to the first record.
+3. Repeatedly issue **read regs from address 144** (`"Logs"` stream). Each response carries a
+   batch of log records; decode and append until `recordsRead >= totalRecords`
+   (total comes from the write/record index). Resume is supported by setting readIndex to
+   `lastRead + 1`.
+4. Record decoding: `LogsManager.DecodeLogs(ushort[])` turns the word stream into
+   timestamped temp/hum samples spaced by the logging interval from the start time.
+
+## Erasing data (remove data from device)
+
+Tied to the **activation** path (reg 28 magic `0x55AA`) and/or a reset — the reference UI
+performs erase as part of (re)activating a logging run, which resets the record index. Treat
+erase as: stop logging (reg 82 = 0), then perform the activation/reset sequence that zeroes
+the record count. **Verify this sequence carefully on hardware** before shipping it — it is
+the one destructive operation.
+
+## Logging interval
+
+Resolved above — regs 9–10, `seconds = uint32 >> 8`.
+
+## Still-to-verify list
+
+- **Erase / reset**: no discrete erase command exists in the reference app (see above). If the
+  product genuinely needs standalone erase, confirm the firmware command with the vendor —
+  do not invent a destructive register write.
+- Precise semantics of the **activation** magic (`0x55AA` at reg 28) if an (re)activation flow
+  is ever added — the reference app only *reads* it as a status, never writes it.
+- Whether humidity is present (`GM.bIsHum`) — depends on model (per-production).
