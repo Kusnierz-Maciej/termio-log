@@ -62,7 +62,7 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       paths are mock-verified; writes are unproven on hardware).
 - [x] CSV: log-stream decode matches the vendor decoder; verified with a real download.
 - [x] Release pipeline (`.github/workflows/release.yml`, `/create-release`): a `v*` tag publishes
-      a self-contained, trimmed single-file `termiolog-cli` per platform to a GitHub release.
+      a self-contained, trimmed single-file `termiolog` per platform to a GitHub release.
 - [ ] Test the **trimmed Windows build** (`win-x64`) on the real device. HidSharp reports trim
       warnings (IL2104); the trimmed osx-arm64 build is verified on hardware (all read
       commands + `download`, 2026-12-04).

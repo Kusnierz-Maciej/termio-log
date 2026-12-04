@@ -67,19 +67,18 @@ jobs:
               -p:Version="$VERSION" \
               -o "$out"
             cp README.md LICENSE "$out/"
-            name="termiolog-cli-$TAG-$rid"
+            name="termiolog-$TAG-$rid"
             case "$rid" in
-              win-*) (cd "$out" && zip -q "../../dist/$name.zip" termiolog-cli.exe README.md LICENSE) ;;
-              *)     tar -czf "dist/$name.tar.gz" -C "$out" termiolog-cli README.md LICENSE ;;
+              win-*) (cd "$out" && zip -q "../../dist/$name.zip" termiolog.exe README.md LICENSE) ;;
+              *)     tar -czf "dist/$name.tar.gz" -C "$out" termiolog README.md LICENSE ;;
             esac
           done
-          (cd dist && shasum -a 256 * > SHA256SUMS.txt)
           ls -la dist >> "$GITHUB_STEP_SUMMARY"
 
       - name: Smoke test (osx-arm64, mock device)
         run: |
-          ./publish/osx-arm64/termiolog-cli --version
-          ./publish/osx-arm64/termiolog-cli info --mock
+          ./publish/osx-arm64/termiolog --version
+          ./publish/osx-arm64/termiolog info --mock
 
       # Only runs if every step above succeeded, so a failed build leaves the tag
       # dangling with no release — re-run this workflow for the same tag once fixed,
@@ -111,15 +110,15 @@ jobs:
             echo
             echo "| Platform | File |"
             echo "|---|---|"
-            echo "| macOS, Apple Silicon | \`termiolog-cli-$TAG-osx-arm64.tar.gz\` |"
-            echo "| macOS, Intel | \`termiolog-cli-$TAG-osx-x64.tar.gz\` |"
-            echo "| Linux x64 | \`termiolog-cli-$TAG-linux-x64.tar.gz\` |"
-            echo "| Linux ARM64 (e.g. Raspberry Pi) | \`termiolog-cli-$TAG-linux-arm64.tar.gz\` |"
-            echo "| Windows x64 | \`termiolog-cli-$TAG-win-x64.zip\` |"
+            echo "| macOS, Apple Silicon | \`termiolog-$TAG-osx-arm64.tar.gz\` |"
+            echo "| macOS, Intel | \`termiolog-$TAG-osx-x64.tar.gz\` |"
+            echo "| Linux x64 | \`termiolog-$TAG-linux-x64.tar.gz\` |"
+            echo "| Linux ARM64 (e.g. Raspberry Pi) | \`termiolog-$TAG-linux-arm64.tar.gz\` |"
+            echo "| Windows x64 | \`termiolog-$TAG-win-x64.zip\` |"
             echo
-            echo "Self-contained: no .NET install needed. Checksums are in \`SHA256SUMS.txt\`."
+            echo "Self-contained: no .NET install needed."
             echo "Tested on macOS only. On macOS, if the downloaded binary is blocked, run"
-            echo "\`xattr -d com.apple.quarantine termiolog-cli\` once."
+            echo "\`xattr -d com.apple.quarantine termiolog\` once."
           } > notes.md
 
           gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md --verify-tag

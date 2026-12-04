@@ -12,10 +12,9 @@ Cut a new release of termio-log. Pushing a `v*` tag triggers the
 
 - derives the version from the **tag** (`-p:Version=<version>`), so there is no
   csproj bump to do — the tag is the source of truth;
-- runs the tests, then publishes a self-contained, trimmed single-file `termiolog-cli` binary
+- runs the tests, then publishes a self-contained, trimmed single-file `termiolog` binary
   for `osx-arm64`, `osx-x64`, `linux-x64`, `linux-arm64` and `win-x64`, each
-  archived as `termiolog-cli-<tag>-<rid>.tar.gz` (`.zip` for Windows), plus
-  `SHA256SUMS.txt`;
+  archived as `termiolog-<tag>-<rid>.tar.gz` (`.zip` for Windows);
 - on success, auto-creates a GitHub release with those assets, whose notes are
   the **raw commit list** (`- <sha> <title>`) since the previous tag.
 
@@ -90,7 +89,7 @@ gh run watch <databaseId> --exit-status    # non-zero if the run fails
 
 If the run fails, follow the dangling-tag guidance above and **stop**.
 
-Confirm all assets landed (5 archives + `SHA256SUMS.txt`):
+Confirm all 5 archives landed:
 
 ```bash
 gh release view <tag> --json assets -q '.assets[] | "\(.name)\t\(.size)"'
@@ -99,9 +98,8 @@ gh release view <tag> --json assets -q '.assets[] | "\(.name)\t\(.size)"'
 Then smoke-test the macOS build from the release, as a user would get it:
 
 ```bash
-dir=$(mktemp -d) && gh release download <tag> -p '*osx-arm64*' -p SHA256SUMS.txt -D "$dir"
-(cd "$dir" && shasum -a 256 -c SHA256SUMS.txt --ignore-missing && tar xzf *.tar.gz \
-  && ./termiolog-cli --version && ./termiolog-cli info --mock)
+dir=$(mktemp -d) && gh release download <tag> -p '*osx-arm64*' -D "$dir"
+(cd "$dir" && tar xzf *.tar.gz && ./termiolog --version && ./termiolog info --mock)
 ```
 
 `--version` must start with `<version>`.
@@ -109,7 +107,7 @@ dir=$(mktemp -d) && gh release download <tag> -p '*osx-arm64*' -p SHA256SUMS.txt
 ### 3. Transcribe the notes
 
 The workflow produces two sections: a raw `## Commits` list (`- <sha> <title>`)
-and a final `## Download` section (platform table + checksum/macOS notes).
+and a final `## Download` section (platform table + macOS note).
 **Only the commits part needs transcribing — leave `## Download` as-is.**
 
 Read the auto-generated notes and split off the download section:

@@ -51,14 +51,13 @@ Add `--help` to any command for its options.
 
 Download the archive for your platform from
 [Releases](https://github.com/Kusnierz-Maciej/termio-log/releases)
-(`termiolog-cli-v<version>-<platform>.tar.gz`, or `.zip` on Windows). Each one holds a single,
-self-contained `termiolog-cli` binary, so you don't need .NET installed. To check a download,
-compare it against `SHA256SUMS.txt`.
+(`termiolog-v<version>-<platform>.tar.gz`, or `.zip` on Windows). Each one holds a single,
+self-contained `termiolog` binary, so you don't need .NET installed.
 
 ```sh
-tar xzf termiolog-cli-v1.0.0-osx-arm64.tar.gz
-xattr -d com.apple.quarantine termiolog-cli   # macOS: only if it was downloaded with a browser
-./termiolog-cli info
+tar xzf termiolog-v1.0.0-osx-arm64.tar.gz
+xattr -d com.apple.quarantine termiolog   # macOS: only if it was downloaded with a browser
+./termiolog info
 ```
 
 The binary isn't signed by Apple, so macOS blocks it after a browser download until you remove
@@ -78,7 +77,7 @@ dotnet run --project src/TermioLog.Console -- info
 
 # publish a standalone binary for Apple Silicon (into ./out)
 dotnet publish src/TermioLog.Console -c Release -r osx-arm64 --self-contained -o out
-./out/termiolog-cli info
+./out/termiolog info
 ```
 
 Use `-r osx-x64` for Intel Macs.
@@ -87,33 +86,33 @@ Use `-r osx-x64` for Intel Macs.
 
 ```sh
 # try it without a device
-termiolog-cli info --mock
+termiolog info --mock
 
 # check the logger and its current reading
-termiolog-cli info
-termiolog-cli live --watch
+termiolog info
+termiolog live --watch
 
 # set the clock from this computer and record every 5 minutes
-termiolog-cli clock set --now
-termiolog-cli interval set 00:05:00
+termiolog clock set --now
+termiolog interval set 00:05:00
 
 # alarm if it goes below 2 °C or above 8 °C, keep recording when memory is full
-termiolog-cli thresholds set --temp-min 2 --temp-max 8
-termiolog-cli wrap Overwrite
+termiolog thresholds set --temp-min 2 --temp-max 8
+termiolog wrap Overwrite
 
 # start now, check how long it can run, then stop
-termiolog-cli log start
-termiolog-cli capacity
-termiolog-cli log stop
+termiolog log start
+termiolog capacity
+termiolog log stop
 
 # or start at a set time
-termiolog-cli start --mode Scheduled --at "2026-12-24 08:00:00"
+termiolog start --mode Scheduled --at "2026-12-24 08:00:00"
 
 # save everything recorded to CSV
-termiolog-cli download --out readings.csv
+termiolog download --out readings.csv
 ```
 
-`termiolog-cli` above is the release binary, or `./out/termiolog-cli`, or
+`termiolog` above is the release binary, or `./out/termiolog`, or
 `dotnet run --project src/TermioLog.Console --`.
 
 ## License

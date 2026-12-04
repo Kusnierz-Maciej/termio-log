@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <AssemblyName>termiolog-cli</AssemblyName>
+        <AssemblyName>termiolog</AssemblyName>
         <RootNamespace>TermioLog.Console</RootNamespace>
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
