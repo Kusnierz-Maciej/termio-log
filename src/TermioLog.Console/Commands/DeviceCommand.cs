@@ -1,0 +1,38 @@
+using System.CommandLine;
+using TermioLog.Hal.Devices;
+
+namespace TermioLog.Console.Commands;
+
+/// <summary>Global options shared by every command, and the open-run-dispose helper.</summary>
+internal static class DeviceCommand
+{
+    // Recursive = applies to all subcommands.
+    public static readonly Option<bool> MockOption =
+        new("--mock") { Description = "Use an in-memory simulated device instead of real hardware.", Recursive = true };
+
+    public static readonly Option<string> DeviceOption =
+        new("--device") { Description = "HID product name of the logger.", DefaultValueFactory = _ => "Logger", Recursive = true };
+
+    /// <summary>Open the device, run <paramref name="body"/>, dispose; maps errors to exit codes.</summary>
+    public static async Task<int> Run(ParseResult parse, CancellationToken ct, Func<ILoggerDevice, Task> body)
+    {
+        bool mock = parse.GetValue(MockOption);
+        string product = parse.GetValue(DeviceOption)!;
+        try
+        {
+            await using var device = await DeviceConnection.OpenAsync(mock, product, ct);
+            await body(device);
+            return 0;
+        }
+        catch (OperationCanceledException)
+        {
+            System.Console.Error.WriteLine("Cancelled.");
+            return 130;
+        }
+        catch (Exception ex)
+        {
+            System.Console.Error.WriteLine($"Error: {ex.Message}");
+            return 1;
+        }
+    }
+}
