@@ -60,10 +60,16 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       shown by `info`, verified on hardware (both 2019-03-13).
 - [x] `clock set --now` verified on hardware (2026-12-04: device was ~68 min ahead; after the
       write `clock get` matched the Mac to the second).
-- [ ] Verify the remaining writes against the **real device**. Verified so far: all reads,
-      `download`, `name set`, `thresholds set`, `calibrate save`, `alarms reset`, `clock set`.
-      Not yet recorded as verified: `interval set`, `start --mode …`, `log start/stop`
-      (`start --now`), `wrap`.
+- [x] Every write verified on the **real device** (2026-12-04, via a hub): `name set`,
+      `thresholds set`, `calibrate save`, `alarms reset`, `clock set`, and:
+      - `interval set` 10 s / 2:30 / 1 h read back exactly;
+      - `wrap Overwrite` / `Stop` read back;
+      - `start --mode Button` / `FromComputer` / `Scheduled --at` read back; a schedule ~45 s
+        ahead made the device start recording on its own at that minute;
+      - `start --now` from Scheduled and `log start` from Button both switched to FromComputer
+        and started a new recording; `log stop` stopped it;
+      - the download of a 10 s run showed samples exactly 10 s apart from the start time.
+      Settings were restored afterwards; starting a recording replaces the stored samples.
 - [x] CSV: log-stream decode matches the vendor decoder; verified with a real download.
 - [x] Release pipeline (`.github/workflows/release.yml`, `/create-release`): a `v*` tag publishes
       a self-contained, trimmed single-file `termiolog` per platform to a GitHub release.
