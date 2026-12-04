@@ -149,5 +149,21 @@ hidden background poll, but a background poll is a valid option for a GUI.
 - On macOS, other apps (Chromium/WebHID, Electron `cef_server`, Zoom) can hold USB handles on
   the device; if input reports stop arriving, check for and close competing openers, or open
   with seize.
+- **Connect through a hub/dock, not directly to an Apple Silicon port (seen 2026-12-04).** Plugged
+  straight into the Mac (both `usb-drd0` and `usb-drd1` ports), replies longer than ~10 bytes
+  lose about one byte in three from the middle; replies of ≤9 bytes (1–2 registers) arrive
+  intact. Every longer read fails its CRC → "No valid response after 3 attempt(s)". The
+  same binaries work through a USB dock. The device is full speed, 1-byte reports, report
+  interval 1 ms, and emits a 63-byte reply in ~65 ms; directly connected, the 42 bytes that
+  arrive are spread over ~75 ms (one per ~1.8 ms), so the host polls too slowly and the
+  device overwrites its 1-byte buffer. Write pacing does not change it (0–5 ms: same loss;
+  ≥10 ms: the device ignores the request as a broken frame). Reader speed does not change it
+  either: HidSharp reads via `IOHIDDeviceRegisterInputReportCallback` (queued, not
+  `GetReport`), and sleeping 10 ms per byte in the reader or adding CPU load still yields
+  exactly 42 bytes, so nothing is lost in user space. Polling is up to the macOS HID
+  driver, so it can't be fixed in our code; reading 1–2 registers per request would work but
+  is far too slow for `download`. C (IOKit directly, also with `ReportInterval` set to
+  500/250 µs) and Python (hidapi) lose exactly the same bytes. Through a second, different
+  USB 2.0 hub all 63 bytes arrive in ~71 ms (one per ~1.1 ms) with a valid CRC.
 - Repeated aggressive open/seize/close cycles were observed to make the device drop off the
   USB bus (requiring a physical replug). Open once, keep the handle, close cleanly.

@@ -64,7 +64,8 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] Release pipeline (`.github/workflows/release.yml`, `/create-release`): a `v*` tag publishes
       a self-contained, trimmed single-file `termiolog-cli` per platform to a GitHub release.
 - [ ] Test the **trimmed Windows build** (`win-x64`) on the real device. HidSharp reports trim
-      warnings (IL2104); only the trimmed osx-arm64 build is verified on hardware (`info`).
+      warnings (IL2104); the trimmed osx-arm64 build is verified on hardware (all read
+      commands + `download`, 2026-12-04).
       If Windows breaks, add a trimmer root for HidSharp or turn trimming off for that platform.
 
 ### Later
