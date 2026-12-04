@@ -59,7 +59,7 @@ or offline with the hidden `--mock`: `dotnet run --project TermioLog.Console -- 
 1. **Real-device smoke test — partly done (2026-12-04).** Verified on hardware: `info`,
    `clock get`, `name get/set`, `interval get`, `capacity`; battery = high byte of reg 23.
    Writes needed two fixes (2 ms byte pacing on macOS, max 4 registers per write) — see
-   protocol.md pitfalls. Still to verify: other writes (clock/interval/thresholds/start/log).
+   protocol.md pitfalls. Still to verify: other writes (interval/start/log/wrap); `clock set` verified 2026-12-04.
    **`download`** now reads reg 144 in device-sized batches (62 samples, ~1 s each) with
    re-seek on failure — see register-map.md "Downloading data".
 2. **Spectre.Console** in the Console: tables for `info`/`capacity`/`thresholds`, a real

@@ -58,8 +58,12 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] Console verbs split into `Commands/` (one file per verb).
 - [x] Production (regs 25–27) and activation (regs 283–284) dates decoded as in the vendor app;
       shown by `info`, verified on hardware (both 2019-03-13).
-- [ ] Verify every read/write against the **real device** (only `info`/`clock`/`capacity`
-      paths are mock-verified; writes are unproven on hardware).
+- [x] `clock set --now` verified on hardware (2026-12-04: device was ~68 min ahead; after the
+      write `clock get` matched the Mac to the second).
+- [ ] Verify the remaining writes against the **real device**. Verified so far: all reads,
+      `download`, `name set`, `thresholds set`, `calibrate save`, `alarms reset`, `clock set`.
+      Not yet recorded as verified: `interval set`, `start --mode …`, `log start/stop`
+      (`start --now`), `wrap`.
 - [x] CSV: log-stream decode matches the vendor decoder; verified with a real download.
 - [x] Release pipeline (`.github/workflows/release.yml`, `/create-release`): a `v*` tag publishes
       a self-contained, trimmed single-file `termiolog` per platform to a GitHub release.
