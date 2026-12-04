@@ -15,6 +15,12 @@ public sealed class MockTransport : IHidTransport
 
     public bool IsOpen { get; private set; }
 
+    /// <summary>
+    /// Largest function-16 write the device accepts. The real Logger silently ignores longer
+    /// frames (no reply), so the mock does the same — see protocol.md.
+    /// </summary>
+    public int MaxRegistersPerWrite { get; init; } = 4;
+
     public MockTransport(int registerCount = 1024) => _registers = new ushort[registerCount];
 
     /// <summary>Preload a block of registers (e.g. from a captured dump).</summary>
@@ -32,8 +38,12 @@ public sealed class MockTransport : IHidTransport
     public void Purge() { _rxFromHost.Clear(); _txToHost.Clear(); }
     public void Dispose() => Close();
 
+    /// <summary>Simulate the device losing the next N request frames (no reply), as seen on macOS.</summary>
+    public int DropNextFrames { get; set; }
+
     public void Write(ReadOnlySpan<byte> frame)
     {
+        if (DropNextFrames > 0) { DropNextFrames--; return; }
         foreach (byte b in frame) _rxFromHost.Add(b);
         TryHandleRequest();
     }
@@ -70,6 +80,7 @@ public sealed class MockTransport : IHidTransport
                 ushort count = (ushort)((_rxFromHost[4] << 8) | _rxFromHost[5]);
                 int needed = 9 + count * 2;
                 if (_rxFromHost.Count < needed) return;
+                if (count > MaxRegistersPerWrite) break;   // like the device: no reply
                 for (int i = 0; i < count; i++)
                 {
                     int p = 7 + i * 2;

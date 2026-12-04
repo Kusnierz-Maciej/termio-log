@@ -37,6 +37,9 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       `download` with a Spectre progress bar (fixes the current racy text progress), colored
       success/error, confirmation prompt before destructive-ish actions (start/stop/wrap).
 - [ ] Add remaining verbs to the Console: `thresholds get/set`, `calibrate get/set`.
+- [x] Real device: reads (info/clock/name/interval/capacity) + `name set` verified; write fixes
+      (2 ms byte pacing, ≤4 registers per write) and battery decode (high byte of reg 23).
+- [ ] **Batch the `download`** (reg 144) — currently ~50 samples/min, unusable on 10k samples.
 - [ ] Verify every read/write against the **real device** (only `info`/`clock`/`capacity`
       paths are mock-verified; writes are unproven on hardware).
 - [ ] CSV: confirm the log-stream decode (reg 144) matches real stored records and timestamps.

@@ -72,7 +72,7 @@ internal static class Program
             System.Console.WriteLine($"Activated:   {info.IsActivated}");
             System.Console.WriteLine($"Humidity:    {info.HasHumidity}");
             System.Console.WriteLine($"Clock:       {clock:yyyy-MM-dd HH:mm:ss}");
-            System.Console.WriteLine($"Battery:     {live.Battery}");
+            System.Console.WriteLine($"Battery:     {live.BatteryPercent} %");
         }));
         return cmd;
     }

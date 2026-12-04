@@ -20,7 +20,7 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
             (byte)(address >> 8), (byte)(address & 0xFF),
             (byte)(count >> 8), (byte)(count & 0xFF),
         });
-        var response = Exchange(request, expectedFunction: 3, expectedDataBytes: count * 2 + 1);
+        var response = Exchange(request, expectedFunction: 3, expectedLength: 5 + count * 2);
         int byteCount = response[2];
         var regs = new ushort[byteCount / 2];
         for (int i = 0; i < regs.Length; i++)
@@ -36,10 +36,25 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
             (byte)(address >> 8), (byte)(address & 0xFF),
             (byte)(value >> 8), (byte)(value & 0xFF),
         });
-        Exchange(request, expectedFunction: 6, expectedDataBytes: 4);
+        Exchange(request, expectedFunction: 6, expectedLength: 8);
     }
 
+    /// <summary>
+    /// Function 16. The device ignores frames with more than
+    /// <see cref="ModbusOptions.MaxRegistersPerWrite"/> registers (verified on hardware; the
+    /// vendor app also never sends more than 4), so longer writes are split into chunks.
+    /// </summary>
     public void WriteMultipleRegisters(ushort address, ReadOnlySpan<ushort> values)
+    {
+        int max = _opt.MaxRegistersPerWrite;
+        for (int offset = 0; offset < values.Length; offset += max)
+        {
+            var chunk = values.Slice(offset, Math.Min(max, values.Length - offset));
+            WriteRegisterChunk((ushort)(address + offset), chunk);
+        }
+    }
+
+    private void WriteRegisterChunk(ushort address, ReadOnlySpan<ushort> values)
     {
         int n = values.Length;
         Span<byte> body = stackalloc byte[7 + n * 2];
@@ -55,7 +70,7 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
             body[7 + i * 2] = (byte)(values[i] >> 8);
             body[7 + i * 2 + 1] = (byte)(values[i] & 0xFF);
         }
-        Exchange(BuildRequest(body), expectedFunction: 16, expectedDataBytes: 4);
+        Exchange(BuildRequest(body), expectedFunction: 16, expectedLength: 8);
     }
 
     private static byte[] BuildRequest(ReadOnlySpan<byte> body)
@@ -68,7 +83,11 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
         return frame;
     }
 
-    private byte[] Exchange(byte[] request, byte expectedFunction, int expectedDataBytes)
+    /// <summary>
+    /// Send a request and read its reply, resending on timeout/garbled reply (a dropped frame
+    /// gets no reply). Safe for register reads/writes: rewriting the same values is idempotent.
+    /// </summary>
+    private byte[] Exchange(byte[] request, byte expectedFunction, int expectedLength)
     {
         Exception? last = null;
         for (int attempt = 0; attempt <= _opt.MaxRetries; attempt++)
@@ -77,7 +96,7 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
             {
                 transport.Purge();
                 transport.Write(request);
-                return ReadResponse(expectedFunction);
+                return ReadResponse(expectedFunction, expectedLength);
             }
             catch (ModbusException ex)
             {
@@ -87,17 +106,21 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
         throw new ModbusException($"No valid response after {_opt.MaxRetries + 1} attempts.", last);
     }
 
-    private byte[] ReadResponse(byte expectedFunction)
+    /// <summary>
+    /// Read one reply. Completes as soon as the expected length (or a 5-byte exception reply)
+    /// has arrived; otherwise falls back to an inter-byte silence gap, like the vendor app.
+    /// </summary>
+    private byte[] ReadResponse(byte expectedFunction, int expectedLength)
     {
-        var buffer = new List<byte>(64);
+        var buffer = new List<byte>(expectedLength);
 
         int first = transport.ReadByte(_opt.FirstByteTimeout);
         if (first < 0) throw new ModbusException("Timed out waiting for response.");
         buffer.Add((byte)first);
 
-        // Read until an inter-byte gap signals end of frame.
-        while (true)
+        while (buffer.Count < expectedLength)
         {
+            if (buffer.Count == 5 && buffer[1] == (expectedFunction | 0x80)) break; // exception reply
             int b = transport.ReadByte(_opt.InterByteTimeout);
             if (b < 0) break;
             buffer.Add((byte)b);
@@ -106,6 +129,8 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
         var frame = buffer.ToArray();
         if (frame.Length < 5)
             throw new ModbusException($"Response too short ({frame.Length} bytes).");
+        if (frame[1] == (expectedFunction | 0x80))
+            throw new ModbusException($"Device returned Modbus exception code {frame[2]}.");
         if (frame[1] != expectedFunction)
             throw new ModbusException($"Unexpected function 0x{frame[1]:X2} (wanted 0x{expectedFunction:X2}).");
 
@@ -121,8 +146,15 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
 public sealed class ModbusOptions
 {
     public int MaxRetries { get; init; } = 2;
+
+    /// <summary>Max registers per function-16 frame; the Logger drops longer frames.</summary>
+    public int MaxRegistersPerWrite { get; init; } = 4;
     public TimeSpan FirstByteTimeout { get; init; } = TimeSpan.FromMilliseconds(900);
-    public TimeSpan InterByteTimeout { get; init; } = TimeSpan.FromMilliseconds(50);
+    /// <summary>
+    /// Silence that ends a reply when the expected length was not reached. Vendor app uses 900 ms;
+    /// normally unused because replies complete on their expected length.
+    /// </summary>
+    public TimeSpan InterByteTimeout { get; init; } = TimeSpan.FromMilliseconds(900);
 }
 
 public sealed class ModbusException(string message, Exception? inner = null) : Exception(message, inner);

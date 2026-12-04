@@ -22,7 +22,7 @@ relying on a write.
 | 18–19  | Lower threshold (temp/hum) | double word, temp+hum packed (like live reading) | alarm min |
 | 20–21  | Upper threshold (temp/hum) | double word, temp+hum packed | alarm max |
 | 22     | Firmware version         | word | factory / display |
-| 23     | Battery status / log counter base | word | `CParBatteryStatus` & `CParLogCounter` both read @23 |
+| 23     | Battery status / log counter base | word | `CParBatteryStatus` & `CParLogCounter` both read @23. **Battery % = high byte** (verified: 0x6400 = 100 % on device display) |
 | 25     | Production date          | word (BCD) | |
 | 28     | Activation status        | word; **`0x55AA` (21930) = NOT activated**, anything else = activated | ✅ (`AA 55` appears near end of dump) |
 

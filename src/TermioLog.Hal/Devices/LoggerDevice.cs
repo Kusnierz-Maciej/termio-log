@@ -30,7 +30,7 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         var r = Modbus.ReadHoldingRegisters(Reg.LiveTempHum, 2);
         var (temp, hum) = DecodeTempHumPair(r[0], r[1]);
         ushort state = Modbus.ReadHoldingRegisters(Reg.State, 1)[0];
-        int battery = Modbus.ReadHoldingRegisters(Reg.BatteryStatus, 1)[0];
+        int battery = Codec.DecodeBatteryPercent(Modbus.ReadHoldingRegisters(Reg.BatteryStatus, 1)[0]);
         return new LiveReading(temp, HasHumidity ? hum : null, state, battery);
     }, ct);
 

@@ -7,8 +7,16 @@ namespace TermioLog.Hal.Transport;
 /// report <c>[0x00, dataByte]</c>: writes send one report per frame byte; reads take byte[1]
 /// of each input report. Mirrors the reference app's KomunikacjaModbus.PortWrite/PortReadByte.
 /// </summary>
-public sealed class HidSharpTransport : IHidTransport
+public sealed class HidSharpTransport(TimeSpan? writePacing = null) : IHidTransport
 {
+    /// <summary>
+    /// Delay after each 1-byte report. On Windows (vendor app) every HID write blocks until the
+    /// device takes the report, which paces bytes implicitly; macOS does not, and unpaced frames
+    /// were dropped ~50% of the time. 1–3 ms measured 0 drops in 108 frames; 2 ms is the default.
+    /// </summary>
+    public static readonly TimeSpan DefaultWritePacing = TimeSpan.FromMilliseconds(2);
+
+    private readonly TimeSpan _writePacing = writePacing ?? DefaultWritePacing;
     private HidDevice? _device;
     private HidStream? _stream;
 
@@ -43,12 +51,12 @@ public sealed class HidSharpTransport : IHidTransport
     public void Write(ReadOnlySpan<byte> frame)
     {
         var stream = Stream;
-        Span<byte> report = stackalloc byte[2];
-        report[0] = 0x00; // report id
+        var report = new byte[2]; // [0] = report id 0x00
         foreach (byte b in frame)
         {
             report[1] = b;
-            stream.Write(report.ToArray(), 0, 2);
+            stream.Write(report, 0, 2);
+            if (_writePacing > TimeSpan.Zero) Thread.Sleep(_writePacing);
         }
     }
 

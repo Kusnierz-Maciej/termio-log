@@ -15,6 +15,12 @@ public static class Codec
     public static ushort LoWord(this uint v) => (ushort)(v & 0xFFFF);
 
     /// <summary>
+    /// Battery level in percent from reg 23. The percentage sits in the high byte
+    /// (verified on hardware: raw 0x6400 = 100 %, matching the device display).
+    /// </summary>
+    public static int DecodeBatteryPercent(ushort raw) => raw.HiByte();
+
+    /// <summary>
     /// Decode the logger's packed BCD-ish temperature/humidity value: nibbles are
     /// 0.1 / 1 / 10 / (top-2-bits × 100), with a sign bit. Range ≈ ±399.9, one decimal.
     /// </summary>

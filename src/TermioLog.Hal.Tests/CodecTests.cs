@@ -14,6 +14,13 @@ public class CodecTests
     }
 
     [Theory]
+    [InlineData((ushort)0x6400, 100)]   // observed on hardware; device display showed 100 %
+    [InlineData((ushort)0x32FF, 50)]    // low byte must not leak into the percentage
+    [InlineData((ushort)0x0000, 0)]
+    public void Battery_percent_is_high_byte(ushort raw, int expected)
+        => Assert.Equal(expected, Codec.DecodeBatteryPercent(raw));
+
+    [Theory]
     [InlineData(12.5f)]
     [InlineData(-8.0f)]
     [InlineData(0.0f)]

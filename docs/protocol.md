@@ -120,6 +120,9 @@ Mirrors `Modbus_Protocol` in the reference app, simplified:
 2. Purge, write all bytes (as 2-byte HID reports), set read timeout ~900 ms.
 3. Read the first response byte (longer timeout for the first byte).
 4. Keep reading bytes until a short inter-byte timeout (~900 ms) indicates end-of-frame.
+   (Our HAL instead completes as soon as the expected reply length has arrived — read:
+   `5 + 2n`, write single/multiple: 8, exception: 5 — and keeps 900 ms only as the fallback
+   silence gap. Same tolerance, without adding 900 ms to every call.)
 5. Validate: length consistent with `byteCount`, CRC matches. On failure, retry up to
    `maxRepeat` (reference uses 1–2 for writes, 2 for reads). On success, hand the word array
    to the waiting parameter.
@@ -134,6 +137,14 @@ hidden background poll, but a background poll is a valid option for a GUI.
 
 - Do **not** send the Modbus frame as a single multi-byte HID report — it must be one byte
   per report, else the firmware ignores it.
+- **Pace the bytes (macOS).** On Windows each HID write blocks until the device accepts the
+  report, which paces bytes implicitly (~1 ms+ each). On macOS writes return immediately and
+  back-to-back reports overrun the device: ~50 % of frames were silently dropped (no reply,
+  not applied). A **2 ms** sleep after each report fixed it (1–3 ms: 0 drops in 108 frames;
+  `HidSharpTransport.DefaultWritePacing`). A dropped frame just gets no reply, so it is
+  detected by the first-byte timeout and resent (register reads/writes are idempotent).
+- **Max 4 registers per write (function 16).** Longer frames are ignored by the firmware. The
+  vendor app writes the 22-word name as 4+4+4+4+4+2; `ModbusClient` chunks automatically.
 - Do **not** try FT260 feature reports (`0xA0`/`0xA1`) — unsupported; this is a custom HID.
 - On macOS, other apps (Chromium/WebHID, Electron `cef_server`, Zoom) can hold USB handles on
   the device; if input reports stop arriving, check for and close competing openers, or open

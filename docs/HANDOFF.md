@@ -26,7 +26,7 @@ protocol generation and does not drive this hardware.
 
 ## Reference material
 
-- **Authoritative source** for the protocol: `~/Downloads/TempLogger` — clean decompiled C# of
+- **Authoritative source** for the protocol: `~/Downloads/TempLogger` (vendor dump; restored 2026-12-04) — clean decompiled C# of
   the *newer* working Windows app (Modbus + HidSharp). Key files: `KomunikacjaModbus.cs`,
   `cModbusSender.cs`, `cModbusCrc16.cs`, and the `CPar*`/`CWrite*` classes (register map).
 - **Our docs** (`docs/`): `protocol.md`, `register-map.md`, `feature-audit.md`,
@@ -53,10 +53,14 @@ Try it offline: `dotnet run --project TermioLog.Console -- info --mock`
 
 ## Next steps (priority order)
 
-1. **Real-device smoke test.** Only `info`/`clock`/`capacity` read paths are mock-verified.
-   Run `info` (no `--mock`) against the connected Logger; then carefully verify a write
-   (e.g. `name set`) and a `download`. The device is HID — see protocol.md pitfalls (don't
-   open/seize/close repeatedly; it was observed dropping off the USB bus under that).
+1. **Real-device smoke test — partly done (2026-12-04).** Verified on hardware: `info`,
+   `clock get`, `name get/set`, `interval get`, `capacity`; battery = high byte of reg 23.
+   Writes needed two fixes (2 ms byte pacing on macOS, max 4 registers per write) — see
+   protocol.md pitfalls. Still to verify: other writes (clock/interval/thresholds/start/log).
+   **`download` is unusably slow**: one 2-word read per sample ≈ 50 samples/min (10443 stored
+   ≈ 3.5 h). Fix: read reg 144 in batches like the vendor app (`LogsManager`,
+   `FormOdczyt.cs` in the vendor dump) — and check whether a reg-144 read advances a pointer
+   (then a lost reply + resend would skip a record; resend must re-seek readIndex instead).
 2. **Spectre.Console** in the Console: tables for `info`/`capacity`/`thresholds`, a real
    progress bar for `download` (current text progress races because `Progress<T>` callbacks
    run on pool threads), colored success/error. Decision logged in roadmap.

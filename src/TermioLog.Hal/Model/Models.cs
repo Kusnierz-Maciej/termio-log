@@ -24,7 +24,8 @@ public enum MemoryFullPolicy
 public readonly record struct Sample(int Index, DateTime Timestamp, float Temperature, float? Humidity);
 
 /// <summary>Live instantaneous reading plus device state.</summary>
-public readonly record struct LiveReading(float Temperature, float? Humidity, ushort StateWord, int Battery);
+/// <param name="BatteryPercent">Battery level, 0–100 %.</param>
+public readonly record struct LiveReading(float Temperature, float? Humidity, ushort StateWord, int BatteryPercent);
 
 /// <summary>Alarm thresholds. Humidity values are null on temperature-only models.</summary>
 public readonly record struct Thresholds(
