@@ -20,8 +20,9 @@ Protocol notes are in [`docs/`](docs/).
   not been tried on real hardware.
 - Tested on **macOS only**. The HID library (HidSharp) is cross-platform, so Windows and Linux
   may work, but nobody has checked.
-- On Apple Silicon Macs, connect the logger through a USB hub or dock. Plugged straight into the
-  Mac it drops bytes, and every command fails with "No valid response".
+- On Apple Silicon Macs, connect the logger through a USB hub or dock. A USB-A to USB-C adapter
+  is not enough, not even Apple's: plugged in directly or through an adapter, the logger drops
+  bytes, and every command fails with "No valid response".
 - Use it at your own risk. Write down your logger's settings before you change them.
 
 ## Commands

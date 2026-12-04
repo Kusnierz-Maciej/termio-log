@@ -164,6 +164,8 @@ hidden background poll, but a background poll is a valid option for a GUI.
   driver, so it can't be fixed in our code; reading 1–2 registers per request would work but
   is far too slow for `download`. C (IOKit directly, also with `ReportInterval` set to
   500/250 µs) and Python (hidapi) lose exactly the same bytes. Through a second, different
-  USB 2.0 hub all 63 bytes arrive in ~71 ms (one per ~1.1 ms) with a valid CRC.
+  hub (USB 3.1; the logger sits on its USB 2.0 part) all 63 bytes arrive in ~71 ms (one per
+  ~1.1 ms) with a valid CRC. A USB-A to USB-C adapter is not a hub and counts as direct:
+  Apple's adapter gives the same 42/63 loss. It has to be a hub (or a dock, which contains one).
 - Repeated aggressive open/seize/close cycles were observed to make the device drop off the
   USB bus (requiring a physical replug). Open once, keep the handle, close cleanly.
