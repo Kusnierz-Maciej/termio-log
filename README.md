@@ -69,7 +69,7 @@ temperature, alarms, battery and recording state at the bottom.
 |---|---|
 | Overview | Everything at a glance; Start now, Stop, Sync clock, Reset alarms |
 | Measurements | Live reading every second; alarm thresholds |
-| Recording | Start mode, start time (date and time fields, or pick the day in a calendar), interval, memory full; capacity estimate; Start now, Stop |
+| Recording | Start mode, start time (date and time fields, or pick day and time in a calendar dialog), interval, memory full; capacity estimate; Start now, Stop |
 | Download | Download with a progress bar, preview, save as CSV (type a path or browse) |
 | Chart | The downloaded temperature over time, with the alarm thresholds; Open CSV... charts a saved file |
 | Device | Name, clock (sync or set), serial, type, firmware, dates |

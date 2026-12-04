@@ -128,14 +128,24 @@ internal sealed class RecordingScreen : Screen
     /// <summary>The start time in the fields.</summary>
     private DateTime At => _atDate.Value.Date + _atTime.Value;
 
-    /// <summary>A calendar to pick the start day; the time of day stays.</summary>
+    /// <summary>
+    /// Pick the start in a dialog: a calendar for the day, hour and minute spinners (▼ ▲ or the
+    /// arrow keys; minutes in steps of 5). The seconds stay; exact minutes can be typed in the
+    /// time field.
+    /// </summary>
     private void PickDate()
     {
         var picker = new DatePicker { X = 0, Y = 0, Culture = Ui.DateCulture, Value = _atDate.Value.Date };
+        var time = _atTime.Value;
+        var timeLabel = new Label { Text = "Time", X = 1, Y = Pos.Bottom(picker) + 1 };
+        var hour = Spinner(time.Hours, 24, 1, Pos.Right(timeLabel) + 2, timeLabel.Y);
+        var colon = new Label { Text = ":", X = Pos.Right(hour), Y = timeLabel.Y };
+        var minute = Spinner(time.Minutes, 60, 5, Pos.Right(colon), timeLabel.Y);
+
         var ok = new Button { Text = "OK", IsDefault = true };
         var cancel = new Button { Text = "Cancel" };
-        using var dialog = new Dialog { Title = "Start day" };
-        dialog.Add(picker);
+        using var dialog = new Dialog { Title = "Start day and time" };
+        dialog.Add(picker, timeLabel, hour, colon, minute);
         dialog.AddButton(cancel);
         dialog.AddButton(ok);
         bool chosen = false;
@@ -151,7 +161,17 @@ internal sealed class RecordingScreen : Screen
             Shell.App.RequestStop(dialog);
         };
         Shell.App.Run(dialog);
-        if (chosen) _atDate.Value = picker.Value.Date;
+        if (!chosen) return;
+        _atDate.Value = picker.Value.Date;
+        _atTime.Value = new TimeSpan(hour.Value, minute.Value, time.Seconds);
+    }
+
+    /// <summary>A two-digit up/down number that wraps around (23 → 00, 55 → 00).</summary>
+    private static NumericUpDown<int> Spinner(int value, int modulo, int step, Pos x, Pos y)
+    {
+        var spinner = new NumericUpDown<int> { Value = value, Increment = step, Format = "{0:00}", X = x, Y = y };
+        spinner.ValueChanging += (_, e) => e.NewValue = ((e.NewValue % modulo) + modulo) % modulo;
+        return spinner;
     }
 
     private void Edited()

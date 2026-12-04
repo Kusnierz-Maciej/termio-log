@@ -112,7 +112,8 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       has no limits). A newer download, or Last download, goes back to the logger's data.
       Verified on the simulated logger, including a damaged file (error names the line).
 - [x] TUI Recording: the start time is a date field and a 24-hour time field (digits only,
-      ISO whatever the computer's region) plus a Calendar... dialog to click a day. Terminal.Gui's
+      ISO whatever the computer's region) plus a Calendar... dialog to click a day and set hour and
+      minute with up/down spinners (wrap around; minutes in steps of 5, seconds kept). Terminal.Gui's
       calendar does not move by arrow keys (they leave the grid), so typing stays the keyboard
       way. Verified on the simulated logger: type, apply with the replace-samples question,
       calendar pick.
