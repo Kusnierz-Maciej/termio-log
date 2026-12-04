@@ -159,6 +159,14 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         if (hum is { } hw) Modbus.WriteMultipleRegisters(Reg.HumCorrection, [hw]);
     }, ct);
 
+    public virtual Task UnsetCalibrationAsync(CancellationToken ct = default) => Task.Run(() =>
+    {
+        var current = Modbus.ReadHoldingRegisters(Reg.TempCorrection, 2);
+        Modbus.WriteMultipleRegisters(Reg.TempCorrection, [Codec.EncodeCorrectionNotSet(current[0])]);
+        if (HasHumidity)
+            Modbus.WriteMultipleRegisters(Reg.HumCorrection, [Codec.EncodeCorrectionNotSet(current[1])]);
+    }, ct);
+
     public virtual Task<int> ReadStoredSampleCountAsync(CancellationToken ct = default) => Task.Run(() =>
         (int)DecodePackedIndex(Modbus.ReadHoldingRegisters(Reg.WriteIndex, 2)), ct);
 

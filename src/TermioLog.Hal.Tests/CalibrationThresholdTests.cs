@@ -81,6 +81,36 @@ public class CalibrationThresholdTests
     }
 
     [Fact]
+    public async Task Unset_restores_low_byte_FF_and_keeps_high_byte()
+    {
+        var mock = new MockTransport();
+        mock.Load(Reg.TempCorrection, 0xAB7B, 0xCD90);
+        var device = new LoggerDeviceTempHum(new ModbusClient(mock));
+
+        await device.UnsetCalibrationAsync();
+
+        Assert.Equal(0xABFF, mock[Reg.TempCorrection]);
+        Assert.Equal(0xCDFF, mock[Reg.HumCorrection]);
+        var read = await device.ReadCalibrationAsync();
+        Assert.Null(read.TempOffset);
+        Assert.Null(read.HumOffset);
+    }
+
+    [Fact]
+    public async Task Save_then_unset_returns_the_real_units_registers_to_0xFFFF()
+    {
+        var mock = new MockTransport();
+        mock.Load(Reg.TempCorrection, 0xFFFF, 0xFFFF);   // as read from the real unit
+        var device = new LoggerDevice(new ModbusClient(mock));
+
+        await device.SetCalibrationAsync(new Calibration(-0.5f, null));
+        await device.UnsetCalibrationAsync();
+
+        Assert.Equal(0xFFFF, mock[Reg.TempCorrection]);
+        Assert.Equal(0xFFFF, mock[Reg.HumCorrection]);   // temp-only: never touched
+    }
+
+    [Fact]
     public async Task Temp_only_unit_never_writes_humidity_correction()
     {
         var mock = new MockTransport();

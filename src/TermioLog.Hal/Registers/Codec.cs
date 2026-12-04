@@ -55,6 +55,9 @@ public static class Codec
     public static float? DecodeCorrection(ushort raw)
         => raw.LoByte() == CorrectionNotSet ? null : (raw.LoByte() - 128) / 10f;
 
+    /// <summary>Mark a correction register "not set" (low byte 0xFF), keeping the high byte.</summary>
+    public static ushort EncodeCorrectionNotSet(ushort current) => MakeWord(current.HiByte(), CorrectionNotSet);
+
     /// <summary>
     /// Encode a correction into the register, keeping <paramref name="current"/>'s high byte as
     /// the vendor app does. Rounds to the nearest tenth (the vendor truncates a float, which can

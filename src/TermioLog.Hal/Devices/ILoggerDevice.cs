@@ -37,6 +37,12 @@ public interface ILoggerDevice : IAsyncDisposable
     Task<Calibration> ReadCalibrationAsync(CancellationToken ct = default);
     Task SetCalibrationAsync(Calibration calibration, CancellationToken ct = default);
 
+    /// <summary>
+    /// Return the calibration corrections to "not set" (low byte 0xFF, as on an uncalibrated unit).
+    /// Humidity is only touched on humidity models.
+    /// </summary>
+    Task UnsetCalibrationAsync(CancellationToken ct = default);
+
     Task<int> ReadStoredSampleCountAsync(CancellationToken ct = default);
 
     /// <summary>Download all stored samples; streams as they arrive.</summary>

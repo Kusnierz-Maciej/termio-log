@@ -20,14 +20,22 @@ internal static class CalibrateCommand
 
         var temp = new Option<float?>("--temp") { Description = $"Temperature correction, °C ({Codec.CorrectionMin}..{Codec.CorrectionMax}, 0.1 steps)." };
         var hum = new Option<float?>("--hum") { Description = $"Humidity correction, %RH ({Codec.CorrectionMin}..{Codec.CorrectionMax}); humidity models only." };
+        var unset = new Option<bool>("--unset") { Description = "Return all corrections to \"not set\" (raw low byte 0xFF, as from the factory)." };
         var yes = new Option<bool>("--yes") { Description = "Skip the confirmation prompt." };
         var save = new Command("save", "Write calibration corrections to the device; values not given are kept.")
-            { temp, hum, yes };
+            { temp, hum, unset, yes };
         save.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
             float? newTemp = parse.GetValue(temp), newHum = parse.GetValue(hum);
+            if (parse.GetValue(unset))
+            {
+                if (newTemp is not null || newHum is not null)
+                    throw new ArgumentException("--unset cannot be combined with --temp/--hum.");
+                await Unset(device, parse.GetValue(yes), ct);
+                return;
+            }
             if (newTemp is null && newHum is null)
-                throw new ArgumentException("Give --temp and/or --hum.");
+                throw new ArgumentException("Give --temp and/or --hum, or --unset.");
             if (newHum is not null && !device.Info.HasHumidity)
                 throw new ArgumentException("This logger has no humidity sensor.");
 
@@ -57,6 +65,26 @@ internal static class CalibrateCommand
         cmd.Add(get);
         cmd.Add(save);
         return cmd;
+    }
+
+    private static async Task Unset(Hal.Devices.ILoggerDevice device, bool yes, CancellationToken ct)
+    {
+        var current = await device.ReadCalibrationAsync(ct);
+        System.Console.WriteLine("Current:");
+        Print(current);
+        System.Console.WriteLine("Will write:");
+        System.Console.WriteLine($"  Temperature: {"not set",-10} (raw 0x{Codec.EncodeCorrectionNotSet(current.TempRaw ?? 0):X4})");
+        if (current.HumRaw is { } hr)
+            System.Console.WriteLine($"  Humidity:    {"not set",-10} (raw 0x{Codec.EncodeCorrectionNotSet(hr):X4})");
+
+        if (!yes && !Confirm("Reset calibration to not set?"))
+        {
+            System.Console.WriteLine("Not written.");
+            return;
+        }
+        await device.UnsetCalibrationAsync(ct);
+        System.Console.WriteLine("Saved. Device now reports:");
+        Print(await device.ReadCalibrationAsync(ct));
     }
 
     private static void Print(Calibration c)
