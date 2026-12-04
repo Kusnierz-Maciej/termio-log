@@ -19,6 +19,8 @@ internal static class Program
         root.Add(StartCommand.Create());
         root.Add(LogCommand.Create());
         root.Add(WrapCommand.Create());
+        root.Add(ThresholdsCommand.Create());
+        root.Add(CalibrateCommand.Create());
         root.Add(CapacityCommand.Create());
         root.Add(DownloadCommand.Create());
 

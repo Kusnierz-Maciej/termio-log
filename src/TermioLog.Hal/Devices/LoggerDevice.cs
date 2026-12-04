@@ -96,26 +96,67 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         return new Thresholds(tMin, tMax, HasHumidity ? hMin : null, HasHumidity ? hMax : null);
     }, ct);
 
-    public virtual Task SetThresholdsAsync(Thresholds t, CancellationToken ct = default) => Task.Run(() =>
+    /// <summary>
+    /// Write both thresholds. Refused while logging (the vendor app locks them then). A null
+    /// humidity value keeps what the device holds, so temperature-only units never have their
+    /// humidity bits overwritten (the vendor app also writes back the value it read).
+    /// </summary>
+    public virtual async Task SetThresholdsAsync(Thresholds t, CancellationToken ct = default)
     {
-        Modbus.WriteMultipleRegisters(Reg.LowerThreshold, EncodeTempHumPair(t.TempMin, t.HumMin ?? 0f));
-        Modbus.WriteMultipleRegisters(Reg.UpperThreshold, EncodeTempHumPair(t.TempMax, t.HumMax ?? 0f));
-    }, ct);
+        ValidateThresholds(t);
+        if ((await ReadLoggingConfigAsync(ct).ConfigureAwait(false)).IsLogging)
+            throw new InvalidOperationException("Logging is running; stop it before changing thresholds.");
+
+        await Task.Run(() =>
+        {
+            var lower = Modbus.ReadHoldingRegisters(Reg.LowerThreshold, 2);
+            var upper = Modbus.ReadHoldingRegisters(Reg.UpperThreshold, 2);
+            float hMin = t.HumMin ?? DecodeTempHumPair(lower[0], lower[1]).Hum;
+            float hMax = t.HumMax ?? DecodeTempHumPair(upper[0], upper[1]).Hum;
+            Modbus.WriteMultipleRegisters(Reg.LowerThreshold, EncodeTempHumPair(t.TempMin, hMin));
+            Modbus.WriteMultipleRegisters(Reg.UpperThreshold, EncodeTempHumPair(t.TempMax, hMax));
+        }, ct).ConfigureAwait(false);
+    }
+
+    private static void ValidateThresholds(Thresholds t)
+    {
+        static void Check(string name, float v, float lo, float hi)
+        {
+            if (float.IsNaN(v) || v < lo || v > hi)
+                throw new ArgumentOutOfRangeException(name, v, $"{name} must be between {lo} and {hi}.");
+        }
+        Check("TempMin", t.TempMin, ThresholdLimits.TempMin, ThresholdLimits.TempMax);
+        Check("TempMax", t.TempMax, ThresholdLimits.TempMin, ThresholdLimits.TempMax);
+        if (t.TempMin > t.TempMax)
+            throw new ArgumentException($"TempMin ({t.TempMin}) is above TempMax ({t.TempMax}).");
+        if (t.HumMin is { } hMin) Check("HumMin", hMin, ThresholdLimits.HumMin, ThresholdLimits.HumMax);
+        if (t.HumMax is { } hMax) Check("HumMax", hMax, ThresholdLimits.HumMin, ThresholdLimits.HumMax);
+        if (t.HumMin is { } a && t.HumMax is { } b && a > b)
+            throw new ArgumentException($"HumMin ({a}) is above HumMax ({b}).");
+    }
 
     public virtual Task<Calibration> ReadCalibrationAsync(CancellationToken ct = default) => Task.Run(() =>
     {
-        float temp = Codec.DecodeTempHum(Modbus.ReadHoldingRegisters(Reg.TempCorrection, 1)[0]);
-        float? hum = HasHumidity
-            ? Codec.DecodeTempHum(Modbus.ReadHoldingRegisters(Reg.HumCorrection, 1)[0])
-            : null;
-        return new Calibration(temp, hum);
+        var raw = Modbus.ReadHoldingRegisters(Reg.TempCorrection, 2);   // regs 300 (temp), 301 (hum)
+        return new Calibration(
+            TempOffset: Codec.DecodeCorrection(raw[0]),
+            HumOffset: HasHumidity ? Codec.DecodeCorrection(raw[1]) : null,
+            TempRaw: raw[0],
+            HumRaw: HasHumidity ? raw[1] : null);
     }, ct);
 
+    /// <summary>
+    /// Write calibration offsets; a null offset leaves that register untouched. Only the low byte
+    /// changes; the high byte is read back and kept, as the vendor app does. Written with
+    /// function 16, like the vendor app. Both values are validated before anything is written.
+    /// </summary>
     public virtual Task SetCalibrationAsync(Calibration c, CancellationToken ct = default) => Task.Run(() =>
     {
-        Modbus.WriteSingleRegister(Reg.TempCorrection, Codec.EncodeTempHum((decimal)c.TempOffset));
-        if (HasHumidity && c.HumOffset is { } h)
-            Modbus.WriteSingleRegister(Reg.HumCorrection, Codec.EncodeTempHum((decimal)h));
+        var current = Modbus.ReadHoldingRegisters(Reg.TempCorrection, 2);
+        ushort? temp = c.TempOffset is { } t ? Codec.EncodeCorrection(current[0], t) : null;
+        ushort? hum = HasHumidity && c.HumOffset is { } h ? Codec.EncodeCorrection(current[1], h) : null;
+        if (temp is { } tw) Modbus.WriteMultipleRegisters(Reg.TempCorrection, [tw]);
+        if (hum is { } hw) Modbus.WriteMultipleRegisters(Reg.HumCorrection, [hw]);
     }, ct);
 
     public virtual Task<int> ReadStoredSampleCountAsync(CancellationToken ct = default) => Task.Run(() =>

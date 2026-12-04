@@ -36,7 +36,10 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [ ] Add **Spectre.Console** to the Console: render `info`/`capacity`/`thresholds` as tables,
       `download` with a Spectre progress bar (fixes the current racy text progress), colored
       success/error, confirmation prompt before destructive-ish actions (start/stop/wrap).
-- [ ] Add remaining verbs to the Console: `thresholds get/set`, `calibrate get/set`.
+- [x] Console `thresholds get/set` (partial set keeps the rest; refused while logging, as the
+      vendor app locks them) and `calibrate get/save` (vendor encoding, keeps the high byte,
+      shows old → new and asks to confirm; low byte 0xFF = not set). Reads verified on hardware;
+      **writes not yet verified on hardware** — plan: cross-check with the vendor app on Windows.
 - [x] Real device: reads (info/clock/name/interval/capacity) + `name set` verified; write fixes
       (2 ms byte pacing, ≤4 registers per write) and battery decode (high byte of reg 23).
 - [x] **Batched `download`** (reg 144, count 0 → 62-sample batches, ~3 min for full memory),

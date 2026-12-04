@@ -31,8 +31,21 @@ public readonly record struct LiveReading(float Temperature, float? Humidity, us
 public readonly record struct Thresholds(
     float TempMin, float TempMax, float? HumMin, float? HumMax);
 
-/// <summary>Calibration offsets applied by the device.</summary>
-public readonly record struct Calibration(float TempOffset, float? HumOffset);
+/// <summary>Alarm threshold limits, as enforced by the vendor app's edit dialogs.</summary>
+public static class ThresholdLimits
+{
+    public const float TempMin = -99f, TempMax = 200f;
+    public const float HumMin = 0f, HumMax = 100f;
+}
+
+/// <summary>
+/// Calibration offsets applied by the device (°C / %RH). On read, null = not set (erased
+/// register, low byte 0xFF) or, for humidity, a temperature-only model. On write, null = keep
+/// what the device holds. <paramref name="TempRaw"/> / <paramref name="HumRaw"/> carry the raw
+/// register words when read (ignored on write) so callers can show exactly what is stored.
+/// </summary>
+public readonly record struct Calibration(
+    float? TempOffset, float? HumOffset, ushort? TempRaw = null, ushort? HumRaw = null);
 
 /// <summary>The logging configuration read from / written to the device.</summary>
 public readonly record struct LoggingConfig(

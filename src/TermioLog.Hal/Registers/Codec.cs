@@ -39,6 +39,36 @@ public static class Codec
             ? new DateTime(year, month, day)
             : null;
 
+    /// <summary>Calibration correction limits, as enforced by the vendor app's edit dialog.</summary>
+    public const float CorrectionMin = -10f, CorrectionMax = 10f;
+
+    /// <summary>Low byte of an erased / never-programmed correction register.</summary>
+    public const byte CorrectionNotSet = 0xFF;
+
+    /// <summary>
+    /// Calibration correction from reg 300/301 (vendor <c>CParCorrectionTemp/Hum</c>): a signed
+    /// offset in tenths stored in the low byte with a +128 bias, i.e. <c>(Lo − 128) / 10</c>.
+    /// The high byte is not part of the value. A low byte of 0xFF (erased memory, as on the real
+    /// unit) means "not set" and returns null — the vendor app would show it as +12.7, which is
+    /// also outside the range it lets you enter.
+    /// </summary>
+    public static float? DecodeCorrection(ushort raw)
+        => raw.LoByte() == CorrectionNotSet ? null : (raw.LoByte() - 128) / 10f;
+
+    /// <summary>
+    /// Encode a correction into the register, keeping <paramref name="current"/>'s high byte as
+    /// the vendor app does. Rounds to the nearest tenth (the vendor truncates a float, which can
+    /// land one tenth low, e.g. −0.7 → −0.8).
+    /// </summary>
+    public static ushort EncodeCorrection(ushort current, float value)
+    {
+        if (float.IsNaN(value) || value < CorrectionMin || value > CorrectionMax)
+            throw new ArgumentOutOfRangeException(nameof(value), value,
+                $"Correction must be between {CorrectionMin} and {CorrectionMax}.");
+        byte lo = (byte)Math.Round((decimal)value * 10m + 128m, MidpointRounding.AwayFromZero);
+        return MakeWord(current.HiByte(), lo);
+    }
+
     /// <summary>
     /// Battery level in percent from reg 23. The percentage sits in the high byte
     /// (verified on hardware: raw 0x6400 = 100 %, matching the device display).

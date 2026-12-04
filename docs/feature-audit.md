@@ -50,6 +50,7 @@ These are worth carrying into the HAL because the hardware already supports them
 - **Device type** (reg 17) — drives per-production selection.
 
 **Correction (calibration) tab**
+- Hidden by default; shown with **Ctrl+Shift+S** (service/production setting).
 - **Temperature correction / offset** (reg 300).
 - **Humidity correction / offset** (reg 301).
 

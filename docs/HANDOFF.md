@@ -64,7 +64,9 @@ Try it offline: `dotnet run --project TermioLog.Console -- info --mock`
 2. **Spectre.Console** in the Console: tables for `info`/`capacity`/`thresholds`, a real
    progress bar for `download` (current text progress races because `Progress<T>` callbacks
    run on pool threads), colored success/error. Decision logged in roadmap.
-3. Add remaining verbs: `thresholds get/set`, `calibrate get/set` (HAL methods already exist).
+3. `thresholds get/set` and `calibrate get/save` exist; reads verified on hardware. Verify the
+   writes against the vendor app on Windows (calibration is a hidden service tab, Ctrl+Shift+S;
+   the original raw register backup is on the owner's Desktop). Calibration low byte 0xFF = not set.
 4. Log-stream (reg 144) format confirmed against the vendor decoder and a real download.
 
 ## Known unknowns / cautions
