@@ -28,7 +28,10 @@ internal sealed class MainWindow : Window
     public MainWindow(Shell shell)
     {
         _shell = shell;
+        // No frame around the whole app: the screen list and pane have their own, and the status
+        // line names the logger (MOCK for the simulated one).
         Title = shell.Session.IsMock ? "TermioLog (simulated logger)" : "TermioLog";
+        BorderStyle = LineStyle.None;
 
         _screens =
         [
