@@ -34,7 +34,7 @@ protocol generation and does not drive this hardware.
 
 ## What exists (all builds clean; 15 tests passing)
 
-Solution `src/TermioLog/TermioLog.slnx`, .NET 10 / C# 14:
+Solution `src/TermioLog.slnx`, .NET 10 / C# 14:
 
 - **`TermioLog.Hal`** — hardware only. Transport (`IHidTransport`, `HidSharpTransport`,
   `MockTransport`), Modbus (`ModbusClient` + CRC + retry), `Registers/` (`Reg` + `Codec`),
