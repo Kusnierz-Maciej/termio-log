@@ -55,4 +55,37 @@ public class CodecTests
         static DateTime LiveClockLayout(ushort[] w) => new(
             w[0], w[1].HiByte(), w[1].LoByte(), w[2].HiByte(), w[2].LoByte(), w[3].HiByte());
     }
+
+    [Theory]
+    [InlineData((ushort)0x2019, 2019)]
+    [InlineData((ushort)0x0313, 313)]
+    [InlineData((ushort)0x0009, 9)]
+    public void Bcd_decodes_each_nibble_as_a_decimal_digit(ushort bcd, int expected)
+        => Assert.Equal(expected, Codec.BcdToInt(bcd));
+
+    [Fact]
+    public void Production_date_matches_vendor_layout()
+    {
+        // Real unit (serial ...1903) decodes to 2019-03-13:
+        // year = BCD(r25.Lo:r26.Hi) = 0x2019, month = BCD r26.Lo = 0x03, day = BCD r27.Hi = 0x13.
+        Assert.Equal(new DateTime(2019, 3, 13), Codec.DecodeProductionDate(0xAA20, 0x1903, 0x13BB));
+    }
+
+    [Fact]
+    public void Activation_date_adds_2000_to_two_digit_year()
+    {
+        // year = BCD(r283.Lo + 0x2000) = 0x2019, month = BCD r284.Hi, day = BCD r284.Lo.
+        Assert.Equal(new DateTime(2019, 3, 13), Codec.DecodeActivationDate(0xCC19, 0x0313));
+    }
+
+    [Theory]
+    [InlineData((ushort)0x0000, (ushort)0x0000, (ushort)0x0000)] // blank memory
+    [InlineData((ushort)0xFFFF, (ushort)0xFFFF, (ushort)0xFFFF)] // erased flash
+    [InlineData((ushort)0x0020, (ushort)0x1913, (ushort)0x0100)] // month 13
+    public void Invalid_production_date_is_null_not_an_exception(ushort r25, ushort r26, ushort r27)
+        => Assert.Null(Codec.DecodeProductionDate(r25, r26, r27));
+
+    [Fact]
+    public void Invalid_activation_date_is_null()
+        => Assert.Null(Codec.DecodeActivationDate(0x0000, 0x0000));
 }

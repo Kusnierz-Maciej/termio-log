@@ -14,6 +14,31 @@ public static class Codec
     public static ushort HiWord(this uint v) => (ushort)(v >> 16);
     public static ushort LoWord(this uint v) => (ushort)(v & 0xFFFF);
 
+    /// <summary>Packed BCD (up to 4 digits) to its decimal value, e.g. 0x2023 → 2023 (vendor <c>Gl.BCDToWord</c>).</summary>
+    public static int BcdToInt(ushort bcd)
+        => (bcd & 0xF) + ((bcd >> 4) & 0xF) * 10 + ((bcd >> 8) & 0xF) * 100 + ((bcd >> 12) & 0xF) * 1000;
+
+    /// <summary>
+    /// Production date from regs 25–27 (vendor <c>CParProductionDate</c>): year = BCD of
+    /// <c>MakeWord(r25.Lo, r26.Hi)</c>, month = BCD r26.Lo, day = BCD r27.Hi.
+    /// Returns null when the bytes don't form a valid date (e.g. unprogrammed 0x0000/0xFFFF).
+    /// </summary>
+    public static DateTime? DecodeProductionDate(ushort r25, ushort r26, ushort r27)
+        => TryDate(BcdToInt(MakeWord(r25.LoByte(), r26.HiByte())), BcdToInt(r26.LoByte()), BcdToInt(r27.HiByte()));
+
+    /// <summary>
+    /// Activation date from regs 283–284 (vendor <c>CParActivationDate</c>): year = BCD of
+    /// <c>r283.Lo + 0x2000</c> (two-digit year in the 2000s), month = BCD r284.Hi, day = BCD r284.Lo.
+    /// Returns null when the bytes don't form a valid date.
+    /// </summary>
+    public static DateTime? DecodeActivationDate(ushort r283, ushort r284)
+        => TryDate(BcdToInt((ushort)(r283.LoByte() + 0x2000)), BcdToInt(r284.HiByte()), BcdToInt(r284.LoByte()));
+
+    private static DateTime? TryDate(int year, int month, int day)
+        => year is >= 1 and <= 9999 && month is >= 1 and <= 12 && day >= 1 && day <= DateTime.DaysInMonth(year, month)
+            ? new DateTime(year, month, day)
+            : null;
+
     /// <summary>
     /// Battery level in percent from reg 23. The percentage sits in the high byte
     /// (verified on hardware: raw 0x6400 = 100 %, matching the device display).

@@ -16,7 +16,9 @@ internal static class InfoCommand
             System.Console.WriteLine($"Serial:      {info.SerialNumber}");
             System.Console.WriteLine($"Type:        0x{info.DeviceType:X4}");
             System.Console.WriteLine($"Firmware:    {info.FirmwareVersion}");
-            System.Console.WriteLine($"Activated:   {info.IsActivated}");
+            System.Console.WriteLine($"Produced:    {info.ProductionDate?.ToString("yyyy-MM-dd") ?? "-"}");
+            System.Console.WriteLine($"Activated:   {info.IsActivated}"
+                + (info.ActivationDate is { } a ? $" ({a:yyyy-MM-dd})" : ""));
             System.Console.WriteLine($"Humidity:    {info.HasHumidity}");
             System.Console.WriteLine($"Clock:       {clock:yyyy-MM-dd HH:mm:ss}");
             System.Console.WriteLine($"Battery:     {live.BatteryPercent} %");

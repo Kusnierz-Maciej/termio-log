@@ -42,6 +42,8 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] **Batched `download`** (reg 144, count 0 → 62-sample batches, ~3 min for full memory),
       re-seek on failed batch, timestamps from start time (regs 5–8).
 - [x] Console verbs split into `Commands/` (one file per verb).
+- [x] Production (regs 25–27) and activation (regs 283–284) dates decoded as in the vendor app;
+      shown by `info`, verified on hardware (both 2019-03-13).
 - [ ] Verify every read/write against the **real device** (only `info`/`clock`/`capacity`
       paths are mock-verified; writes are unproven on hardware).
 - [x] CSV: log-stream decode matches the vendor decoder; verified with a real download.
@@ -52,7 +54,6 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 
 ## Known unknowns (need real hardware / vendor)
 - **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.
-- **Production/activation date** BCD decoding (regs 25, 283+) — left unparsed for now.
 - **Device-type → capacity** for other models — `DeviceCapacity` knows only `0x0310` = 32000
   (this unit, confirmed by the owner); unknown types fall back to 32000. The vendor app has no
   per-type capacity table, so new models need hardware/datasheet.

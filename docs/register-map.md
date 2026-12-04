@@ -23,7 +23,7 @@ relying on a write.
 | 20–21  | Upper threshold (temp/hum) | double word, temp+hum packed | alarm max |
 | 22     | Firmware version         | word | factory / display |
 | 23     | Battery status / log counter base | word | `CParBatteryStatus` & `CParLogCounter` both read @23. **Battery % = high byte** (verified: 0x6400 = 100 % on device display) |
-| 25     | Production date          | word (BCD) | |
+| 25–27  | Production date          | BCD bytes: year = `MakeWord(r25.Lo, r26.Hi)` (4 digits), month = r26.Lo, day = r27.Hi | ✅ `Codec.DecodeProductionDate`; this unit = 2019-03-13 |
 | 28     | Activation status        | word; **`0x55AA` (21930) = NOT activated**, anything else = activated | ✅ (`AA 55` appears near end of dump) |
 
 ### Temp/Humidity packing (regs 15–16, 18–21)
@@ -42,7 +42,7 @@ Two 16-bit words form one 32-bit value (`MakeLong(word0, word1)`):
 |---------|-------------------|-----------------|-------|
 | 256–277 | Logger name       | 22 words = 44 bytes UTF-8 (`HiByte` then `LoByte` per word) | written in 4-word chunks (regs 256, 260, 264, 268, 272, +2) |
 | 280–282 | Serial number     | words | provenance |
-| 283+    | Activation date   | double word, BCD (year offset +8192 trick — see `CParActivationDate`) | |
+| 283–284 | Activation date   | BCD bytes: year = `r283.Lo + 0x2000` (two-digit year → 20yy), month = r284.Hi, day = r284.Lo | ✅ `Codec.DecodeActivationDate`; this unit = 2019-03-13 |
 | 300     | Temp calibration offset  | word | service |
 | 301     | Humidity calibration offset | word | service |
 

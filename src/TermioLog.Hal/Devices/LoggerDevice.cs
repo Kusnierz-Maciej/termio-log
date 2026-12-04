@@ -218,8 +218,10 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
             DeviceType: type,
             FirmwareVersion: firmware,
             SerialNumber: serial,
-            ProductionDate: null,   // reg 25 is BCD-encoded; decode when format confirmed
-            ActivationDate: null,   // regs 283+ BCD; decode when confirmed
+            ProductionDate: Codec.DecodeProductionDate(
+                block1[Reg.ProductionDate], block1[Reg.ProductionDate + 1], block1[Reg.ProductionDate + 2]),
+            ActivationDate: Codec.DecodeActivationDate(
+                block2[Reg.ActivationDate - Reg.Name], block2[Reg.ActivationDate + 1 - Reg.Name]),
             IsActivated: activated,
             HasHumidity: HasHumidity);
     }
