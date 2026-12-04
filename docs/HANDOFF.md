@@ -47,11 +47,12 @@ Solution `src/TermioLog.slnx`, .NET 10 / C# 14:
 - **`TermioLog.Console`** — one file per verb in `Commands/` (shared options + device helper in
   `DeviceCommand.cs`). System.CommandLine 3.0 verbs: `info`, `live`, `clock get/set`,
   `name get/set`, `interval get/set`, `start`, `log start/stop`, `wrap`, `capacity`, `thresholds`, `calibrate`, `alarms`,
-  `download --out`. Global `--mock` (offline seeded device) and `--device <productName>`.
+  `download --out`. Global `--device <productName>`; hidden `--mock` (offline seeded device; documented in the README, not shown in `--help`).
 - **`TermioLog.Hal.Tests`** — xUnit; CRC vector, BCD round-trips, clock decode, write→read
   round-trips, capacity math.
 
-Try it offline: `dotnet run --project TermioLog.Console -- info --mock`
+Try it: `dotnet run --project TermioLog.Console -- test` (needs the logger, via a hub on Apple Silicon),
+or offline with the hidden `--mock`: `dotnet run --project TermioLog.Console -- info --mock`
 
 ## Next steps (priority order)
 

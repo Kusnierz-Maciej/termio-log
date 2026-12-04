@@ -65,6 +65,8 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       a self-contained, trimmed single-file `termiolog` per platform to a GitHub release.
 - [x] `test` command: read-only link check (1- and 29-register reads, no retries) that tells
       not found / no reply / byte loss apart and suggests a fix; verified on hardware via a hub.
+- [x] CLI `--mock` hidden from `--help` (still in the README; used by the release smoke test). `start --now` added:
+      same as `log start` (switch to FromComputer, start, confirm recording).
 - [ ] Test the **trimmed Windows build** (`win-x64`) on the real device. HidSharp reports trim
       warnings (IL2104); the trimmed osx-arm64 build is verified on hardware (all read
       commands + `download`, 2026-12-04).

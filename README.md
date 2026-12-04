@@ -36,6 +36,7 @@ Protocol notes are in [`docs/`](docs/).
 | `name get` / `name set <value>` | Read or set the device name |
 | `interval get` / `interval set <duration>` | Read or set the logging interval |
 | `start --mode Button\|FromComputer\|Scheduled [--at …]` | Choose how a recording begins |
+| `start --now` | Switch to start-from-computer and start recording now |
 | `log start` / `log stop` | Start or stop recording now |
 | `wrap Overwrite\|Stop` | What to do when memory is full |
 | `thresholds get` / `thresholds set` | Read or set the min/max alarm thresholds |
@@ -44,8 +45,8 @@ Protocol notes are in [`docs/`](docs/).
 | `capacity` | Show free capacity and when the recording will end |
 | `download --out <file.csv>` | Download all stored samples to CSV |
 
-Global options: `--mock` uses a simulated device (no hardware needed),
-`--device <name>` sets the HID product name (default `Logger`).
+Global options: `--device <name>` sets the HID product name (default `Logger`),
+`--mock` uses a simulated device, so you can try the tool without a logger (not shown in `--help`).
 Add `--help` to any command for its options.
 
 ## Install
@@ -106,7 +107,7 @@ termiolog thresholds set --temp-min 2 --temp-max 8
 termiolog wrap Overwrite
 
 # start now, check how long it can run, then stop
-termiolog log start
+termiolog start --now
 termiolog capacity
 termiolog log stop
 

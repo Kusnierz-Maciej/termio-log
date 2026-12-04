@@ -75,6 +75,7 @@ jobs:
           done
           ls -la dist >> "$GITHUB_STEP_SUMMARY"
 
+      # No logger on the runner: the hidden --mock option runs the device code against a fake.
       - name: Smoke test (osx-arm64, mock device)
         run: |
           ./publish/osx-arm64/termiolog --version

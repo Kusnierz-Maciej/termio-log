@@ -6,9 +6,10 @@ namespace TermioLog.Console.Commands;
 /// <summary>Global options shared by every command, and the open-run-dispose helper.</summary>
 internal static class DeviceCommand
 {
-    // Recursive = applies to all subcommands.
+    // Recursive = applies to all subcommands. Hidden from --help (documented in the README instead);
+    // the release smoke test uses it.
     public static readonly Option<bool> MockOption =
-        new("--mock") { Description = "Use an in-memory simulated device instead of real hardware.", Recursive = true };
+        new("--mock") { Description = "Use an in-memory simulated device instead of real hardware.", Recursive = true, Hidden = true };
 
     public static readonly Option<string> DeviceOption =
         new("--device") { Description = "HID product name of the logger.", DefaultValueFactory = _ => "Logger", Recursive = true };
