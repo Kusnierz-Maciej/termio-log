@@ -48,9 +48,9 @@ jobs:
       - name: Test
         run: dotnet test src/TermioLog.slnx -c Release
 
-      # One self-contained single-file binary per platform: no .NET install needed on the user's
-      # machine. Not trimmed: HidSharp reports trim warnings and its Windows/Linux paths are
-      # untested on hardware. The archive compresses the binary to about 30 MB.
+      # One self-contained, trimmed single-file binary per platform: no .NET install needed on the
+      # user's machine. HidSharp reports trim warnings (IL2104); the trimmed osx-arm64 build is
+      # verified on hardware, the Windows/Linux trimmed builds are not yet.
       - name: Publish binaries
         env:
           TAG: ${{ steps.ver.outputs.tag }}
@@ -62,14 +62,15 @@ jobs:
             dotnet publish src/TermioLog.Console/TermioLog.Console.csproj \
               -c Release -r "$rid" --self-contained \
               -p:PublishSingleFile=true \
+              -p:PublishTrimmed=true \
               -p:DebugType=none \
               -p:Version="$VERSION" \
               -o "$out"
             cp README.md LICENSE "$out/"
-            name="termiolog-$TAG-$rid"
+            name="termiolog-cli-$TAG-$rid"
             case "$rid" in
-              win-*) (cd "$out" && zip -q "../../dist/$name.zip" termiolog.exe README.md LICENSE) ;;
-              *)     tar -czf "dist/$name.tar.gz" -C "$out" termiolog README.md LICENSE ;;
+              win-*) (cd "$out" && zip -q "../../dist/$name.zip" termiolog-cli.exe README.md LICENSE) ;;
+              *)     tar -czf "dist/$name.tar.gz" -C "$out" termiolog-cli README.md LICENSE ;;
             esac
           done
           (cd dist && shasum -a 256 * > SHA256SUMS.txt)
@@ -77,8 +78,8 @@ jobs:
 
       - name: Smoke test (osx-arm64, mock device)
         run: |
-          ./publish/osx-arm64/termiolog --version
-          ./publish/osx-arm64/termiolog info --mock
+          ./publish/osx-arm64/termiolog-cli --version
+          ./publish/osx-arm64/termiolog-cli info --mock
 
       # Only runs if every step above succeeded, so a failed build leaves the tag
       # dangling with no release — re-run this workflow for the same tag once fixed,
@@ -110,15 +111,15 @@ jobs:
             echo
             echo "| Platform | File |"
             echo "|---|---|"
-            echo "| macOS, Apple Silicon | \`termiolog-$TAG-osx-arm64.tar.gz\` |"
-            echo "| macOS, Intel | \`termiolog-$TAG-osx-x64.tar.gz\` |"
-            echo "| Linux x64 | \`termiolog-$TAG-linux-x64.tar.gz\` |"
-            echo "| Linux ARM64 (e.g. Raspberry Pi) | \`termiolog-$TAG-linux-arm64.tar.gz\` |"
-            echo "| Windows x64 | \`termiolog-$TAG-win-x64.zip\` |"
+            echo "| macOS, Apple Silicon | \`termiolog-cli-$TAG-osx-arm64.tar.gz\` |"
+            echo "| macOS, Intel | \`termiolog-cli-$TAG-osx-x64.tar.gz\` |"
+            echo "| Linux x64 | \`termiolog-cli-$TAG-linux-x64.tar.gz\` |"
+            echo "| Linux ARM64 (e.g. Raspberry Pi) | \`termiolog-cli-$TAG-linux-arm64.tar.gz\` |"
+            echo "| Windows x64 | \`termiolog-cli-$TAG-win-x64.zip\` |"
             echo
             echo "Self-contained: no .NET install needed. Checksums are in \`SHA256SUMS.txt\`."
             echo "Tested on macOS only. On macOS, if the downloaded binary is blocked, run"
-            echo "\`xattr -d com.apple.quarantine termiolog\` once."
+            echo "\`xattr -d com.apple.quarantine termiolog-cli\` once."
           } > notes.md
 
           gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md --verify-tag

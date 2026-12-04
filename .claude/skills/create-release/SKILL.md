@@ -12,9 +12,9 @@ Cut a new release of termio-log. Pushing a `v*` tag triggers the
 
 - derives the version from the **tag** (`-p:Version=<version>`), so there is no
   csproj bump to do — the tag is the source of truth;
-- runs the tests, then publishes a self-contained single-file `termiolog` binary
+- runs the tests, then publishes a self-contained, trimmed single-file `termiolog-cli` binary
   for `osx-arm64`, `osx-x64`, `linux-x64`, `linux-arm64` and `win-x64`, each
-  archived as `termiolog-<tag>-<rid>.tar.gz` (`.zip` for Windows), plus
+  archived as `termiolog-cli-<tag>-<rid>.tar.gz` (`.zip` for Windows), plus
   `SHA256SUMS.txt`;
 - on success, auto-creates a GitHub release with those assets, whose notes are
   the **raw commit list** (`- <sha> <title>`) since the previous tag.
@@ -101,7 +101,7 @@ Then smoke-test the macOS build from the release, as a user would get it:
 ```bash
 dir=$(mktemp -d) && gh release download <tag> -p '*osx-arm64*' -p SHA256SUMS.txt -D "$dir"
 (cd "$dir" && shasum -a 256 -c SHA256SUMS.txt --ignore-missing && tar xzf *.tar.gz \
-  && ./termiolog --version && ./termiolog info --mock)
+  && ./termiolog-cli --version && ./termiolog-cli info --mock)
 ```
 
 `--version` must start with `<version>`.
