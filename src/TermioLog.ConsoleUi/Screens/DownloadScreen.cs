@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO.Abstractions;
 using Terminal.Gui.Drawing;
 using Terminal.Gui.ViewBase;
 using Terminal.Gui.Views;
@@ -33,7 +34,14 @@ internal sealed class DownloadScreen : Screen
         _progress.SuperView!.Add(_progressText);
         _summary = f.Add("Downloaded", Ui.Value());
         f.Gap();
-        _path = f.Add("Save to", new TextField { Width = Dim.Fill() });
+        _path = f.Add("Save to", new TextField { Width = Dim.Fill(14) });
+        var browse = new Button { Text = "_Browse...", X = Pos.Right(_path) + 1, Y = 0, ShadowStyle = ShadowStyles.None };
+        browse.Accepting += (_, e) =>
+        {
+            e.Handled = true;
+            Shell.Post(Browse);   // a modal run from inside the button's event does not show
+        };
+        _path.SuperView!.Add(browse);
         _save = ActionButton("_Save CSV", SaveAsync);
         _save.Enabled = false;
         f.Line(ButtonRow(_save, ActionButton("C_hart", () =>
@@ -60,8 +68,8 @@ internal sealed class DownloadScreen : Screen
                            + (stored > 0 && config.ScheduledStart is { } start ? $", from {start:yyyy-MM-dd HH:mm}" : "");
             if (string.IsNullOrWhiteSpace(_path.Text))
             {
-                string id = string.IsNullOrWhiteSpace(info.SerialNumber) ? "logger" : info.SerialNumber;
-                _path.Text = Path.Combine(Environment.CurrentDirectory, $"termiolog-{id}-{DateTime.Now:yyyyMMdd-HHmm}.csv");
+                _serial = info.SerialNumber;
+                _path.Text = Path.Combine(Environment.CurrentDirectory, DefaultFileName());
             }
         });
     }
@@ -130,13 +138,59 @@ internal sealed class DownloadScreen : Screen
         _save.Enabled = samples.Count > 0;
     }
 
+    /// <summary>Pick the CSV file in a save dialog; the path field gets the result.</summary>
+    private void Browse()
+    {
+        string current = ExpandHome(_path.Text.Trim());
+        using var dialog = new SaveDialog
+        {
+            Title = "Save samples as CSV",
+            AllowedTypes = [new AllowedType("CSV file", ".csv")],
+            Path = string.IsNullOrEmpty(current) ? Environment.CurrentDirectory : current,
+        };
+        // The default places tree lists Desktop, Documents, volumes... at open; macOS can block
+        // that (privacy prompt, sleeping network volume) and the dialog never shows. Offer only
+        // folders that are safe to list.
+        var fs = new FileSystem();
+        dialog.Style.TreeRootGetter = () =>
+        {
+            var roots = new Dictionary<IDirectoryInfo, string>();
+            void Root(string? dir, string name)
+            {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir) || roots.Keys.Any(k => k.FullName == dir)) return;
+                roots[fs.DirectoryInfo.New(dir)] = name;
+            }
+            Root(Path.GetDirectoryName(current), "Save folder");
+            Root(Environment.CurrentDirectory, "Current folder");
+            Root(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Home");
+            return roots;
+        };
+        Shell.App.Run(dialog);
+        if (dialog.Canceled || string.IsNullOrWhiteSpace(dialog.FileName)) return;
+        string chosen = ExpandHome(dialog.FileName.Trim());
+        // A bare name typed over the path: put it in the folder the dialog opened in. The field
+        // shows the full result, so the user sees where Save CSV will write.
+        if (!Path.IsPathRooted(chosen))
+            chosen = Path.Combine(Path.GetDirectoryName(current) is { Length: > 0 } dir ? dir : Environment.CurrentDirectory, chosen);
+        // A folder (opened, then Save without a name): keep the suggested file name in it.
+        if (Directory.Exists(chosen))
+            chosen = Path.Combine(chosen, Path.GetFileName(current) is { Length: > 0 } name ? name : DefaultFileName());
+        if (!chosen.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) chosen += ".csv";
+        _path.Text = chosen;
+    }
+
+    private string? _serial;
+
+    private string DefaultFileName() =>
+        $"termiolog-{(string.IsNullOrWhiteSpace(_serial) ? "logger" : _serial)}-{DateTime.Now:yyyyMMdd-HHmm}.csv";
+
+    private static string ExpandHome(string path) =>
+        path.StartsWith('~') ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..] : path;
+
     private async Task SaveAsync()
     {
         if (await Shell.OnUiAsync(() => Shell.LastDownload) is not { Samples: { Count: > 0 } samples, Meta: var meta }) return;
-        string raw = (await Shell.OnUiAsync(() => _path.Text)).Trim();
-        if (raw.StartsWith('~'))
-            raw = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + raw[1..];
-        var file = new FileInfo(raw);
+        var file = new FileInfo(ExpandHome((await Shell.OnUiAsync(() => _path.Text)).Trim()));
         if (file.Exists && await Shell.AskAsync("Replace file?", $"{file.FullName} exists. Replace it?", "Replace", "Cancel") != 0)
             return;
 

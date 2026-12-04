@@ -102,6 +102,11 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] TUI Chart screen (2026-12-04, vendor "Pokaż wykres"): temperature of the last download over
       time (GraphView, one averaged point per column), alarm thresholds as red/blue lines when
       near the data, time axis labels. Verified on the simulated logger.
+- [x] TUI Download: Browse... opens a CSV save dialog. Its places tree is limited to the save
+      folder, current folder and home: the default tree lists Desktop/Documents/volumes on open,
+      which macOS can block (privacy prompt, sleeping volume) so the dialog never appears.
+- [x] TUI quit crash fixed: disposing the session after the app raised a "disconnected" event
+      that posted to the shut-down UI (NotInitializedException).
 - [ ] Graph viewer for the CSV (separate project — explicitly out of scope now).
 
 ## Known unknowns (need real hardware / vendor)
