@@ -36,6 +36,7 @@ internal sealed class MainWindow : Window
             new MeasurementsScreen(shell),
             new RecordingScreen(shell),
             new DownloadScreen(shell),
+            new ChartScreen(shell),
             new DeviceScreen(shell),
             new CalibrationScreen(shell),
             new ConnectionScreen(shell),

@@ -1,4 +1,6 @@
 using Terminal.Gui.App;
+using TermioLog.Application.Export;
+using TermioLog.Hal.Model;
 using Terminal.Gui.Views;
 
 namespace TermioLog.ConsoleUi;
@@ -15,6 +17,9 @@ internal sealed class Shell(IApplication app, DeviceSession session)
 
     /// <summary>Set by the main window: switch to another screen (by type).</summary>
     public Action<Type> Navigate { get; set; } = _ => { };
+
+    /// <summary>The last download in this session, for the chart. Set on the UI thread.</summary>
+    public Downloaded? LastDownload { get; set; }
 
     /// <summary>Set by the main window: refresh the status line now.</summary>
     public Action RefreshStatus { get; set; } = () => { };
@@ -78,3 +83,6 @@ internal sealed class Shell(IApplication app, DeviceSession session)
 
     public Task InfoAsync(string title, string message) => AskAsync(title, message, "OK");
 }
+
+/// <summary>Samples from the Download screen, with what the chart needs to draw them.</summary>
+internal sealed record Downloaded(IReadOnlyList<Sample> Samples, ExportMetadata Meta, Thresholds Thresholds);

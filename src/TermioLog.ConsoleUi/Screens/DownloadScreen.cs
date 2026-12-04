@@ -20,8 +20,6 @@ internal sealed class DownloadScreen : Screen
     private readonly ObservableCollection<string> _rows = [];
     private readonly ListView _preview;
     private readonly Button _save;
-    private List<Sample>? _samples;
-    private ExportMetadata? _meta;
     private bool _downloading;
 
     public DownloadScreen(Shell shell) : base(shell)
@@ -38,7 +36,11 @@ internal sealed class DownloadScreen : Screen
         _path = f.Add("Save to", new TextField { Width = Dim.Fill() });
         _save = ActionButton("_Save CSV", SaveAsync);
         _save.Enabled = false;
-        f.Line(ButtonRow(_save));
+        f.Line(ButtonRow(_save, ActionButton("C_hart", () =>
+        {
+            Shell.Post(() => Shell.Navigate(typeof(ChartScreen)));
+            return Task.CompletedTask;
+        })));
         f.Gap();
         f.Line(new Label { Text = "    #  Time                  Temperature  Humidity" });
         _preview = new ListView { X = 0, Y = f.Row, Width = Dim.Fill(), Height = Dim.Fill() };
@@ -83,19 +85,22 @@ internal sealed class DownloadScreen : Screen
                 _progress.Fraction = p.Total > 0 ? (float)p.Read / p.Total : 1;
                 _progressText.Text = $"{p.Read}/{p.Total}";
             }));
-            var meta = await Shell.Session.RunAsync(async (d, ct) =>
+            var download = await Shell.Session.RunAsync(async (d, ct) =>
             {
                 await foreach (var s in d.DownloadAsync(progress, ct))
                     samples.Add(s);
                 var config = await d.ReadLoggingConfigAsync(ct);
                 var info = d.Info;
                 // Start = first sample's timestamp, as in the CLI.
-                return new ExportMetadata(info.Name, info.SerialNumber, info.FirmwareVersion,
+                var meta = new ExportMetadata(info.Name, info.SerialNumber, info.FirmwareVersion,
                     samples.Count > 0 ? samples[0].Timestamp : null, config.Interval, info.HasHumidity);
+                return new Downloaded(samples, meta, await d.ReadThresholdsAsync(ct));
             });
-            _samples = samples;
-            _meta = meta;
-            Shell.Post(() => ShowSamples(samples));
+            Shell.Post(() =>
+            {
+                Shell.LastDownload = download;
+                ShowSamples(samples);
+            });
         }
         finally
         {
@@ -127,7 +132,7 @@ internal sealed class DownloadScreen : Screen
 
     private async Task SaveAsync()
     {
-        if (_samples is not { Count: > 0 } samples || _meta is not { } meta) return;
+        if (await Shell.OnUiAsync(() => Shell.LastDownload) is not { Samples: { Count: > 0 } samples, Meta: var meta }) return;
         string raw = (await Shell.OnUiAsync(() => _path.Text)).Trim();
         if (raw.StartsWith('~'))
             raw = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + raw[1..];

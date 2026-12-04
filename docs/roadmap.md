@@ -99,7 +99,9 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       after link errors. Recording settings and thresholds locked while recording. Verified on
       hardware: all screens, download, link test, rename round-trip; trimmed osx-arm64 single file
       runs (native Oniguruma lib bundled via IncludeNativeLibrariesForSelfExtract). English only.
-- [ ] TUI next version: chart of downloaded samples (vendor "Pokaż wykres").
+- [x] TUI Chart screen (2026-12-04, vendor "Pokaż wykres"): temperature of the last download over
+      time (GraphView, one averaged point per column), alarm thresholds as red/blue lines when
+      near the data, time axis labels. Verified on the simulated logger.
 - [ ] Graph viewer for the CSV (separate project — explicitly out of scope now).
 
 ## Known unknowns (need real hardware / vendor)
