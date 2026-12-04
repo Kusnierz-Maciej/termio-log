@@ -145,6 +145,8 @@ internal sealed class DeviceSession(bool mock, string productName) : IAsyncDispo
     public async ValueTask DisposeAsync()
     {
         await _gate.WaitAsync().ConfigureAwait(false);
+        // The UI may be gone already: nobody to tell about the disconnect.
+        StateChanged = null;
         Drop(null);
         _transport?.Dispose();
         _gate.Dispose();

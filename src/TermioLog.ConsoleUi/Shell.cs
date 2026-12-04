@@ -24,8 +24,11 @@ internal sealed class Shell(IApplication app, DeviceSession session)
     /// <summary>Set by the main window: refresh the status line now.</summary>
     public Action RefreshStatus { get; set; } = () => { };
 
-    /// <summary>Run on the UI thread.</summary>
-    public void Post(Action action) => app.Invoke(action);
+    /// <summary>Run on the UI thread. Dropped once the app has shut down (late background work).</summary>
+    public void Post(Action action)
+    {
+        if (app.Initialized) app.Invoke(action);
+    }
 
     /// <summary>Evaluate on the UI thread (e.g. read field texts) from background work.</summary>
     public Task<T> OnUiAsync<T>(Func<T> read)
