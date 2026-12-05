@@ -1,0 +1,299 @@
+// Mirrors src/TermioLog.Hal.Tests: codec, Modbus client, device round trips, calibration and
+// thresholds, alarms, download and the link test, against the in-memory MockTransport.
+import { describe, expect, it } from 'vitest';
+import * as C from '../src/hal/codec';
+import { linkVerdict, runLinkTest } from '../src/hal/link-test';
+import { LoggerDevice, RefusedError, createLoggerDevice, maxSamplesFor } from '../src/hal/logger-device';
+import { MockTransport } from '../src/hal/mock-transport';
+import { ModbusClient, ModbusError } from '../src/hal/modbus';
+import { MemoryFullPolicy, StartMode, isContinuous, isLogging, wentAboveMax, wentBelowMin } from '../src/hal/models';
+import { Reg } from '../src/hal/reg';
+import { naive } from '../src/hal/time';
+import type { HidTransport } from '../src/hal/transport';
+
+function mockUnit(deviceType = 0x0310) {
+  const mock = new MockTransport();
+  mock.registers[Reg.DeviceType] = deviceType;
+  mock.load(Reg.Clock, 2026, 0x0c04, 0x1008, 0x2400);
+  return mock;
+}
+
+async function connect(mock: MockTransport) {
+  return createLoggerDevice(new ModbusClient(mock));
+}
+
+describe('codec', () => {
+  it('packs words and longs', () => {
+    expect(C.makeWord(0x12, 0x34)).toBe(0x1234);
+    expect(C.makeLong(0x1234, 0x5678)).toBe(0x12345678);
+    expect(C.hiWord(0x12345678)).toBe(0x1234);
+    expect(C.loWord(0x12345678)).toBe(0x5678);
+  });
+
+  it('decodes the production and activation dates in the vendor layout', () => {
+    expect(C.decodeProductionDate(0xaa20, 0x1903, 0x13bb)).toEqual(naive(2019, 3, 13));
+    expect(C.decodeActivationDate(0xcc19, 0x0313)).toEqual(naive(2019, 3, 13));
+  });
+
+  it.each([
+    [0x0000, 0x0000, 0x0000],
+    [0xffff, 0xffff, 0xffff],
+    [0x0020, 0x1913, 0x0100],
+  ])('invalid production date %#  is null, not an exception', (a, b, c) => {
+    expect(C.decodeProductionDate(a, b, c)).toBeNull();
+  });
+
+  it('correction encode keeps the high byte and rounds to the nearest tenth', () => {
+    expect(C.encodeCorrection(0xab00, 1.2)).toBe(0xab8c);
+    expect(C.decodeCorrection(C.encodeCorrection(0, -0.7))).toBeCloseTo(-0.7, 5);
+    expect(() => C.encodeCorrection(0, 10.1)).toThrow(RangeError);
+  });
+
+  it('name round-trips through UTF-8 words, up to 44 bytes', () => {
+    expect(C.decodeName(C.encodeName('Lodówka 2'))).toBe('Lodówka 2');
+    expect(C.nameByteCount('ąę')).toBe(4);
+  });
+
+  it('packed index round-trips and keeps the low byte of the second word', () => {
+    const [w0, w1] = C.encodePackedIndex(70000, 0x5a);
+    expect(C.decodePackedIndex([w0, w1])).toBe(70000);
+    expect(w1 & 0xff).toBe(0x5a);
+  });
+});
+
+describe('Modbus client', () => {
+  it('splits a long write into chunks the device accepts', async () => {
+    const mock = new MockTransport();
+    const values = Array.from({ length: 22 }, (_, i) => i + 1);
+    await new ModbusClient(mock).writeMultipleRegisters(Reg.Name, values);
+    expect(Array.from(mock.registers.subarray(Reg.Name, Reg.Name + 22))).toEqual(values);
+  });
+
+  it('resends a dropped frame', async () => {
+    const mock = new MockTransport();
+    mock.registers[5] = 0xbeef;
+    mock.dropNextFrames = 1;
+    expect(await new ModbusClient(mock).readHoldingRegisters(5, 1)).toEqual([0xbeef]);
+  });
+
+  it('gives up after the retries are used', async () => {
+    const mock = new MockTransport();
+    mock.dropNextFrames = 3;
+    await expect(new ModbusClient(mock).readHoldingRegisters(0, 1)).rejects.toBeInstanceOf(ModbusError);
+  });
+});
+
+describe('device', () => {
+  it('selects the humidity variant for type 0x02xx only', async () => {
+    expect((await connect(mockUnit(0x0201))).hasHumidity).toBe(true);
+    expect((await connect(mockUnit(0x0310))).hasHumidity).toBe(false);
+  });
+
+  it('clock, name and interval round-trip', async () => {
+    const d = await connect(mockUnit());
+    const t = naive(2027, 1, 2, 3, 4, 5);
+    await d.setClock(t);
+    expect(await d.readClock()).toEqual(t);
+    await d.setName('Fridge');
+    expect(await d.readName()).toBe('Fridge');
+    await d.setInterval(300);
+    expect((await d.readLoggingConfig()).intervalSeconds).toBe(300);
+  });
+
+  it('start mode sets the vendor register bits', async () => {
+    const mock = mockUnit();
+    const d = await connect(mock);
+    await d.setStart(StartMode.Scheduled, naive(2027, 1, 1, 8));
+    expect([mock.registers[Reg.StartModeBit0], mock.registers[Reg.StartModeBit1]]).toEqual([0, 2]);
+    expect(C.decodeDateTime(Array.from(mock.registers.subarray(Reg.StartTime, Reg.StartTime + 4)))).toEqual(naive(2027, 1, 1, 8));
+  });
+
+  it('decodes start mode, logging and wrap from reg 0', async () => {
+    const mock = mockUnit();
+    mock.registers[Reg.State] = 0x000d; // mode 1, logging, overwrite
+    const c = await (await connect(mock)).readLoggingConfig();
+    expect(c.startMode).toBe(StartMode.FromComputer);
+    expect(c.isLogging).toBe(true);
+    expect(c.memoryFull).toBe(MemoryFullPolicy.Overwrite);
+  });
+
+  it('start now switches to FromComputer, writes reg 82 and reports the previous mode', async () => {
+    const mock = mockUnit();
+    mock.registers[Reg.State] = 0x0000; // button mode
+    const d = await connect(mock);
+    expect(await d.startLoggingNow()).toBe(StartMode.Button);
+    expect(mock.registers[Reg.StartModeBit0]).toBe(1);
+    expect(mock.registers[Reg.Logging]).toBe(1);
+    await d.stopLoggingNow();
+    expect(mock.registers[Reg.Logging]).toBe(0);
+  });
+
+  it('capacity estimate uses the model constant and the interval', async () => {
+    const d = await connect(mockUnit());
+    const c = d.estimateCapture(
+      { startMode: StartMode.Scheduled, scheduledStart: naive(2026, 1, 1), intervalSeconds: 60, memoryFull: MemoryFullPolicy.Stop, isLogging: false },
+      100,
+    );
+    expect(c.maxSamples).toBe(32000);
+    expect(c.remainingSamples).toBe(31900);
+    expect(c.estimatedEnd).toEqual(new Date(naive(2026, 1, 1).getTime() + 32000 * 60_000));
+    expect(maxSamplesFor(0x9999)).toBe(32000);
+    const o = d.estimateCapture({ startMode: StartMode.Button, scheduledStart: null, intervalSeconds: 60, memoryFull: MemoryFullPolicy.Overwrite, isLogging: false }, 0);
+    expect(isContinuous(o)).toBe(true);
+    expect(o.estimatedEnd).toBeNull();
+  });
+});
+
+describe('calibration and thresholds', () => {
+  it('saving changes only the low byte of reg 300; unset returns it to 0xFFFF', async () => {
+    const mock = mockUnit();
+    mock.registers[Reg.TempCorrection] = 0xffff;
+    mock.registers[Reg.HumCorrection] = 0xffff;
+    const d = await connect(mock);
+    await d.setCalibration({ tempOffset: -2.5, humOffset: 1 });
+    expect(mock.registers[Reg.TempCorrection]).toBe(0xff67);
+    expect(mock.registers[Reg.HumCorrection]).toBe(0xffff); // temp-only unit never writes humidity
+    await d.unsetCalibration();
+    expect(mock.registers[Reg.TempCorrection]).toBe(0xffff);
+  });
+
+  it('a null offset leaves that register untouched; a humidity unit saves both', async () => {
+    const mock = mockUnit(0x0201);
+    mock.load(Reg.TempCorrection, 0x1180, 0x2280);
+    const d = await connect(mock);
+    await d.setCalibration({ tempOffset: null, humOffset: 0.5 });
+    expect(mock.registers[Reg.TempCorrection]).toBe(0x1180);
+    expect(mock.registers[Reg.HumCorrection]).toBe(0x2285);
+  });
+
+  it('thresholds round-trip on a humidity unit', async () => {
+    const d = await connect(mockUnit(0x0201));
+    await d.setThresholds({ tempMin: -5.5, tempMax: 8, humMin: 30, humMax: 70.5 });
+    expect(await d.readThresholds()).toEqual({ tempMin: -5.5, tempMax: 8, humMin: 30, humMax: 70.5 });
+  });
+
+  it('a temperature-only unit keeps the stored humidity bits', async () => {
+    const mock = mockUnit();
+    mock.load(Reg.LowerThreshold, ...C.encodeTempHumPair(1, 33.3));
+    const d = await connect(mock);
+    await d.setThresholds({ tempMin: 2, tempMax: 9, humMin: null, humMax: null });
+    const [w0, w1] = mock.registers.subarray(Reg.LowerThreshold, Reg.LowerThreshold + 2);
+    expect(C.decodeTempHumPair(w0, w1)).toEqual({ temp: 2, hum: 33.3 });
+  });
+
+  it('thresholds cannot change while recording, nor be out of range or crossed', async () => {
+    const mock = mockUnit();
+    const d = await connect(mock);
+    await expect(d.setThresholds({ tempMin: 5, tempMax: 1, humMin: null, humMax: null })).rejects.toBeInstanceOf(RangeError);
+    await expect(d.setThresholds({ tempMin: -100, tempMax: 1, humMin: null, humMax: null })).rejects.toBeInstanceOf(RangeError);
+    mock.registers[Reg.State] = Reg.StateLogging;
+    await expect(d.setThresholds({ tempMin: 1, tempMax: 5, humMin: null, humMax: null })).rejects.toBeInstanceOf(RefusedError);
+  });
+});
+
+describe('alarms', () => {
+  it('decodes the arrows and the recording bit from reg 0', async () => {
+    const mock = mockUnit();
+    mock.registers[Reg.State] = 0x0604;
+    const live = await (await connect(mock)).readLive();
+    expect([wentAboveMax(live), wentBelowMin(live), isLogging(live)]).toEqual([true, true, true]);
+  });
+
+  it('reset clears only the high byte of reg 0, and is refused while recording', async () => {
+    const mock = mockUnit();
+    mock.registers[Reg.State] = 0x060a;
+    const d = await connect(mock);
+    await d.resetAlarms();
+    expect(mock.registers[Reg.State]).toBe(0x000a);
+    mock.registers[Reg.State] = 0x0604;
+    await expect(d.resetAlarms()).rejects.toBeInstanceOf(RefusedError);
+  });
+});
+
+describe('download', () => {
+  function withRecords(n: number) {
+    const mock = mockUnit();
+    for (let i = 0; i < n; i++) mock.logRecords.push(C.encodeTempHumPair(i / 10, 0));
+    mock.syncWriteIndexToRecords();
+    mock.load(Reg.StartTime, 2026, 0x0c01, 0x0000, 0x0000);
+    mock.load(Reg.Interval, ...C.encodeInterval(60));
+    return mock;
+  }
+  async function all(d: LoggerDevice) {
+    const out = [];
+    for await (const s of d.download()) out.push(s);
+    return out;
+  }
+
+  it('downloads every sample across batches, in order, with timestamps', async () => {
+    const samples = await all(await connect(withRecords(150)));
+    expect(samples).toHaveLength(150);
+    expect(samples.map((s) => s.index)).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
+    expect(samples[149].temperature).toBeCloseTo(14.9, 5);
+    expect(samples[1].timestamp).toEqual(naive(2026, 12, 1, 0, 1));
+  });
+
+  it('recovers a lost batch reply by re-seeking, without skipping', async () => {
+    const mock = withRecords(150);
+    const d = await connect(mock);
+    mock.dropNextStreamReplies = 1;
+    const samples = await all(d);
+    expect(samples.map((s) => s.index)).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
+  });
+
+  it('gives up after repeated batch failures', async () => {
+    const mock = withRecords(150);
+    const d = await connect(mock);
+    mock.dropNextStreamReplies = 10;
+    await expect(all(d)).rejects.toBeInstanceOf(ModbusError);
+  });
+});
+
+describe('link test', () => {
+  it('a healthy link passes every read', async () => {
+    const steps = await runLinkTest(new MockTransport(), 3);
+    expect(linkVerdict(steps)).toBe('ok');
+  });
+
+  it('a silent device is reported as no reply', async () => {
+    const mock = new MockTransport();
+    mock.dropNextFrames = 1000;
+    expect(linkVerdict(await runLinkTest(mock, 3))).toBe('noReply');
+  });
+
+  it('long replies losing bytes are reported as byte loss', async () => {
+    expect(linkVerdict(await runLinkTest(new TruncatingTransport(20), 3))).toBe('losesBytes');
+  });
+
+  it('uses no retries, so a single drop is visible', async () => {
+    const mock = new MockTransport();
+    mock.dropNextFrames = 1;
+    const steps = await runLinkTest(mock, 3);
+    expect(steps[0].attempts.map((a) => a.outcome)).toEqual(['noReply', 'ok', 'ok']);
+  });
+});
+
+/** Delivers at most `limit` bytes of each reply, like the Apple Silicon byte loss. */
+class TruncatingTransport implements HidTransport {
+  private readonly inner = new MockTransport();
+  private delivered = 0;
+  constructor(private readonly limit: number) {}
+  get isOpen() {
+    return true;
+  }
+  async open() {}
+  async close() {}
+  purge() {
+    this.delivered = 0;
+    this.inner.purge();
+  }
+  write(frame: Uint8Array) {
+    return this.inner.write(frame);
+  }
+  async readByte() {
+    if (this.delivered >= this.limit) return -1;
+    const b = await this.inner.readByte();
+    if (b >= 0) this.delivered++;
+    return b;
+  }
+}

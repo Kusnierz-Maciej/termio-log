@@ -59,4 +59,19 @@ public class CsvReaderTests
         Assert.Throws<FormatException>(() => Read("name,age\nbob,3\n"));
         Assert.Throws<FormatException>(() => Read("# only comments\n"));
     }
+
+    [Fact]
+    public void A_note_column_from_the_web_app_is_ignored()
+    {
+        // Temperature-only file with notes: four columns, but no humidity. A note may hold commas.
+        var result = Read("# Logger: L\nIndex,Timestamp,Temperature,Note\n"
+            + "1,2026-12-04T09:00:00.0000000,21.5,\n"
+            + "2,2026-12-04T09:05:00.0000000,21.6,\"door open, 5 min\"\n");
+        Assert.False(result.Metadata.HasHumidity);
+        Assert.Equal([21.5f, 21.6f], result.Samples.Select(s => s.Temperature));
+        Assert.All(result.Samples, s => Assert.Null(s.Humidity));
+
+        var withHumidity = Read("Index,Timestamp,Temperature,Humidity,Note\n1,2026-12-04T09:00:00.0000000,21.5,40.0,start\n");
+        Assert.Equal(40f, withHumidity.Samples[0].Humidity);
+    }
 }

@@ -1,0 +1,54 @@
+{
+  "_comment": "Shared protocol test vectors, read by both src/TermioLog.Hal.Tests (C#) and web/test (TypeScript) so the two implementations cannot drift apart. Hex strings are space-separated bytes; words are 16-bit register values.",
+  "crc": [
+    { "bytes": "FF 03 00 00 00 1D", "crc": 7568, "_note": "0x1D90, verified live; sent low byte first as 90 1D" }
+  ],
+  "tempHum": [
+    { "value": 0.0, "raw": 0 },
+    { "value": 12.5, "raw": 293 },
+    { "value": 15.6, "raw": 342 },
+    { "value": -8.0, "raw": 16512 },
+    { "value": 123.4, "raw": 4660 },
+    { "value": -99.9, "raw": 18841 }
+  ],
+  "bcd": [
+    { "bcd": 8217, "value": 2019 },
+    { "bcd": 787, "value": 313 },
+    { "bcd": 9, "value": 9 }
+  ],
+  "battery": [
+    { "raw": 25600, "percent": 100 },
+    { "raw": 13055, "percent": 50 },
+    { "raw": 0, "percent": 0 }
+  ],
+  "correction": [
+    { "raw": 65403, "value": -0.5, "_note": "0xFF7B, written by the vendor app" },
+    { "raw": 65383, "value": -2.5, "_note": "0xFF67, verified on hardware" },
+    { "raw": 65535, "value": null, "_note": "0xFFFF, not set (erased)" }
+  ],
+  "pollExchange": {
+    "_note": "Read 29 registers from 0 on the tested unit (type 0x0310), captured over WebHID on 2026-12-05.",
+    "request": "FF 03 00 00 00 1D 90 1D",
+    "response": "01 03 3A 04 0A 07 EA 0C 05 13 1D 33 00 07 EA 0C 05 01 00 00 00 00 00 3C 00 00 04 52 00 00 04 53 00 02 AC 00 00 03 10 00 00 00 00 02 00 00 00 01 1E 64 00 00 37 71 20 19 03 13 00 AA 55 3D 1A",
+    "decoded": {
+      "stateWord": 1034,
+      "startMode": 2,
+      "memoryFullOverwrite": true,
+      "isLogging": false,
+      "wentAboveMax": true,
+      "wentBelowMin": false,
+      "clock": "2026-12-05T19:29:51",
+      "scheduledStart": "2026-12-05T01:00:00",
+      "intervalSeconds": 60,
+      "storedSamples": 1106,
+      "temperature": 15.6,
+      "deviceType": 784,
+      "tempMin": 0.0,
+      "tempMax": 10.0,
+      "firmwareVersion": 286,
+      "batteryPercent": 100,
+      "productionDate": "2019-03-13",
+      "isActivated": true
+    }
+  }
+}

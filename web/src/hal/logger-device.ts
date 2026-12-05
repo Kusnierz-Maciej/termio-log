@@ -1,0 +1,305 @@
+// The feature API the page calls. Mirrors ILoggerDevice + LoggerDevice + LoggerDeviceTempHum +
+// LoggerDeviceFactory + DeviceCapacity from TermioLog.Hal/Devices. Same rules as the C# side.
+
+import * as C from './codec';
+import { ModbusClient, ModbusError } from './modbus';
+import {
+  type CaptureEstimate,
+  type Calibration,
+  type DeviceInfo,
+  type DownloadProgress,
+  type LiveReading,
+  type LoggingConfig,
+  type Sample,
+  type Thresholds,
+  MemoryFullPolicy,
+  StartMode,
+  ThresholdLimits,
+} from './models';
+import { Reg } from './reg';
+
+/** Per-model memory capacity (the device does not report it). */
+export const DefaultMaxSamples = 32000;
+const CapacityByType: Record<number, number> = {
+  0x0310: 32000, // temp-only unit, confirmed by the owner (2026-12-04)
+};
+export const maxSamplesFor = (deviceType: number) => CapacityByType[deviceType] ?? DefaultMaxSamples;
+
+/** Consecutive failed download batches tolerated (each followed by a re-seek). */
+const MaxBatchFailures = 3;
+
+export class LoggerDevice {
+  private _info: DeviceInfo | null = null;
+
+  constructor(
+    protected readonly modbus: ModbusClient,
+    /** Whether this model has a humidity sensor (device type 0x02xx). */
+    readonly hasHumidity = false,
+  ) {}
+
+  get info(): DeviceInfo {
+    if (!this._info) throw new Error('Not connected.');
+    return this._info;
+  }
+
+  get isConnected() {
+    return this._info !== null;
+  }
+
+  async connect(): Promise<void> {
+    const block1 = await this.modbus.readHoldingRegisters(0, 29);
+    const block2 = await this.modbus.readHoldingRegisters(Reg.Name, 90);
+    const b2 = (reg: number) => block2[reg - Reg.Name];
+    this._info = {
+      name: C.decodeName(block2.slice(0, 22)),
+      deviceType: block1[Reg.DeviceType],
+      firmwareVersion: block1[Reg.Firmware],
+      serialNumber: C.decodeSerial(block2.slice(Reg.SerialNumber - Reg.Name, Reg.SerialNumber - Reg.Name + 3)),
+      productionDate: C.decodeProductionDate(
+        block1[Reg.ProductionDate],
+        block1[Reg.ProductionDate + 1],
+        block1[Reg.ProductionDate + 2],
+      ),
+      activationDate: C.decodeActivationDate(b2(Reg.ActivationDate), b2(Reg.ActivationDate + 1)),
+      isActivated: block1[Reg.Activation] !== Reg.NotActivatedMagic,
+      hasHumidity: this.hasHumidity,
+    };
+  }
+
+  /** Raw register words, for a settings backup. Read-only. */
+  async readRegisters(address: number, count: number): Promise<number[]> {
+    return this.modbus.readHoldingRegisters(address, count);
+  }
+
+  async readLive(): Promise<LiveReading> {
+    const r = await this.modbus.readHoldingRegisters(Reg.LiveTempHum, 2);
+    const { temp, hum } = C.decodeTempHumPair(r[0], r[1]);
+    const [state] = await this.modbus.readHoldingRegisters(Reg.State, 1);
+    const [battery] = await this.modbus.readHoldingRegisters(Reg.BatteryStatus, 1);
+    return {
+      temperature: temp,
+      humidity: this.hasHumidity ? hum : null,
+      stateWord: state,
+      batteryPercent: C.decodeBatteryPercent(battery),
+    };
+  }
+
+  async readClock(): Promise<Date> {
+    return C.decodeDateTime(await this.modbus.readHoldingRegisters(Reg.Clock, 4));
+  }
+
+  async setClock(value: Date): Promise<void> {
+    await this.modbus.writeMultipleRegisters(Reg.Clock, C.encodeDateTime(value));
+  }
+
+  async readName(): Promise<string> {
+    return C.decodeName(await this.modbus.readHoldingRegisters(Reg.Name, 22));
+  }
+
+  async setName(name: string): Promise<void> {
+    await this.modbus.writeMultipleRegisters(Reg.Name, C.encodeName(name));
+    if (this._info) this._info = { ...this._info, name };
+  }
+
+  async readLoggingConfig(): Promise<LoggingConfig> {
+    const [state] = await this.modbus.readHoldingRegisters(Reg.State, 1);
+    const low = C.loByte(state);
+    const startMode = (low & 0x3) as StartMode;
+    const interval = C.decodeInterval(await this.modbus.readHoldingRegisters(Reg.Interval, 2));
+    const scheduledStart =
+      startMode === StartMode.Scheduled ? C.decodeDateTime(await this.modbus.readHoldingRegisters(Reg.StartTime, 4)) : null;
+    return {
+      startMode,
+      scheduledStart,
+      intervalSeconds: interval,
+      memoryFull: low & 0x8 ? MemoryFullPolicy.Overwrite : MemoryFullPolicy.Stop,
+      isLogging: (low & Reg.StateLogging) !== 0,
+    };
+  }
+
+  async setInterval(seconds: number): Promise<void> {
+    await this.modbus.writeMultipleRegisters(Reg.Interval, C.encodeInterval(seconds));
+  }
+
+  async setStart(mode: StartMode, scheduledStart: Date | null = null): Promise<void> {
+    if (mode === StartMode.Scheduled && scheduledStart)
+      await this.modbus.writeMultipleRegisters(Reg.StartTime, C.encodeDateTime(scheduledStart));
+    await this.modbus.writeSingleRegister(Reg.StartModeBit0, mode & 1);
+    await this.modbus.writeSingleRegister(Reg.StartModeBit1, mode & 2);
+  }
+
+  async setMemoryFullPolicy(policy: MemoryFullPolicy): Promise<void> {
+    await this.modbus.writeSingleRegister(Reg.WrapAround, policy);
+  }
+
+  /** Start recording now, switching to FromComputer first if needed. Returns the previous mode. */
+  async startLoggingNow(): Promise<StartMode> {
+    const previous = (await this.readLoggingConfig()).startMode;
+    if (previous !== StartMode.FromComputer) await this.setStart(StartMode.FromComputer);
+    await this.modbus.writeSingleRegister(Reg.Logging, 1);
+    return previous;
+  }
+
+  async stopLoggingNow(): Promise<void> {
+    await this.modbus.writeSingleRegister(Reg.Logging, 0);
+  }
+
+  async readThresholds(): Promise<Thresholds> {
+    const lower = await this.modbus.readHoldingRegisters(Reg.LowerThreshold, 2);
+    const upper = await this.modbus.readHoldingRegisters(Reg.UpperThreshold, 2);
+    const lo = C.decodeTempHumPair(lower[0], lower[1]);
+    const hi = C.decodeTempHumPair(upper[0], upper[1]);
+    return {
+      tempMin: lo.temp,
+      tempMax: hi.temp,
+      humMin: this.hasHumidity ? lo.hum : null,
+      humMax: this.hasHumidity ? hi.hum : null,
+    };
+  }
+
+  /**
+   * Write both thresholds. Refused while recording (the vendor app locks them). A null humidity
+   * keeps what the device holds.
+   */
+  async setThresholds(t: Thresholds): Promise<void> {
+    validateThresholds(t);
+    if ((await this.readLoggingConfig()).isLogging)
+      throw new RefusedError('Recording is running; stop it before changing thresholds.');
+    const lower = await this.modbus.readHoldingRegisters(Reg.LowerThreshold, 2);
+    const upper = await this.modbus.readHoldingRegisters(Reg.UpperThreshold, 2);
+    const hMin = t.humMin ?? C.decodeTempHumPair(lower[0], lower[1]).hum;
+    const hMax = t.humMax ?? C.decodeTempHumPair(upper[0], upper[1]).hum;
+    await this.modbus.writeMultipleRegisters(Reg.LowerThreshold, C.encodeTempHumPair(t.tempMin, hMin));
+    await this.modbus.writeMultipleRegisters(Reg.UpperThreshold, C.encodeTempHumPair(t.tempMax, hMax));
+  }
+
+  async readCalibration(): Promise<Calibration> {
+    const raw = await this.modbus.readHoldingRegisters(Reg.TempCorrection, 2);
+    return {
+      tempOffset: C.decodeCorrection(raw[0]),
+      humOffset: this.hasHumidity ? C.decodeCorrection(raw[1]) : null,
+      tempRaw: raw[0],
+      humRaw: this.hasHumidity ? raw[1] : null,
+    };
+  }
+
+  /** Write offsets; null leaves that register alone. Keeps the high byte. Validates both first. */
+  async setCalibration(c: Calibration): Promise<void> {
+    const current = await this.modbus.readHoldingRegisters(Reg.TempCorrection, 2);
+    const temp = c.tempOffset !== null ? C.encodeCorrection(current[0], c.tempOffset) : null;
+    const hum = this.hasHumidity && c.humOffset !== null ? C.encodeCorrection(current[1], c.humOffset) : null;
+    if (temp !== null) await this.modbus.writeMultipleRegisters(Reg.TempCorrection, [temp]);
+    if (hum !== null) await this.modbus.writeMultipleRegisters(Reg.HumCorrection, [hum]);
+  }
+
+  /** Back to "not set" (low byte 0xFF), as on an uncalibrated unit. */
+  async unsetCalibration(): Promise<void> {
+    const current = await this.modbus.readHoldingRegisters(Reg.TempCorrection, 2);
+    await this.modbus.writeMultipleRegisters(Reg.TempCorrection, [C.encodeCorrectionNotSet(current[0])]);
+    if (this.hasHumidity)
+      await this.modbus.writeMultipleRegisters(Reg.HumCorrection, [C.encodeCorrectionNotSet(current[1])]);
+  }
+
+  /** Clear the latched ↑/↓ arrows: rewrite reg 0 with its high byte cleared. Refused while recording. */
+  async resetAlarms(): Promise<void> {
+    const [state] = await this.modbus.readHoldingRegisters(Reg.State, 1);
+    if (state & Reg.StateLogging)
+      throw new RefusedError('Recording is running; stop it before resetting the alarm arrows.');
+    await this.modbus.writeMultipleRegisters(Reg.State, [state & 0x00ff]);
+  }
+
+  async readStoredSampleCount(): Promise<number> {
+    return C.decodePackedIndex(await this.modbus.readHoldingRegisters(Reg.WriteIndex, 2));
+  }
+
+  /**
+   * Stream all stored samples, as the vendor app does: set readIndex = 1, then read reg 144 with
+   * count 0 until done. On a failed batch, re-seek to the next missing sample instead of resending.
+   * Timestamps: start time (regs 5–8) + interval × position.
+   */
+  async *download(onProgress?: (p: DownloadProgress) => void, signal?: AbortSignal): AsyncGenerator<Sample> {
+    const total = await this.readStoredSampleCount();
+    const config = await this.readLoggingConfig();
+    const start = C.decodeDateTime(await this.modbus.readHoldingRegisters(Reg.StartTime, 4));
+    await this.writePackedIndex(Reg.ReadIndex, 1);
+
+    let got = 0;
+    let failures = 0;
+    while (got < total) {
+      signal?.throwIfAborted();
+      let words: number[];
+      try {
+        words = await this.modbus.readStream(Reg.LogStream);
+        failures = 0;
+      } catch (e) {
+        if (!(e instanceof ModbusError) || ++failures > MaxBatchFailures) throw e;
+        await this.writePackedIndex(Reg.ReadIndex, got + 1);
+        continue;
+      }
+      if (words.length < 2) break; // nothing more to give
+
+      for (let w = 0; w + 1 < words.length && got < total; w += 2) {
+        const { temp, hum } = C.decodeTempHumPair(words[w], words[w + 1]);
+        yield {
+          index: got + 1,
+          timestamp: new Date(start.getTime() + config.intervalSeconds * 1000 * got),
+          temperature: temp,
+          humidity: this.hasHumidity ? hum : null,
+        };
+        got++;
+      }
+      onProgress?.({ read: got, total });
+    }
+  }
+
+  /** Pure calculation, no device I/O. */
+  estimateCapture(config: LoggingConfig, storedSamples: number): CaptureEstimate {
+    const max = maxSamplesFor(this.info.deviceType);
+    const full = config.intervalSeconds * max;
+    const start = config.scheduledStart;
+    return {
+      maxSamples: max,
+      storedSamples,
+      remainingSamples: Math.max(0, max - storedSamples),
+      intervalSeconds: config.intervalSeconds,
+      fullDurationSeconds: full,
+      estimatedEnd:
+        config.memoryFull === MemoryFullPolicy.Overwrite || !start ? null : new Date(start.getTime() + full * 1000),
+      memoryFull: config.memoryFull,
+    };
+  }
+
+  private async writePackedIndex(address: number, index: number) {
+    const [next] = await this.modbus.readHoldingRegisters(address + 1, 1);
+    await this.modbus.writeMultipleRegisters(address, C.encodePackedIndex(index, C.loByte(next)));
+  }
+}
+
+/** A refusal (e.g. "stop recording first"): the link is fine, the request was not carried out. */
+export class RefusedError extends Error {
+  override name = 'RefusedError';
+}
+
+function validateThresholds(t: Thresholds) {
+  const check = (name: string, v: number, lo: number, hi: number) => {
+    if (Number.isNaN(v) || v < lo || v > hi) throw new RangeError(`${name} must be between ${lo} and ${hi}.`);
+  };
+  check('Lower temperature', t.tempMin, ThresholdLimits.TempMin, ThresholdLimits.TempMax);
+  check('Upper temperature', t.tempMax, ThresholdLimits.TempMin, ThresholdLimits.TempMax);
+  if (t.tempMin > t.tempMax) throw new RangeError(`The lower temperature (${t.tempMin}) is above the upper (${t.tempMax}).`);
+  if (t.humMin !== null) check('Lower humidity', t.humMin, ThresholdLimits.HumMin, ThresholdLimits.HumMax);
+  if (t.humMax !== null) check('Upper humidity', t.humMax, ThresholdLimits.HumMin, ThresholdLimits.HumMax);
+  if (t.humMin !== null && t.humMax !== null && t.humMin > t.humMax)
+    throw new RangeError(`The lower humidity (${t.humMin}) is above the upper (${t.humMax}).`);
+}
+
+/**
+ * Probe the device type and return the matching device, already connected. Like the vendor app,
+ * a high byte of 0x02 (0x02xx) means temperature + humidity.
+ */
+export async function createLoggerDevice(modbus: ModbusClient): Promise<LoggerDevice> {
+  const [deviceType] = await modbus.readHoldingRegisters(Reg.DeviceType, 1);
+  const device = new LoggerDevice(modbus, deviceType >> 8 === 0x02);
+  await device.connect();
+  return device;
+}

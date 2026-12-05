@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Shared with web/test: both implementations must agree on these vectors. -->
+    <None Include="..\..\testdata\protocol-vectors.json" Link="protocol-vectors.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\TermioLog.Hal\TermioLog.Hal.csproj" />
     <ProjectReference Include="..\TermioLog.Application\TermioLog.Application.csproj" />
   </ItemGroup>

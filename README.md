@@ -81,6 +81,34 @@ changes. Keys: ↑ ↓ choose a screen, Enter goes into it, Esc back to the list
 values again, F1 help, Ctrl+Q quits. Starting a recording asks first when samples are stored,
 as in the CLI. `termiolog-tui --mock` runs it against a simulated logger.
 
+## In the browser: `web/`
+
+A single web page does the same as the TUI, with nothing to install. It talks to the logger
+through the browser's **WebHID**, so it works in desktop **Chrome, Edge, Opera or Brave**, not in
+Safari or Firefox. It is published to GitHub Pages from `web/` (one self-contained
+`index.html`); add `?demo` to the address to try it with a simulated logger.
+
+Choose **Connect** and pick *Logger* in the browser's list; next time it reconnects by itself.
+The same rules apply as for the CLI: close `termiolog`/`termiolog-tui` first (one program at a
+time) and use a hub on Apple Silicon Macs. Pages: Overview, Live (reading every second, a
+10-minute chart, thresholds), Recording, Data (download, chart, table, CSV), Device (name,
+clock, identity, settings backup to JSON) and Service (calibration, link test, protocol log).
+
+On the Data chart, click a point to add a **note** there or to **trim** the start or end. Save
+CSV writes the trimmed range; notes go in an extra last column, `Note`, which is only there
+when there are notes. The CLI and TUI read such files and ignore the notes.
+
+The web code is TypeScript (Vite, Bootstrap, Chart.js). Its HAL is a port of the C# one; both
+test suites read the same protocol vectors from `testdata/protocol-vectors.json`.
+
+```sh
+cd web
+npm install
+npm run dev    # http://localhost:5173 (WebHID accepts localhost as secure)
+npm test
+npm run build  # dist/index.html
+```
+
 ## Install
 
 Download the archive for your platform from

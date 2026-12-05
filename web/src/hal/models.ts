@@ -1,0 +1,104 @@
+// Domain types, mirroring TermioLog.Hal/Model/Models.cs.
+//
+// Times: the logger keeps a wall-clock time with no time zone (like C# DateTime with Kind
+// Unspecified). A JS Date always means an instant, so device times are kept as "naive" Dates:
+// the wall-clock fields are stored in the Date's UTC fields. Adding an interval then never
+// shifts at a daylight-saving change, exactly as in the C# code. Use naiveNow() / fromNaive()
+// in time.ts to convert to and from the browser's local time.
+
+import { Reg } from './reg';
+
+/** How a recording begins. Values match the vendor app (verified on hardware). */
+export enum StartMode {
+  Button = 0,
+  FromComputer = 1,
+  Scheduled = 2,
+}
+
+/** What happens when memory fills. */
+export enum MemoryFullPolicy {
+  Stop = 0,
+  Overwrite = 1,
+}
+
+export interface Sample {
+  index: number;
+  /** Naive device time. */
+  timestamp: Date;
+  temperature: number;
+  humidity: number | null;
+}
+
+export interface LiveReading {
+  temperature: number;
+  humidity: number | null;
+  stateWord: number;
+  batteryPercent: number;
+}
+
+/** ↑ on the display: went above the upper threshold (latched until a new recording or alarm reset). */
+export const wentAboveMax = (r: LiveReading) => (r.stateWord & Reg.StateAboveMax) !== 0;
+/** ↓ on the display: went below the lower threshold. */
+export const wentBelowMin = (r: LiveReading) => (r.stateWord & Reg.StateBelowMin) !== 0;
+/** Recording is running (reg 0 bit 2). */
+export const isLogging = (r: LiveReading) => (r.stateWord & Reg.StateLogging) !== 0;
+
+export interface Thresholds {
+  tempMin: number;
+  tempMax: number;
+  humMin: number | null;
+  humMax: number | null;
+}
+
+/** Threshold limits, as enforced by the vendor app's edit dialogs. */
+export const ThresholdLimits = { TempMin: -99, TempMax: 200, HumMin: 0, HumMax: 100 } as const;
+
+/**
+ * Calibration offsets (°C / %RH). On read, null = not set (or no humidity sensor); on write,
+ * null = keep what the device holds. Raw register words are filled in on read.
+ */
+export interface Calibration {
+  tempOffset: number | null;
+  humOffset: number | null;
+  tempRaw?: number | null;
+  humRaw?: number | null;
+}
+
+export interface LoggingConfig {
+  startMode: StartMode;
+  /** Naive device time; set in Scheduled mode (the start of the current/next recording). */
+  scheduledStart: Date | null;
+  intervalSeconds: number;
+  memoryFull: MemoryFullPolicy;
+  isLogging: boolean;
+}
+
+export interface DeviceInfo {
+  name: string;
+  deviceType: number;
+  firmwareVersion: number;
+  serialNumber: string;
+  productionDate: Date | null;
+  activationDate: Date | null;
+  isActivated: boolean;
+  hasHumidity: boolean;
+}
+
+/** Estimated capture window, from a per-model capacity constant × interval. */
+export interface CaptureEstimate {
+  maxSamples: number;
+  storedSamples: number;
+  remainingSamples: number;
+  intervalSeconds: number;
+  fullDurationSeconds: number;
+  /** Naive device time; null when the run overwrites or has no known start. */
+  estimatedEnd: Date | null;
+  memoryFull: MemoryFullPolicy;
+}
+
+export const isContinuous = (c: CaptureEstimate) => c.memoryFull === MemoryFullPolicy.Overwrite;
+
+export interface DownloadProgress {
+  read: number;
+  total: number;
+}

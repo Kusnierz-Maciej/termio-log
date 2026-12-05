@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TermioLog</title>
+</head>
+<body>
+  <!-- Stock Bootstrap only: components and utility classes, no custom theme. -->
+  <header class="sticky-top bg-body border-bottom">
+    <nav class="navbar bg-body-tertiary">
+      <div class="container-fluid">
+        <span class="navbar-brand">TermioLog</span>
+        <span class="navbar-text me-auto text-truncate" id="conn-text">Not connected</span>
+        <div class="d-flex gap-2">
+          <button type="button" id="btn-demo" class="btn btn-outline-secondary btn-sm">Demo</button>
+          <button type="button" id="btn-connect" class="btn btn-primary btn-sm"><i class="bi bi-usb-symbol"></i> Connect</button>
+          <button type="button" id="btn-disconnect" class="btn btn-outline-secondary btn-sm d-none">Disconnect</button>
+        </div>
+      </div>
+    </nav>
+    <div id="status" class="container-fluid small py-1 d-flex flex-wrap column-gap-4 row-gap-1 d-none">
+      <span><span class="text-body-secondary">Temperature</span> <strong id="st-temp">–</strong></span>
+      <span id="st-hum-wrap" class="d-none"><span class="text-body-secondary">Humidity</span> <strong id="st-hum">–</strong></span>
+      <span><span class="text-body-secondary">Alarms</span> <span id="st-alarms">–</span></span>
+      <span><span class="text-body-secondary">Battery</span> <span id="st-battery">–</span></span>
+      <span><span class="text-body-secondary">Recording</span> <span id="st-recording">–</span></span>
+      <span><span class="text-body-secondary">Stored</span> <span id="st-stored">–</span></span>
+      <span id="st-busy" class="text-body-secondary d-none"><span class="spinner-border spinner-border-sm"></span> working…</span>
+    </div>
+  </header>
+
+  <div class="container-fluid">
+    <div id="unsupported" class="alert alert-warning mt-3 d-none">
+      <strong>This browser cannot talk to USB devices.</strong> WebHID works in desktop Chrome, Edge, Opera and
+      Brave, not in Safari or Firefox. You can still try <strong>Demo</strong> mode and open saved CSV files.
+    </div>
+
+    <div class="row">
+      <div class="col-md-3 col-xl-2 py-3 border-end">
+        <nav id="pages-nav" class="nav nav-pills flex-row flex-md-column gap-1"></nav>
+      </div>
+
+      <main class="col-md-9 col-xl-10 py-3">
+        <!-- Shown when a page needs the logger and there is no connection. -->
+        <div id="not-connected" class="d-none">
+          <div id="nc-error" class="alert alert-danger d-none"></div>
+          <div class="card">
+            <div class="card-body">
+              <h2 class="h5 card-title">Connect the logger</h2>
+              <p>Plug in the Termoprodukt Logger, then choose <strong>Connect</strong> and pick <em>Logger</em> in the
+                browser's list. The browser remembers it, so next time it connects by itself.</p>
+              <p class="mb-2">No logger at hand? <strong>Demo</strong> runs on a simulated one; nothing is written anywhere.</p>
+              <ul class="small text-body-secondary mb-3">
+                <li>On Apple Silicon Macs, connect the logger through a USB hub or dock; with an adapter it loses
+                  bytes and every command fails. <em>Service → Link test</em> checks this.</li>
+                <li>Close the <code>termiolog</code> CLI or TUI first; only one program can use the logger.</li>
+              </ul>
+              <div class="d-flex gap-2">
+                <button type="button" class="btn btn-primary" data-action="connect"><i class="bi bi-usb-symbol"></i> Connect</button>
+                <button type="button" class="btn btn-outline-secondary" data-action="demo">Demo</button>
+                <button type="button" class="btn btn-outline-secondary d-none" id="nc-retry">Try again</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== Overview ===== -->
+        <section id="page-overview" class="d-none">
+          <div class="row g-3">
+            <div class="col-lg-6">
+              <div class="card h-100">
+                <div class="card-header">Now</div>
+                <div class="card-body">
+                  <div class="display-5" id="ov-temp">–</div>
+                  <div class="text-body-secondary mb-3" id="ov-thresholds"></div>
+                  <dl class="row mb-0">
+                    <dt class="col-sm-4 fw-normal text-body-secondary">Humidity</dt><dd class="col-sm-8" id="ov-hum">–</dd>
+                    <dt class="col-sm-4 fw-normal text-body-secondary">Alarms</dt><dd class="col-sm-8" id="ov-alarms">–</dd>
+                    <dt class="col-sm-4 fw-normal text-body-secondary">Battery</dt><dd class="col-sm-8" id="ov-battery">–</dd>
+                    <dt class="col-sm-4 fw-normal text-body-secondary">Clock</dt><dd class="col-sm-8 mb-0" id="ov-clock">–</dd>
+                  </dl>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-6">
+              <div class="card h-100">
+                <div class="card-header">Recording</div>
+                <div class="card-body">
+                  <dl class="row mb-0">
+                    <dt class="col-sm-4 fw-normal text-body-secondary">Recording</dt><dd class="col-sm-8" id="ov-recording">–</dd>
+                    <dt class="col-sm-4 fw-normal text-body-secondary">Start mode</dt><dd class="col-sm-8" id="ov-mode">–</dd>
+                    <dt class="col-sm-4 fw-normal text-body-secondary">Stored</dt><dd class="col-sm-8" id="ov-stored">–</dd>
+                    <dt class="col-sm-4 fw-normal text-body-secondary">Memory</dt>
+                    <dd class="col-sm-8"><div class="progress" role="progressbar"><div class="progress-bar" id="ov-fill" style="width: 0%"></div></div></dd>
+                    <dt class="col-sm-4 fw-normal text-body-secondary">Memory full</dt><dd class="col-sm-8 mb-0" id="ov-ends">–</dd>
+                  </dl>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 mt-3">
+            <button type="button" class="btn btn-success" id="ov-start"><i class="bi bi-record-circle"></i> Start now</button>
+            <button type="button" class="btn btn-outline-danger" id="ov-stop"><i class="bi bi-stop-circle"></i> Stop</button>
+            <button type="button" class="btn btn-outline-secondary" id="ov-sync"><i class="bi bi-clock"></i> Sync clock</button>
+            <button type="button" class="btn btn-outline-secondary" id="ov-reset"><i class="bi bi-bell-slash"></i> Reset alarms</button>
+          </div>
+          <p class="small text-body-secondary mt-2 mb-0">Refreshes every 5 seconds while shown.</p>
+        </section>
+
+        <!-- ===== Live ===== -->
+        <section id="page-live" class="d-none">
+          <div class="row g-3">
+            <div class="col-lg-4">
+              <div class="card h-100">
+                <div class="card-header">Reading</div>
+                <div class="card-body">
+                  <div class="display-5" id="lv-temp">–</div>
+                  <div class="fs-4 d-none" id="lv-hum">–</div>
+                  <dl class="row mt-3 mb-0">
+                    <dt class="col-5 fw-normal text-body-secondary">Alarms</dt><dd class="col-7" id="lv-alarms">–</dd>
+                    <dt class="col-5 fw-normal text-body-secondary">Seen</dt><dd class="col-7" id="lv-range">–</dd>
+                    <dt class="col-5 fw-normal text-body-secondary">Updated</dt><dd class="col-7" id="lv-updated">–</dd>
+                  </dl>
+                  <button type="button" class="btn btn-outline-secondary btn-sm mt-2" id="lv-reset"><i class="bi bi-bell-slash"></i> Reset alarms</button>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-8">
+              <div class="card h-100">
+                <div class="card-header">Last 10 minutes</div>
+                <div class="card-body"><div class="position-relative" style="height: 260px"><canvas id="lv-chart"></canvas></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="card mt-3">
+            <div class="card-header">Alarm thresholds</div>
+            <div class="card-body">
+              <div class="row g-3 align-items-end">
+                <div class="col-sm-6 col-lg-3">
+                  <label class="form-label" for="lv-tmin">Temperature min (°C)</label>
+                  <input type="number" step="0.1" class="form-control" id="lv-tmin">
+                </div>
+                <div class="col-sm-6 col-lg-3">
+                  <label class="form-label" for="lv-tmax">Temperature max (°C)</label>
+                  <input type="number" step="0.1" class="form-control" id="lv-tmax">
+                </div>
+                <div class="col-sm-6 col-lg-3 lv-hum-field d-none">
+                  <label class="form-label" for="lv-hmin">Humidity min (%RH)</label>
+                  <input type="number" step="0.1" class="form-control" id="lv-hmin">
+                </div>
+                <div class="col-sm-6 col-lg-3 lv-hum-field d-none">
+                  <label class="form-label" for="lv-hmax">Humidity max (%RH)</label>
+                  <input type="number" step="0.1" class="form-control" id="lv-hmax">
+                </div>
+              </div>
+              <div class="form-text" id="lv-note"></div>
+              <div class="d-flex gap-2 mt-3">
+                <button type="button" class="btn btn-primary" id="lv-apply">Apply</button>
+                <button type="button" class="btn btn-outline-secondary" id="lv-revert">Revert</button>
+              </div>
+            </div>
+          </div>
+          <p class="small text-body-secondary mt-2 mb-0">Reads the logger every second while shown.</p>
+        </section>
+
+        <!-- ===== Recording ===== -->
+        <section id="page-recording" class="d-none">
+          <div class="card">
+            <div class="card-body">
+              <dl class="row">
+                <dt class="col-sm-3 fw-normal text-body-secondary">Recording</dt><dd class="col-sm-9" id="rc-status">–</dd>
+                <dt class="col-sm-3 fw-normal text-body-secondary">Stored</dt><dd class="col-sm-9" id="rc-stored">–</dd>
+              </dl>
+              <div class="mb-3">
+                <div class="form-label">Start mode</div>
+                <div class="btn-group flex-wrap" role="group" id="rc-mode">
+                  <input type="radio" class="btn-check" name="rc-mode" id="rc-mode-0" value="0">
+                  <label class="btn btn-outline-primary" for="rc-mode-0">Button on the logger</label>
+                  <input type="radio" class="btn-check" name="rc-mode" id="rc-mode-1" value="1">
+                  <label class="btn btn-outline-primary" for="rc-mode-1">From computer</label>
+                  <input type="radio" class="btn-check" name="rc-mode" id="rc-mode-2" value="2">
+                  <label class="btn btn-outline-primary" for="rc-mode-2">Scheduled</label>
+                </div>
+              </div>
+              <div class="row g-3 mb-3">
+                <div class="col-sm-6 col-lg-4">
+                  <label class="form-label" for="rc-at">Start at</label>
+                  <input type="datetime-local" step="1" class="form-control" id="rc-at">
+                  <div class="form-text">Logger's clock. Only for Scheduled.</div>
+                </div>
+                <div class="col-sm-6 col-lg-4">
+                  <label class="form-label" for="rc-interval">Interval</label>
+                  <input type="text" class="form-control font-monospace" id="rc-interval" placeholder="hh:mm:ss">
+                  <div class="form-text">hh:mm:ss, e.g. 00:05:00; d.hh:mm:ss for days.</div>
+                </div>
+              </div>
+              <div class="mb-3">
+                <div class="form-label">When memory is full</div>
+                <div class="btn-group" role="group" id="rc-full">
+                  <input type="radio" class="btn-check" name="rc-full" id="rc-full-0" value="0">
+                  <label class="btn btn-outline-primary" for="rc-full-0">Stop recording</label>
+                  <input type="radio" class="btn-check" name="rc-full" id="rc-full-1" value="1">
+                  <label class="btn btn-outline-primary" for="rc-full-1">Overwrite oldest</label>
+                </div>
+              </div>
+              <div class="alert alert-secondary mb-2" id="rc-estimate">–</div>
+              <div class="form-text mb-3" id="rc-note"></div>
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-primary" id="rc-apply">Apply</button>
+                <button type="button" class="btn btn-outline-secondary" id="rc-revert">Revert</button>
+                <div class="vr mx-1"></div>
+                <button type="button" class="btn btn-success" id="rc-start"><i class="bi bi-record-circle"></i> Start now</button>
+                <button type="button" class="btn btn-outline-danger" id="rc-stop"><i class="bi bi-stop-circle"></i> Stop</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Data ===== -->
+        <section id="page-data" class="d-none">
+          <div class="card mb-3">
+            <div class="card-header">On the logger</div>
+            <div class="card-body">
+              <p id="dt-stored" class="mb-2">–</p>
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <button type="button" class="btn btn-primary" id="dt-download"><i class="bi bi-download"></i> Download</button>
+                <button type="button" class="btn btn-outline-secondary d-none" id="dt-cancel">Cancel</button>
+                <div class="flex-grow-1" style="min-width: 12rem">
+                  <div class="progress d-none" role="progressbar" id="dt-progress"><div class="progress-bar" id="dt-progress-bar" style="width: 0%"></div></div>
+                </div>
+                <span class="small text-body-secondary" id="dt-progress-text"></span>
+              </div>
+            </div>
+          </div>
+          <div class="card" id="dt-drop">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+              <span class="me-auto">Samples</span>
+              <button type="button" class="btn btn-sm btn-primary" id="dt-save" disabled><i class="bi bi-filetype-csv"></i> Save CSV</button>
+              <label class="btn btn-sm btn-outline-secondary mb-0"><i class="bi bi-folder2-open"></i> Open CSV…<input type="file" accept=".csv,text/csv" class="d-none" id="dt-open"></label>
+            </div>
+            <div class="card-body">
+              <p id="dt-summary" class="text-body-secondary">Download from the logger, or open a saved CSV file (you can also drop it here).</p>
+              <div class="position-relative d-none" style="height: 360px" id="dt-chart-wrap"><canvas id="dt-chart"></canvas></div>
+              <div id="dt-edit" class="d-none mt-3">
+                <p class="small text-body-secondary mb-2">Click the chart to add a note at that time, or to trim the start or end there.
+                  Save CSV keeps the trimmed range, with the notes in a <em>Note</em> column.</p>
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label" for="dt-from">Start: <span id="dt-from-text"></span></label>
+                    <input type="range" class="form-range" id="dt-from" min="0" value="0">
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="dt-to">End: <span id="dt-to-text"></span></label>
+                    <input type="range" class="form-range" id="dt-to" min="0" value="0">
+                  </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="dt-trim-reset">Show all</button>
+                <h3 class="h6 mt-3">Notes</h3>
+                <p class="small text-body-secondary mb-0" id="dt-notes-empty">None yet.</p>
+                <table class="table table-sm align-middle mb-0 d-none" id="dt-notes-table">
+                  <thead><tr><th>Time</th><th class="text-end">Temperature</th><th>Note</th><th></th></tr></thead>
+                  <tbody id="dt-notes"></tbody>
+                </table>
+              </div>
+              <details class="mt-3 d-none" id="dt-table-wrap">
+                <summary>Table</summary>
+                <div class="overflow-auto mt-2" style="max-height: 24rem">
+                  <table class="table table-sm table-striped font-monospace small mb-0">
+                    <thead class="sticky-top"><tr><th class="text-end">#</th><th>Time</th><th class="text-end">Temperature</th><th class="text-end dt-hum-col">Humidity</th><th>Note</th></tr></thead>
+                    <tbody id="dt-rows"></tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Device ===== -->
+        <section id="page-device" class="d-none">
+          <div class="row g-3">
+            <div class="col-lg-6">
+              <div class="card h-100">
+                <div class="card-header">Name</div>
+                <div class="card-body">
+                  <input type="text" class="form-control" id="dv-name" autocomplete="off">
+                  <div class="form-text" id="dv-name-hint"></div>
+                  <div class="d-flex gap-2 mt-3">
+                    <button type="button" class="btn btn-primary" id="dv-apply">Apply</button>
+                    <button type="button" class="btn btn-outline-secondary" id="dv-revert">Revert</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-6">
+              <div class="card h-100">
+                <div class="card-header">Clock</div>
+                <div class="card-body">
+                  <dl class="row">
+                    <dt class="col-sm-5 fw-normal text-body-secondary">Logger</dt><dd class="col-sm-7" id="dv-logger-clock">–</dd>
+                    <dt class="col-sm-5 fw-normal text-body-secondary">This computer</dt><dd class="col-sm-7" id="dv-computer-clock">–</dd>
+                  </dl>
+                  <button type="button" class="btn btn-outline-primary mb-3" id="dv-sync"><i class="bi bi-clock"></i> Sync to this computer</button>
+                  <div class="input-group">
+                    <input type="datetime-local" step="1" class="form-control" id="dv-set-to">
+                    <button type="button" class="btn btn-outline-secondary" id="dv-set">Set clock</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12">
+              <div class="card">
+                <div class="card-header">Identity</div>
+                <div class="card-body">
+                  <dl class="row mb-0">
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Serial</dt><dd class="col-sm-9 font-monospace" id="dv-serial">–</dd>
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Type</dt><dd class="col-sm-9 font-monospace" id="dv-type">–</dd>
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Firmware</dt><dd class="col-sm-9" id="dv-firmware">–</dd>
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Produced</dt><dd class="col-sm-9" id="dv-produced">–</dd>
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Activated</dt><dd class="col-sm-9" id="dv-activated">–</dd>
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Sensors</dt><dd class="col-sm-9" id="dv-sensors">–</dd>
+                  </dl>
+                </div>
+              </div>
+            </div>
+            <div class="col-12">
+              <div class="card">
+                <div class="card-header">Settings backup</div>
+                <div class="card-body">
+                  <p class="mb-2">Saves every setting and the raw configuration registers to a JSON file, so you have a record before changing anything.</p>
+                  <button type="button" class="btn btn-outline-secondary" id="dv-backup"><i class="bi bi-filetype-json"></i> Save settings backup</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Service ===== -->
+        <section id="page-service" class="d-none">
+          <div class="card mb-3" id="sv-cal-card">
+            <div class="card-header">Calibration</div>
+            <div class="card-body">
+              <div class="alert alert-warning">Service setting, normally set once at production. Write down the current values
+                before you change them: the logger keeps no other copy, so your note is the only way back.</div>
+              <div id="sv-cal-off" class="text-body-secondary d-none">Connect the logger to see the calibration.</div>
+              <div id="sv-cal-on">
+                <dl class="row">
+                  <dt class="col-sm-3 fw-normal text-body-secondary">Temperature now</dt><dd class="col-sm-9" id="sv-cur-temp">–</dd>
+                  <dt class="col-sm-3 fw-normal text-body-secondary sv-hum">Humidity now</dt><dd class="col-sm-9 sv-hum" id="sv-cur-hum">–</dd>
+                </dl>
+                <div class="row g-3">
+                  <div class="col-sm-6 col-lg-3">
+                    <label class="form-label" for="sv-new-temp">New temperature (°C)</label>
+                    <input type="number" step="0.1" min="-10" max="10" class="form-control" id="sv-new-temp" placeholder="keep">
+                  </div>
+                  <div class="col-sm-6 col-lg-3 sv-hum">
+                    <label class="form-label" for="sv-new-hum">New humidity (%RH)</label>
+                    <input type="number" step="0.1" min="-10" max="10" class="form-control" id="sv-new-hum" placeholder="keep">
+                  </div>
+                </div>
+                <div class="form-text">−10 to 10; leave empty to keep.</div>
+                <div class="form-check mt-2">
+                  <input class="form-check-input" type="checkbox" id="sv-unset">
+                  <label class="form-check-label" for="sv-unset">Return to "not set", as from the factory</label>
+                </div>
+                <div class="d-flex gap-2 mt-3">
+                  <button type="button" class="btn btn-primary" id="sv-apply">Apply…</button>
+                  <button type="button" class="btn btn-outline-secondary" id="sv-revert">Revert</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="card-header">Link test</div>
+            <div class="card-body">
+              <p class="mb-2">Checks the USB link with read-only requests of two reply sizes, without retries, and suggests a fix.</p>
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <div class="input-group" style="max-width: 12rem">
+                  <span class="input-group-text">Rounds</span>
+                  <input type="number" min="1" max="100" value="10" class="form-control" id="sv-rounds">
+                </div>
+                <button type="button" class="btn btn-outline-primary" id="sv-test">Run link test</button>
+                <span class="small text-body-secondary" id="sv-test-progress"></span>
+              </div>
+              <div id="sv-test-result" class="mt-3 d-none">
+                <div class="alert mb-2" id="sv-verdict"></div>
+                <table class="table table-sm mb-0">
+                  <thead><tr><th>Reply</th><th>OK</th><th>Details</th></tr></thead>
+                  <tbody id="sv-test-rows"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+              <span class="me-auto">Protocol log</span>
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="sv-log-pause">
+                <label class="form-check-label small" for="sv-log-pause">Pause</label>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="sv-log-copy">Copy</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="sv-log-clear">Clear</button>
+            </div>
+            <div class="card-body">
+              <p class="small text-body-secondary mb-2">The last 1000 Modbus frames: sent (→) and received (←), with the CRC check.</p>
+              <div class="overflow-auto" style="max-height: 24rem">
+                <table class="table table-sm font-monospace small mb-0">
+                  <thead class="sticky-top"><tr><th>Time</th><th></th><th>Bytes</th><th>Result</th></tr></thead>
+                  <tbody id="sv-log-rows"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- One reusable dialog (ui/dialogs.ts). -->
+  <div class="modal fade" id="dlg" tabindex="-1" aria-labelledby="dlg-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header"><h2 class="modal-title fs-5" id="dlg-title"></h2></div>
+        <div class="modal-body" id="dlg-body"></div>
+        <div class="modal-footer" id="dlg-footer"></div>
+      </div>
+    </div>
+  </div>
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>
+
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

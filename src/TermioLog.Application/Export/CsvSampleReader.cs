@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using TermioLog.Hal.Model;
 
 namespace TermioLog.Application.Export;
@@ -52,7 +52,9 @@ public static class CsvSampleReader
             {
                 if (!fields[0].Trim().Equals("Index", StringComparison.OrdinalIgnoreCase))
                     throw new FormatException($"Line {lineNo}: expected the column header (Index,Timestamp,Temperature...), found \"{line}\".");
-                hasHumidity = fields.Length >= 4;
+                // By name: the web app may add a last "Note" column (markers set on its chart),
+                // which this reader ignores; it is always after Humidity.
+                hasHumidity = fields.Any(f => f.Trim().Equals("Humidity", StringComparison.OrdinalIgnoreCase));
                 continue;
             }
 

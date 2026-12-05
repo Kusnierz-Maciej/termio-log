@@ -1,0 +1,244 @@
+// The page's one connection to the logger. Mirrors the TUI's DeviceSession: the Modbus client is
+// not re-entrant and several parts of the page poll, so every call goes through run(), one at a
+// time. After a link failure the next call reconnects. Also: only one browser tab may hold the
+// logger (Web Locks), reconnect when it is plugged back in, and keep a protocol log.
+
+import { LoggerDevice, createLoggerDevice } from '../hal/logger-device';
+import { ModbusClient, ModbusError, type FrameEvent } from '../hal/modbus';
+import type { DeviceInfo, LiveReading } from '../hal/models';
+import type { MockTransport } from '../hal/mock-transport';
+import type { HidTransport } from '../hal/transport';
+import { WebHidTransport, isLogger, isWebHidSupported, knownLoggers } from '../hal/webhid-transport';
+import { runLinkTest, type LinkTestStep } from '../hal/link-test';
+import { createDemoTransport, tickDemo } from './demo';
+
+export type SessionMode = 'none' | 'device' | 'demo';
+
+export interface LoggedFrame extends FrameEvent {
+  time: Date;
+}
+
+const LockName = 'termiolog-logger';
+const MaxLoggedFrames = 1000;
+
+export class Session extends EventTarget {
+  mode: SessionMode = 'none';
+  /** Identity of the logger; kept after a disconnect for display. */
+  info: DeviceInfo | null = null;
+  /** Why the last connect or call failed; null while connected. */
+  lastError: string | null = null;
+  lastLive: LiveReading | null = null;
+  readonly frames: LoggedFrame[] = [];
+
+  private hid: HIDDevice | null = null;
+  private transport: HidTransport | null = null;
+  private demo: MockTransport | null = null;
+  private device: LoggerDevice | null = null;
+  private tail: Promise<unknown> = Promise.resolve();
+  private pending = 0;
+  private releaseLock: (() => void) | null = null;
+  /** A transport close still in progress; reopening waits for it. */
+  private closing: Promise<void> = Promise.resolve();
+
+  constructor() {
+    super();
+    if (isWebHidSupported()) {
+      navigator.hid.addEventListener('disconnect', (e) => {
+        if (e.device === this.hid) {
+          this.hid = null;
+          this.drop('The logger was unplugged.');
+        }
+      });
+      navigator.hid.addEventListener('connect', (e) => {
+        if (this.mode === 'device' && !this.hid && isLogger(e.device)) {
+          this.hid = e.device;
+          void this.run(() => Promise.resolve()).catch(() => {});
+        }
+      });
+    }
+  }
+
+  get isConnected() {
+    return this.device !== null;
+  }
+
+  /** True while a call runs or waits: pollers skip a round instead of queueing behind a download. */
+  get isBusy() {
+    return this.pending > 0;
+  }
+
+  /** Reopen a logger this site already has permission for. False if there is none. */
+  async resumeKnown(): Promise<boolean> {
+    if (!isWebHidSupported()) return false;
+    const [known] = await knownLoggers();
+    if (!known) return false;
+    await this.useDevice(known);
+    return true;
+  }
+
+  /** Use a logger picked by the user (or found by resumeKnown) and connect. */
+  async useDevice(hid: HIDDevice): Promise<void> {
+    await this.disconnect();
+    this.mode = 'device';
+    this.hid = hid;
+    await this.run(() => Promise.resolve());
+  }
+
+  async useDemo(): Promise<void> {
+    await this.disconnect();
+    this.mode = 'demo';
+    this.demo = createDemoTransport();
+    await this.run(() => Promise.resolve());
+  }
+
+  async disconnect(): Promise<void> {
+    await this.enqueue(async () => {
+      this.drop(null);
+      this.mode = 'none';
+      this.hid = null;
+      this.demo = null;
+      this.info = null;
+      this.lastLive = null;
+      this.emit('state');
+    });
+  }
+
+  /** Run a device call, connecting first if needed. Calls never overlap. */
+  run<T>(op: (d: LoggerDevice) => Promise<T>): Promise<T> {
+    return this.enqueue(async () => {
+      const device = await this.ensureConnected();
+      try {
+        return await op(device);
+      } catch (e) {
+        if (isLinkFailure(e)) this.drop(errorText(e));
+        throw e;
+      }
+    });
+  }
+
+  /** Read the live values (also feeds the status strip). */
+  async readLive(): Promise<LiveReading> {
+    const live = await this.run((d) => d.readLive());
+    this.lastLive = live;
+    this.emit('live');
+    return live;
+  }
+
+  /**
+   * Run the link test on the raw transport, with the device connection closed for the test; it
+   * opens again on the next call.
+   */
+  runLinkTest(rounds: number, onAttempt?: (done: number, total: number) => void): Promise<LinkTestStep[]> {
+    return this.enqueue(async () => {
+      this.drop(null);
+      const transport = await this.openTransport();
+      try {
+        return await runLinkTest(transport, rounds, onAttempt);
+      } finally {
+        if (this.mode === 'device') await (this.closing = transport.close().catch(() => {}));
+        this.releaseTheLock();
+      }
+    });
+  }
+
+  clearFrames() {
+    this.frames.length = 0;
+    this.emit('frames');
+  }
+
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    this.pending++;
+    const result = this.tail.then(task).finally(() => {
+      this.pending--;
+    });
+    this.tail = result.catch(() => {});
+    return result;
+  }
+
+  private async ensureConnected(): Promise<LoggerDevice> {
+    if (this.mode === 'demo' && this.demo) tickDemo(this.demo);
+    if (this.device) return this.device;
+    try {
+      this.transport = await this.openTransport();
+      const modbus = new ModbusClient(this.transport, {}, (f) => this.logFrame(f));
+      this.device = await createLoggerDevice(modbus);
+      this.info = this.device.info;
+      this.lastError = null;
+      this.emit('state');
+      return this.device;
+    } catch (e) {
+      this.drop(errorText(e));
+      throw e;
+    }
+  }
+
+  private async openTransport(): Promise<HidTransport> {
+    if (this.mode === 'demo' && this.demo) {
+      await this.demo.open();
+      return this.demo;
+    }
+    if (this.mode !== 'device') throw new Error('Not connected: choose Connect or Demo.');
+    if (!this.hid) throw new Error('No logger found. Plug it in (through a hub on Apple Silicon Macs).');
+    await this.closing;
+    if (!(await this.takeLock()))
+      throw new Error('The logger is in use in another tab or window of this browser. Close it there first.');
+    const t = new WebHidTransport(this.hid);
+    try {
+      await t.open();
+    } catch (e) {
+      this.releaseTheLock();
+      throw e;
+    }
+    return t;
+  }
+
+  private drop(error: string | null) {
+    const wasConnected = this.device !== null;
+    this.device = null;
+    if (this.transport && this.mode === 'device') this.closing = this.transport.close().catch(() => {});
+    this.transport = null;
+    if (this.mode === 'device') this.releaseTheLock();
+    this.lastError = error;
+    if (wasConnected || error) this.emit('state');
+  }
+
+  private async takeLock(): Promise<boolean> {
+    if (this.releaseLock) return true;
+    if (!('locks' in navigator)) return true;
+    return new Promise<boolean>((resolve) => {
+      void navigator.locks.request(LockName, { ifAvailable: true }, async (lock) => {
+        if (!lock) return resolve(false);
+        resolve(true);
+        await new Promise<void>((release) => (this.releaseLock = release));
+      });
+    });
+  }
+
+  private releaseTheLock() {
+    const r = this.releaseLock;
+    this.releaseLock = null;
+    r?.();
+  }
+
+  private logFrame(f: FrameEvent) {
+    this.frames.push({ ...f, time: new Date() });
+    if (this.frames.length > MaxLoggedFrames) this.frames.splice(0, this.frames.length - MaxLoggedFrames);
+    this.emit('frames');
+  }
+
+  private emit(type: 'state' | 'live' | 'frames') {
+    this.dispatchEvent(new Event(type));
+  }
+}
+
+/**
+ * Errors that mean the link is gone or garbled: reconnect next time. Refusals ("stop recording
+ * first") and bad input leave the connection alone.
+ */
+function isLinkFailure(e: unknown): boolean {
+  return e instanceof ModbusError || (e instanceof DOMException && e.name !== 'AbortError');
+}
+
+export function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
