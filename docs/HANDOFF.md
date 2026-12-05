@@ -1,13 +1,14 @@
 # Session Handoff
 
-Date: 2026-12-04. Read this first, then `docs/roadmap.md`.
+Date: 2026-12-06. Read this first, then `docs/roadmap.md`.
 
 ## TL;DR
 
 Reviving a Termoprodukt **Logger** temperature datalogger (obsolete Windows-only software).
-The protocol was reverse-engineered and **verified against the live device**, and a working
-.NET 10 HAL + CLI now talks to it (end-to-end verified against an in-memory mock; **writes and
-data-download are NOT yet verified on real hardware**).
+The protocol was reverse-engineered and verified against the live device. Three apps share it:
+the .NET 10 CLI (`termiolog`), the TUI (`termiolog-tui`, to be removed after v0.3.0) and the
+web app in `web/` (TypeScript over WebHID, https://termio-log.kusnierz.pl). Reads, writes,
+download and calibration are verified on real hardware (macOS); Windows builds are untested.
 
 ## The one big thing that was figured out
 
@@ -54,19 +55,13 @@ Solution `src/TermioLog.slnx`, .NET 10 / C# 14:
 Try it: `dotnet run --project TermioLog.Console -- test` (needs the logger, via a hub on Apple Silicon),
 or offline with the hidden `--mock`: `dotnet run --project TermioLog.Console -- info --mock`
 
-## Next steps (priority order)
+## Next steps
 
-1. **Real-device smoke test — partly done (2026-12-04).** Verified on hardware: `info`,
-   `clock get`, `name get/set`, `interval get`, `capacity`; battery = high byte of reg 23.
-   Writes needed two fixes (2 ms byte pacing on macOS, max 4 registers per write) — see
-   protocol.md pitfalls. All writes are now verified on hardware (2026-12-04; see roadmap).
-   **`download`** now reads reg 144 in device-sized batches (62 samples, ~1 s each) with
-   re-seek on failure — see register-map.md "Downloading data".
-2. **Spectre.Console** in the Console — done 2026-12-04 (see roadmap).
-3. `thresholds get/set` and `calibrate get/save` exist; reads verified on hardware. Verify the
-   writes against the vendor app on Windows (calibration is a hidden service tab, Ctrl+Shift+S;
-   the original raw register backup is on the owner's Desktop). Calibration low byte 0xFF = not set.
-4. Log-stream (reg 144) format confirmed against the vendor decoder and a real download.
+1. Release **v0.3.0** (repo skill `create-release`): first release with the web app. Pages
+   publishes from `v*` tags only (environment `github-pages` allows `v*`).
+2. Then remove the TUI from the code, the release workflow and the docs (keep it in history).
+3. Then align the CLI's `info` with the web app: model `0310`, hardware revision `1:30`.
+4. Test the trimmed Windows build on the logger when possible (see roadmap).
 
 ## Known unknowns / cautions
 
@@ -80,4 +75,4 @@ or offline with the hidden `--mock`: `dotnet run --project TermioLog.Console -- 
 ## Scope reminders (from the user)
 
 CSV only (no PDF). Standalone device — no host-clock dependency in logic. HAL-first, then
-Console, then a later Terminal UI app.
+Console; the web app replaces the Terminal UI.

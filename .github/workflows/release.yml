@@ -124,6 +124,9 @@ jobs:
             echo "Self-contained: no .NET install needed. Each archive has \`termiolog\` (command line)"
             echo "and \`termiolog-tui\` (interactive terminal app)."
             echo
+            echo "Nothing to install at all: the web app at https://termio-log.kusnierz.pl talks to the"
+            echo "logger from desktop Chrome, Edge, Opera or Brave (WebHID), and is published from this tag."
+            echo
             echo "**Apple Silicon Macs: connect the logger through a USB hub or dock**, not directly"
             echo "and not through a plain USB-A to USB-C adapter, or replies lose bytes."
             echo "\`termiolog test\` checks the connection."

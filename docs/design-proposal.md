@@ -1,6 +1,7 @@
 # TermioLog HAL + Console — Design Proposal
 
-Status: **proposal for review** (not yet implemented). Covers the HAL shape, the command &
+Status: **historical** — the design as proposed before implementation; what was built is in
+`roadmap.md` (the TUI is being replaced by the web app in `web/`). Covers the HAL shape, the command &
 parameter structure, library choice, and how the Console consumes it. A future **ConsoleUi**
 (Terminal UI) app is explicitly accounted for: the HAL has zero UI assumptions, and the
 Console is a thin layer over the same `ILoggerDevice` the TUI will reuse.

@@ -27,10 +27,7 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] Console: System.CommandLine 3.0 verb tree (info/live/clock/name/interval/start/log/wrap/
       capacity/download), global `--mock`/`--device`, runs end-to-end against the mock.
 
-### In progress
-- (none)
-
-### Next
+### Console, HAL and tests
 - [x] Tests (`TermioLog.Hal.Tests`): CRC vector, temp/hum BCD round-trip, interval/name/clock
       encode-decode, intra-session mock write→read round-trips, capacity math. **15 passing.**
 - [x] **Spectre.Console** in the Console (2026-12-04): `info`/`capacity`/`thresholds`/`calibrate`
@@ -118,6 +115,23 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       way. Verified on the simulated logger: type, apply with the replace-samples question,
       calendar pick.
 
+### Web app (`web/`, published to https://termio-log.kusnierz.pl from `v*` tags)
+- [x] TypeScript port of the HAL over WebHID (shared protocol vectors in `testdata/`); Demo mode
+      on a simulated logger. Pages: Overview, Live, Recording, Data, Device, Service. Verified on
+      hardware (2026-12-05): all pages, download, settings writes, calibration, link test.
+- [x] Live follows the logger's own measurements (countdown regs 36/37): a point per measurement,
+      Next update countdown. Data: download dialog, overview chart, trim, notes, CSV (plain by
+      default; Excel presets and custom formats; reads them back).
+- [x] Recording asks before changing the interval while samples are stored (the logger keeps no
+      copy of a recording's interval).
+
+### Next
+- [ ] Release **v0.3.0**: first release with the web app (and the last with the TUI).
+- [ ] After v0.3.0: remove the TUI (`TermioLog.ConsoleUi`) from the code, the release workflow
+      and the docs; it stays in the history.
+- [ ] After v0.3.0: CLI `info` shows the model as `0310` and the hardware revision as `1:30`,
+      like the web app and the vendor app (now `0x0310` and firmware `286`).
+
 ## Known unknowns (need real hardware / vendor)
 - **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.
 - **Device-type → capacity** for other models — `DeviceCapacity` knows only `0x0310` = 32000
@@ -126,4 +140,4 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
   (Humidity presence is done: high byte `0x02` of reg 17 → `LoggerDeviceTempHum`, as in the vendor app.)
 
 ## Explicitly out of scope (now)
-- PDF export (CSV only), firmware update, GUI/chart viewer.
+- PDF export (CSV only), firmware update, a desktop GUI (the web app covers it).
