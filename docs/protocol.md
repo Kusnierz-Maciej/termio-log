@@ -152,7 +152,7 @@ hidden background poll, but a background poll is a valid option for a GUI.
   twice a minute, at about :10 and :40 on the logger's clock, whatever the logging interval
   (verified 2026-12-05, not recording, logger warmed in the hand, polled every 2 s: same with
   the interval at 1 s and at 2 min). Polling faster than that only shortens the delay before a
-  new value shows.
+  new value shows. Reg 37's high byte counts the seconds to the next measurement (30 → 1).
 - **Max 4 registers per write (function 16).** Longer frames are ignored by the firmware. The
   vendor app writes the 22-word name as 4+4+4+4+4+2; `ModbusClient` chunks automatically.
 - Do **not** try FT260 feature reports (`0xA0`/`0xA1`) — unsupported; this is a custom HID.

@@ -202,8 +202,10 @@ Unmapped registers (none used by the vendor app; meanings are guesses):
 | 50 | `0x0033` constant | same value as reg 24 |
 | 55 | `0x0037` constant | packed BCD 3.7; maybe the battery voltage (a fresh 3.6 V lithium cell reads ~3.7 V). Unconfirmed: watch for it falling over weeks |
 | 42–43 | `0x0166` → `0x016B` → `0x0169` | always equal; follows the temperature (+5 counts for +0.3 °C): probably the raw sensor/ADC value |
-| 30, 31, 37, 40, 46, 47, 49, 51 | change between reads | do not follow the temperature; counters or timers |
-| 29, 32–36, 38, 39, 41, 44, 45, 48, 52–54, 56 | constant | unknown |
+| 37 (high byte) | `0x1E00` → `0x0100`, once a second | **seconds to the next measurement** (verified 2026-12-05): counts down 30 → 1, reloads to 30 (0x1E), and the live reading (regs 15–16) changes in that same second. This is why the live value only updates every 30 s; the 30 is the reload value, no register sets it. Same at a 1-s and a 2-min logging interval |
+| 45 | `0x0030` → `0x0020` | changed at a measurement and then held (2026-12-05); listed as constant on 2026-12-04. Unknown |
+| 30, 31, 40, 46, 47, 49, 51 | change between reads | do not follow the temperature; counters or timers |
+| 29, 32–36, 38, 39, 41, 44, 48, 52–54, 56 | constant | unknown (36 read `0x0C00` with 12 samples stored: maybe the write index again) |
 | 278–279, 285–288, 291–294 | constant | unknown (block 2) |
 | 302–380, 504–511 | `0xFFFF` | empty |
 
