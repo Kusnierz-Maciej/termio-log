@@ -113,7 +113,7 @@
           <div class="row g-3">
             <div class="col-lg-4">
               <div class="card h-100">
-                <div class="card-header">Reading</div>
+                <div class="card-header">Reading<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-html="true" title="How the reading updates" data-bs-content="&lt;ul class=&quot;ps-3 mb-0&quot;&gt;&lt;li&gt;&lt;strong&gt;Not recording:&lt;/strong&gt; the logger measures every 30 s.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Recording:&lt;/strong&gt; it measures only when it saves a sample, once per interval.&lt;/li&gt;&lt;li&gt;The page reads the logger every second; a new point appears only after a new measurement.&lt;/li&gt;&lt;li&gt;&lt;em&gt;Updated&lt;/em&gt;: when that reading was measured.&lt;br&gt;&lt;em&gt;Next update&lt;/em&gt;: the logger&amp;#39;s countdown to the next one.&lt;/li&gt;&lt;/ul&gt;" aria-label="How the reading updates"><i class="bi bi-info-circle"></i></button></div>
                 <div class="card-body">
                   <div class="font-monospace display-5" id="lv-temp">–</div>
                   <div class="font-monospace fs-4 d-none" id="lv-hum">–</div>
@@ -132,7 +132,7 @@
             <div class="col-lg-8">
               <div class="card h-100">
                 <div class="card-header d-flex flex-wrap gap-2 align-items-center">
-                  <span class="me-auto">Readings since this page opened<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom" data-bs-html="true" data-bs-content="Drag across the chart to zoom in. The small chart under it shows all readings: drag its box to look back and its edges to resize; a box at the right end keeps following new readings. Double-click it, or &lt;em&gt;Show all&lt;/em&gt;, to go back to the chosen span.&lt;br&gt;&lt;br&gt;The logger measures every 30 s when not recording, and only at each saved sample (once per interval) while recording, so the line moves in steps. The page reads the logger every second and adds a point for each new measurement, at the time it was made." aria-label="About the chart"><i class="bi bi-info-circle"></i></button></span>
+                  <span class="me-auto">Readings since this page opened<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom" data-bs-html="true" data-bs-content="&lt;ul class=&quot;ps-3 mb-0&quot;&gt;&lt;li&gt;Drag across the chart to zoom in.&lt;/li&gt;&lt;li&gt;The small chart below shows all readings: drag its box to look back, its edges to resize.&lt;/li&gt;&lt;li&gt;A box at the right end keeps following new readings.&lt;/li&gt;&lt;li&gt;Double-click it, or &lt;em&gt;Show all&lt;/em&gt;, to go back to the chosen span.&lt;/li&gt;&lt;/ul&gt;" aria-label="About the chart"><i class="bi bi-info-circle"></i></button></span>
                   <div class="form-check form-switch mb-0">
                     <input class="form-check-input" type="checkbox" role="switch" id="lv-thr" checked>
                     <label class="form-check-label small" for="lv-thr">Thresholds</label>
