@@ -39,13 +39,25 @@ export function setIconText(
   iconAfter = false,
 ) {
   const el = typeof target === 'string' ? $(target) : target;
-  const i = document.createElement('i');
-  i.className = `bi bi-${icon}${iconTone ? ` ${iconTone === 'secondary' ? 'text-body-secondary' : `text-${iconTone}`}` : ''}`;
+  const i = statusIcon(icon);
+  if (iconTone) i.classList.add(iconTone === 'secondary' ? 'text-body-secondary' : 'text-' + iconTone);
   i.setAttribute('aria-hidden', 'true');
   if (iconAfter) el.replaceChildren(`${text} `, i);
   else el.replaceChildren(i, ` ${text}`);
   el.classList.remove(...Tones);
   if (tone) el.classList.add(tone === 'secondary' ? 'text-body-secondary' : `text-${tone}`);
+}
+
+/**
+ * A Bootstrap icon in a box of fixed width, so text after icons of different shapes (a wide
+ * battery, a round check) lines up from row to row.
+ */
+function statusIcon(name: string): HTMLElement {
+  const i = document.createElement('i');
+  i.className = `bi bi-${name} d-inline-block text-center`;
+  i.style.width = '1.25em';
+  i.setAttribute('aria-hidden', 'true');
+  return i;
 }
 
 /** Recording: red dot when running (as on a recorder), stop symbol when not. */
@@ -67,7 +79,8 @@ export function showAlarms(target: string | HTMLElement, r: LiveReading) {
   }
   const icon = (name: string) => Object.assign(document.createElement('i'), { className: `bi bi-${name} me-1` });
   el.replaceChildren(
-    icon('exclamation-triangle-fill'),
+    statusIcon('exclamation-triangle-fill'),
+    ' ',
     ...(wentAboveMax(r) ? [icon('arrow-up-circle')] : []),
     ...(wentBelowMin(r) ? [icon('arrow-down-circle')] : []),
   );
