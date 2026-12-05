@@ -201,11 +201,13 @@ Unmapped registers (none used by the vendor app; meanings are guesses):
 | 24 | `0x0033` constant | packed BCD 3.3; maybe a supply voltage or a low-battery limit (V). Unconfirmed |
 | 50 | `0x0033` constant | same value as reg 24 |
 | 55 | `0x0037` constant | packed BCD 3.7; maybe the battery voltage (a fresh 3.6 V lithium cell reads ~3.7 V). Unconfirmed: watch for it falling over weeks |
-| 42–43 | `0x0166` → `0x016B` → `0x0169` | always equal; follows the temperature (+5 counts for +0.3 °C): probably the raw sensor/ADC value |
+| 42–43 | `0x0166` → `0x016B` → `0x0169` | always equal; follows the temperature (+5 counts for +0.3 °C): probably the raw sensor/ADC value. While recording at 10 s it changed at every saved sample (2026-12-05), so the logger also measures when it saves |
+| 46 | `0x0900` → `0x0880` → … → `0x0830` | fell steadily as the logger cooled from a hand (2026-12-05, recording at 10 s); probably a temperature in another encoding. Unconfirmed |
 | 37 (high byte) | `0x1E00` → `0x0100`, once a second | **seconds to the next measurement** (verified 2026-12-05): counts down 30 → 1, reloads to 30 (0x1E), and the live reading (regs 15–16) changes in that same second. This is why the live value only updates every 30 s; the 30 is the reload value, no register sets it. Same at a 1-s and a 2-min logging interval |
+| 36 (high byte) | `0x0A00` → `0x0100` while recording | **seconds to the next saved sample** (verified 2026-12-05, recording at a 10-s interval): counts down 10 → 1, reloads to the interval, and the write index (regs 11–12) goes up by one in that second. Holds its last value when not recording. Not checked how intervals over 255 s are held (only the high byte moved) |
 | 45 | `0x0030` → `0x0020` | changed at a measurement and then held (2026-12-05); listed as constant on 2026-12-04. Unknown |
-| 30, 31, 40, 46, 47, 49, 51 | change between reads | do not follow the temperature; counters or timers |
-| 29, 32–36, 38, 39, 41, 44, 48, 52–54, 56 | constant | unknown (36 read `0x0C00` with 12 samples stored: maybe the write index again) |
+| 30, 31, 40, 47, 49, 51 | change between reads | do not follow the temperature; counters or timers |
+| 29, 32–35, 38, 39, 41, 44, 48, 52–54, 56 | constant | unknown |
 | 278–279, 285–288, 291–294 | constant | unknown (block 2) |
 | 302–380, 504–511 | `0xFFFF` | empty |
 
