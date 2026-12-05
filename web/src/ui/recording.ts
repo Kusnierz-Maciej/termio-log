@@ -83,6 +83,24 @@ export class RecordingPage implements Page {
     );
   }
 
+  /**
+   * Keep the status current (recording, stored count), e.g. when recording is started or stopped
+   * elsewhere. A change of recording state reloads the form too, unless it has unsaved edits.
+   */
+  async refresh() {
+    const { config, stored } = await this.shell.session.run(async (d) => ({
+      config: await d.readLoggingConfig(),
+      stored: await d.readStoredSampleCount(),
+    }));
+    if (this.loaded && config.isLogging !== this.loaded.isLogging && !this.isDirty()) return this.load();
+    this.showStatus(config, stored);
+  }
+
+  private showStatus(config: LoggingConfig, stored: number) {
+    showRecording('rc-status', config.isLogging, config.isLogging && config.scheduledStart ? ` since ${formatDateTime(config.scheduledStart)}` : '');
+    setText('rc-stored', `${plural(stored, 'sample')} of ${this.maxSamples.toLocaleString('en')}`);
+  }
+
   async load() {
     const { config, stored, max } = await this.shell.session.run(async (d) => {
       const config = await d.readLoggingConfig();
@@ -91,8 +109,7 @@ export class RecordingPage implements Page {
     });
     this.loaded = config;
     this.maxSamples = max;
-    showRecording('rc-status', config.isLogging, config.isLogging && config.scheduledStart ? ` since ${formatDateTime(config.scheduledStart)}` : '');
-    setText('rc-stored', `${plural(stored, 'sample')} of ${max.toLocaleString('en')}`);
+    this.showStatus(config, stored);
     for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
       '#rc-mode input, #rc-full input, #rc-int-d, #rc-int-h, #rc-int-m, #rc-int-s, #rc-int-preset',
     ))

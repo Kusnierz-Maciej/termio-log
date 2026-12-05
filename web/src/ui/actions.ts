@@ -29,8 +29,15 @@ export async function startNow(shell: Shell): Promise<boolean> {
 
 export async function stop(shell: Shell) {
   await shell.session.run((d) => d.stopLoggingNow());
+  // The logger clears its recording flag a moment later; wait for it, as Start now does.
+  let stopped = false;
+  for (let i = 0; i < 6 && !stopped; i++) {
+    await sleep(500);
+    stopped = !(await shell.session.run((d) => d.readLoggingConfig())).isLogging;
+  }
   await shell.refreshStatus();
-  toast('Recording stopped.', 'success');
+  if (stopped) toast('Recording stopped.', 'success');
+  else toast('The logger did not report stopped after 3 s. Check again in a moment.', 'warning');
 }
 
 export async function syncClock(shell: Shell) {
