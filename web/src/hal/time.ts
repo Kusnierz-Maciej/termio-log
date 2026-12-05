@@ -72,7 +72,7 @@ export function parseTimeSpan(text: string): number | null {
   return d * 86400 + h * 3600 + mi * 60 + s;
 }
 
-/** Human duration, as the TUI's Ui.Duration: "3 d 4 h", "2 h 5 min", "4 min 3 s", "12 s". */
+/** Human duration: "3 d 4 h", "2 h 5 min", "4 min 3 s", "12 s". */
 export function formatDuration(totalSeconds: number): string {
   const s = Math.floor(Math.abs(totalSeconds));
   if (s >= 86400) return `${Math.floor(s / 86400)} d ${Math.floor((s % 86400) / 3600)} h`;

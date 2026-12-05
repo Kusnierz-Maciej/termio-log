@@ -1,9 +1,9 @@
-// CSV in the same format as the CLI and TUI (TermioLog.Application/Export/CsvSampleExporter.cs and
-// CsvSampleReader.cs), so files are interchangeable: "# Key: value" header lines, the column header,
-// one sample per line, invariant culture ('.' decimals), timestamps in C#'s "O" format.
+// CSV in the CLI's format (TermioLog.Application/Export/CsvSampleExporter.cs and
+// CsvSampleReader.cs), so files are interchangeable: optional "# Key: value" info lines, the column
+// header, one sample per line, '.' decimals, ISO timestamps to the second.
 //
 // Notes (markers set on the chart) go in an extra last column, "Note", written only when there are
-// any; it is empty on most lines. The CLI/TUI reader finds the columns by name and ignores it.
+// any; it is empty on most lines. The C# reader finds the columns by name and ignores it.
 //
 // "Custom" formats are for spreadsheets: another column separator, decimal comma, timestamps
 // Excel recognises, a UTF-8 byte-order mark. readCsv reads those back; the CLI reads only the

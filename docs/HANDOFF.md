@@ -5,9 +5,8 @@ Date: 2026-12-06. Read this first, then `docs/roadmap.md`.
 ## TL;DR
 
 Reviving a Termoprodukt **Logger** temperature datalogger (obsolete Windows-only software).
-The protocol was reverse-engineered and verified against the live device. Three apps share it:
-the .NET 10 CLI (`termiolog`), the TUI (`termiolog-tui`, to be removed after v0.3.0) and the
-web app in `web/` (TypeScript over WebHID, https://termio-log.kusnierz.pl). Reads, writes,
+The protocol was reverse-engineered and verified against the live device. Two apps share it:
+the .NET 10 CLI (`termiolog`) and the web app in `web/` (TypeScript over WebHID, https://termio-log.kusnierz.pl). Reads, writes,
 download and calibration are verified on real hardware (macOS); Windows builds are untested.
 
 ## The one big thing that was figured out
@@ -57,11 +56,11 @@ or offline with the hidden `--mock`: `dotnet run --project TermioLog.Console -- 
 
 ## Next steps
 
-1. Release **v0.3.0** (repo skill `create-release`): first release with the web app. Pages
-   publishes from `v*` tags only (environment `github-pages` allows `v*`).
-2. Then remove the TUI from the code, the release workflow and the docs (keep it in history).
-3. Then align the CLI's `info` with the web app: model `0310`, hardware revision `1:30`.
-4. Test the trimmed Windows build on the logger when possible (see roadmap).
+v0.3.0 is released (2026-12-06; the last with the TUI, since removed). Releases use the repo
+skill `create-release`; Pages publishes from `v*` tags only (environment `github-pages` allows `v*`).
+
+1. Align the CLI's `info` with the web app: model `0310`, hardware revision `1:30`.
+2. Test the trimmed Windows build on the logger when possible (see roadmap).
 
 ## Known unknowns / cautions
 
@@ -69,8 +68,8 @@ or offline with the hidden `--mock`: `dotnet run --project TermioLog.Console -- 
   only. Do not invent a destructive register write.
 - Device-type → capacity: only `0x0310` = 32000 is confirmed (this unit); other types fall back
   to 32000. Humidity detection matches the vendor app: reg 17 high byte `0x02` → TempHum.
-- `TermioLog.ConsoleUi` (`termiolog-tui`, Terminal.Gui) is a separate process from the Spectre
-  Console (never both in one process). All device calls go through `DeviceSession`, one at a time.
+- Only one program can hold the logger: the CLI, the web app or the vendor app. In the web app all
+  device calls go through `Session.run()`, one at a time.
 
 ## Scope reminders (from the user)
 

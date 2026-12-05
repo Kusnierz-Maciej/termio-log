@@ -1,6 +1,5 @@
-// The live reading at the top bar's refresh interval, a chart of the readings since the page
-// opened, and the alarm thresholds (locked while recording, as in the vendor app). Mirrors the
-// TUI's MeasurementsScreen.
+// The live reading (a chart point per measurement the logger makes), a chart of the readings
+// since the page opened, and the alarm thresholds (locked while recording, as in the vendor app).
 //
 // Chart span: a fixed span (1 min, 10 min, 1 h) always spans edge to edge and ends now, so with
 // less data the line fills in from the right; Dynamic runs from the first reading to now.

@@ -113,7 +113,7 @@ export function showClock(target: string, text: string, driftSeconds: number, ic
   );
 }
 
-/** Battery: icon by level, coloured like the TUI (red < 20 %, yellow < 50 %). */
+/** Battery: icon by level, red < 20 %, yellow < 50 %. */
 export function showBattery(target: string | HTMLElement, percent: number) {
   const icon = percent < 20 ? 'battery' : percent < 70 ? 'battery-half' : 'battery-full';
   setIconText(target, icon, `${percent} %`, null, batteryTone(percent));
@@ -133,7 +133,7 @@ export const temp = (v: number) => `${v.toFixed(1)} °C`;
 export const hum = (v: number) => `${v.toFixed(1)} %RH`;
 export const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
 
-/** Red above the upper alarm, blue below the lower, green in range (as the TUI). */
+/** Red above the upper alarm, blue below the lower, green in range. */
 export function tempTone(v: number, t: Thresholds | null): Tone {
   if (!t) return null;
   return v > t.tempMax ? 'danger' : v < t.tempMin ? 'primary' : 'success';

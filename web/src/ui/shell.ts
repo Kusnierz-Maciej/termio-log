@@ -1,5 +1,5 @@
 // The frame around the pages: navigation, connect / demo / disconnect, the status strip, the
-// "not connected" panel, the unsaved-changes guard, and error reporting. Mirrors the TUI's Shell.
+// "not connected" panel, the unsaved-changes guard, and error reporting.
 
 import type { ExportMetadata } from '../app/csv';
 import { CsvFormatError } from '../app/csv';

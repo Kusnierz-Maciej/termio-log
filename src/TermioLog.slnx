@@ -1,7 +1,6 @@
 <Solution>
   <Project Path="TermioLog.Application/TermioLog.Application.csproj" />
   <Project Path="TermioLog.Console/TermioLog.Console.csproj" />
-  <Project Path="TermioLog.ConsoleUi/TermioLog.ConsoleUi.csproj" />
   <Project Path="TermioLog.Hal.Tests/TermioLog.Hal.Tests.csproj" />
   <Project Path="TermioLog.Hal/TermioLog.Hal.csproj" />
 </Solution>

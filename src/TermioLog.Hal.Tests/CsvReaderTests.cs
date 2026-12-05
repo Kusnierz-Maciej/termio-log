@@ -4,7 +4,7 @@ using TermioLog.Hal.Model;
 
 namespace TermioLog.Hal.Tests;
 
-/// <summary>The TUI chart opens saved CSV files: what the exporter writes must read back unchanged.</summary>
+/// <summary>Saved CSV files are read back (the web app reads the CLI's): what the exporter writes must read back unchanged.</summary>
 public class CsvReaderTests
 {
     private static readonly DateTime Start = new(2026, 12, 4, 9, 0, 0);

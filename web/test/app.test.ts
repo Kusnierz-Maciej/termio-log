@@ -160,7 +160,7 @@ describe('time', () => {
     expect(parseNaive('2026-02-30T00:00')).toBeNull();
   });
 
-  it('describes durations like the TUI', () => {
+  it('describes durations in at most two units', () => {
     expect(formatDuration(32000 * 60)).toBe('22 d 5 h');
     expect(formatDuration(3700)).toBe('1 h 1 min');
     expect(formatDuration(12)).toBe('12 s');

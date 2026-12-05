@@ -1,5 +1,4 @@
-// Everything at a glance plus the everyday actions. Refreshes at the top bar's interval.
-// Mirrors the TUI's OverviewScreen.
+// Everything at a glance plus the everyday actions. Refreshes every second.
 
 import { isContinuous, StartMode } from '../hal/models';
 import { formatDateTime, formatDuration, formatTimeSpan, naiveNow } from '../hal/time';

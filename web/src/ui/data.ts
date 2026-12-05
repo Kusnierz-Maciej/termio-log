@@ -1,6 +1,6 @@
 // Download the stored samples (in a dialog with a progress bar), or open a saved CSV file (button or drop);
 // then chart, trim the start and end, add notes at points in time, look through the table, and
-// save as CSV. Mirrors the TUI's DownloadScreen + ChartScreen in one page; trim and notes are new.
+// save as CSV.
 
 import { Dropdown, Modal } from 'bootstrap';
 import type { Chart } from 'chart.js';

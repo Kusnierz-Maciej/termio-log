@@ -1,4 +1,4 @@
-// The page's one connection to the logger. Mirrors the TUI's DeviceSession: the Modbus client is
+// The page's one connection to the logger. The Modbus client is
 // not re-entrant and several parts of the page poll, so every call goes through run(), one at a
 // time. After a link failure the next call reconnects. Also: only one browser tab may hold the
 // logger (Web Locks), reconnect when it is plugged back in, and keep a protocol log.

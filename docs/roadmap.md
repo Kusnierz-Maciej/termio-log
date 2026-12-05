@@ -7,13 +7,9 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - **Command-driven `TermioLog.Console`** → use **Spectre.Console** for presentation (tables,
   colored status, real progress bars, prompts). It layers on top of System.CommandLine; the
   verbs stay the same, only the *rendering* gets nicer.
-- **Interactive `TermioLog.ConsoleUi` (`termiolog-tui`)** → **Terminal.Gui** for a full TUI
-  (windows, menus, live panels, keyboard navigation).
-- Both consume the **same `ILoggerDevice` (HAL) + `ISampleExporter` (Application)** — no HAL
-  changes needed for either.
-- **Constraint:** never run Spectre live-rendering and Terminal.Gui in the *same* process —
-  each wants to own the console. Keeping them in separate projects (Console vs ConsoleUi)
-  avoids the conflict by construction. This is why the split is the right call.
+- **Interactive use** → the **web app** in `web/` (TypeScript, WebHID; its HAL is a port of the
+  C# one). The Terminal.Gui TUI (`TermioLog.ConsoleUi`, `termiolog-tui`) shipped in v0.1.0–v0.3.0
+  and was removed after v0.3.0 (2026-12-06); it is in the git history.
 
 ## Status
 
@@ -86,7 +82,7 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       commands + `download`, 2026-12-04).
       If Windows breaks, add a trimmer root for HidSharp or turn trimming off for that platform.
 
-### Later
+### TUI (removed after v0.3.0; kept here as history)
 - [x] `TermioLog.ConsoleUi` → `termiolog-tui` (2026-12-04), Terminal.Gui 2.6.0, reusing HAL +
       Application (`DeviceConnection` moved to Application for both apps). Screen list left,
       screen right, status line + key bar. Screens: Overview, Measurements, Recording, Download,
@@ -126,10 +122,9 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       copy of a recording's interval).
 
 ### Next
-- [ ] Release **v0.3.0**: first release with the web app (and the last with the TUI).
-- [ ] After v0.3.0: remove the TUI (`TermioLog.ConsoleUi`) from the code, the release workflow
-      and the docs; it stays in the history.
-- [ ] After v0.3.0: CLI `info` shows the model as `0310` and the hardware revision as `1:30`,
+- [x] Released **v0.3.0** (2026-12-06): first release with the web app, last with the TUI.
+- [x] TUI removed from the code, the release workflow and the docs (2026-12-06).
+- [ ] CLI `info` shows the model as `0310` and the hardware revision as `1:30`,
       like the web app and the vendor app (now `0x0310` and firmware `286`).
 
 ## Known unknowns (need real hardware / vendor)

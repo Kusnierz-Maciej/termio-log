@@ -1,5 +1,5 @@
 // Name, clock and identity, plus a settings backup. The name is an edit (Apply); the clock
-// buttons act straight away. Mirrors the TUI's DeviceScreen.
+// buttons act straight away.
 
 import { NameBytes, nameByteCount } from '../hal/codec';
 import type { LoggerDevice } from '../hal/logger-device';

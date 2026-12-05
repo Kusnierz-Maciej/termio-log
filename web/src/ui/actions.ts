@@ -1,5 +1,5 @@
 // Actions offered on more than one page (Overview, Live, Recording), with the CLI's safety rules:
-// a new recording replaces the stored samples, so ask first. Mirrors the TUI's DeviceActions.
+// a new recording replaces the stored samples, so ask first.
 
 import { type StartMode, StartMode as Mode } from '../hal/models';
 import { naiveNow } from '../hal/time';

@@ -5,8 +5,8 @@ using TermioLog.Hal.Transport;
 namespace TermioLog.Application.Devices;
 
 /// <summary>
-/// Opens an <see cref="ILoggerDevice"/> for the CLI and the TUI. With <c>mock</c> they run offline
-/// against a seeded <see cref="MockTransport"/>; otherwise they use the real HID device.
+/// Opens an <see cref="ILoggerDevice"/> for the CLI. With <c>mock</c> it runs offline
+/// against a seeded <see cref="MockTransport"/>; otherwise it uses the real HID device.
 /// </summary>
 public static class DeviceConnection
 {

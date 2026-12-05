@@ -5,7 +5,7 @@ namespace TermioLog.Application.Export;
 /// <summary>
 /// Exports downloaded samples to some output format. Lives outside the HAL: the HAL returns
 /// typed <see cref="Sample"/> collections and knows nothing about files or formats. The Console
-/// (and later the ConsoleUi) pick an exporter and feed it HAL results.
+/// picks an exporter and feeds it HAL results.
 /// </summary>
 public interface ISampleExporter
 {

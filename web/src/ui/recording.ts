@@ -1,5 +1,5 @@
 // How a recording starts, how often it samples, and what happens when memory is full, with an
-// estimate that follows the edits. Locked while recording. Mirrors the TUI's RecordingScreen.
+// estimate that follows the edits. Locked while recording.
 
 import { type LoggingConfig, MemoryFullPolicy, StartMode } from '../hal/models';
 import { formatDateTime, formatDuration, formatTimeSpan, naive, naiveNow, parseNaive, toInputValue } from '../hal/time';

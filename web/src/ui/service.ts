@@ -1,5 +1,4 @@
 // Calibration (the vendor app's hidden "Korekta" tab), the link test, and the protocol log.
-// Mirrors the TUI's CalibrationScreen and ConnectionScreen; the protocol log is new.
 
 import type { LoggedFrame } from '../app/session';
 import { CorrectionMax, CorrectionMin, encodeCorrection, encodeCorrectionNotSet } from '../hal/codec';
@@ -178,7 +177,7 @@ export class ServicePage implements Page {
       ok: ['OK: communication works.', ''],
       noReply: [
         'FAIL: the logger does not answer.',
-        'Check the cable, and that no other program (the termiolog CLI or TUI, the vendor app) has it open. Then unplug and replug it.',
+        'Check the cable, and that no other program (the termiolog command-line tool, the vendor app) has it open. Then unplug and replug it.',
       ],
       losesBytes: [
         'FAIL: longer replies lose bytes.',

@@ -3,8 +3,8 @@ using TermioLog.Hal.Model;
 namespace TermioLog.Hal.Devices;
 
 /// <summary>
-/// High-level feature facade for a Termoprodukt Logger. This is the only type the Console and
-/// the future ConsoleUi consume — it exposes feature verbs and typed results, never Modbus or
+/// High-level feature facade for a Termoprodukt Logger. This is the only type the CLI
+/// consumes — it exposes feature verbs and typed results, never Modbus or
 /// HID details. Implementations: <see cref="LoggerDevice"/> (base) and per-production subclasses.
 /// </summary>
 public interface ILoggerDevice : IAsyncDisposable
