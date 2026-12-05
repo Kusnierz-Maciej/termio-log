@@ -74,4 +74,13 @@ public class CsvReaderTests
         var withHumidity = Read("Index,Timestamp,Temperature,Humidity,Note\n1,2026-12-04T09:00:00.0000000,21.5,40.0,start\n");
         Assert.Equal(40f, withHumidity.Samples[0].Humidity);
     }
+
+    [Fact]
+    public void A_measurement_name_line_from_the_web_app_is_ignored()
+    {
+        var result = Read("# Measurement: Fridge test 1\n# Logger: L\nIndex,Timestamp,Temperature\n"
+            + "1,2026-12-04T09:00:00.0000000,21.5\n");
+        Assert.Equal("L", result.Metadata.LoggerName);
+        Assert.Equal([21.5f], result.Samples.Select(s => s.Temperature));
+    }
 }

@@ -58,6 +58,13 @@ describe('CSV', () => {
     expect(back.samples).toEqual(samples);
   });
 
+  it('the measurement name is a header line that reads back', () => {
+    const text = writeCsv({ ...meta, measurement: 'Fridge test 1' }, samples);
+    expect(text.split('\r\n')[0]).toBe('# Measurement: Fridge test 1');
+    expect(readCsv(text).meta.measurement).toBe('Fridge test 1');
+    expect(writeCsv(meta, samples)).not.toContain('Measurement');
+  });
+
   it('no Note column without notes, so files match the CLI', () => {
     expect(writeCsv(meta, samples, new Map())).not.toContain('Note');
   });

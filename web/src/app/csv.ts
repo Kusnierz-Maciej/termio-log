@@ -16,6 +16,8 @@ export interface ExportMetadata {
   start: Date | null;
   intervalSeconds: number;
   hasHumidity: boolean;
+  /** Name given to the measurement on the Data page ("# Measurement:"); optional. */
+  measurement?: string;
 }
 
 /** Notes by sample index (Sample.index). */
@@ -24,6 +26,7 @@ export type Notes = ReadonlyMap<number, string>;
 export function writeCsv(meta: ExportMetadata, samples: readonly Sample[], notes: Notes = new Map()): string {
   const withNotes = samples.some((s) => notes.get(s.index));
   const lines = [
+    ...(meta.measurement ? [`# Measurement: ${meta.measurement.replace(/[\r\n]+/g, ' ')}`] : []),
     `# Logger: ${meta.loggerName}`,
     `# Serial: ${meta.serialNumber}`,
     `# Firmware: ${meta.firmwareVersion}`,
@@ -76,6 +79,7 @@ export class CsvFormatError extends Error {
  */
 export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]; notes: Map<number, string> } {
   let name = '';
+  let measurement = '';
   let serial = '';
   let firmware = 0;
   let start: Date | null = null;
@@ -96,6 +100,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       const key = line.slice(1, colon).trim();
       const value = line.slice(colon + 1).trim();
       if (key === 'Logger') name = value;
+      else if (key === 'Measurement') measurement = value;
       else if (key === 'Serial') serial = value;
       else if (key === 'Firmware') firmware = Number.parseInt(value, 10) || 0;
       else if (key === 'Start') start = parseNaive(value);
@@ -137,6 +142,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       start: start ?? samples[0]?.timestamp ?? null,
       intervalSeconds: interval,
       hasHumidity,
+      ...(measurement ? { measurement } : {}),
     },
     samples,
     notes,

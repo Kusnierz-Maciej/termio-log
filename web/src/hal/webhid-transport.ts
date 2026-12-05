@@ -2,8 +2,10 @@
 // has no report IDs and 1-byte input/output reports, so each frame byte is one report
 // sendReport(0, [b]), and each input report carries one byte at index 0.
 //
-// No pacing is needed in Chrome: sendReport resolves only once the device took the report (as on
-// Windows), and 60/60 polls succeeded with 0 ms between bytes. writePacingMs is a fallback.
+// The bytes of a frame are queued all at once (sendReport calls in order, awaited together). The
+// logger drops a request that pauses in the middle: awaiting each byte let the page render between
+// bytes, and on the Service page (protocol log redrawn per frame) every request then went
+// unanswered. writePacingMs > 0 falls back to one byte at a time with that gap.
 
 import type { HidTransport } from './transport';
 
@@ -59,11 +61,13 @@ export class WebHidTransport implements HidTransport {
   }
 
   async write(frame: Uint8Array) {
-    const report = new Uint8Array(1);
+    if (this.writePacingMs <= 0) {
+      await Promise.all(Array.from(frame, (b) => this.device.sendReport(0, Uint8Array.of(b))));
+      return;
+    }
     for (const b of frame) {
-      report[0] = b;
-      await this.device.sendReport(0, report);
-      if (this.writePacingMs > 0) await sleep(this.writePacingMs);
+      await this.device.sendReport(0, Uint8Array.of(b));
+      await sleep(this.writePacingMs);
     }
   }
 

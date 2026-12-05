@@ -90,13 +90,18 @@ Safari or Firefox. It is published to GitHub Pages from `web/` (one self-contain
 
 Choose **Connect** and pick *Logger* in the browser's list; next time it reconnects by itself.
 The same rules apply as for the CLI: close `termiolog`/`termiolog-tui` first (one program at a
-time) and use a hub on Apple Silicon Macs. Pages: Overview, Live (reading every second, a
-10-minute chart, thresholds), Recording, Data (download, chart, table, CSV), Device (name,
-clock, identity, settings backup to JSON) and Service (calibration, link test, protocol log).
+time) and use a hub on Apple Silicon Macs. The top bar sets how often the page re-reads the
+logger (every 2 s by default, or off). Pages: Overview, Live (reading now, a chart over a span
+you pick or since the page opened, thresholds), Recording, Data (download, chart, table, CSV),
+Device (name, clock, identity, settings backup to JSON) and Service (calibration with a preview
+of the new offset, link test, protocol log).
 
-On the Data chart, click a point to add a **note** there or to **trim** the start or end. Save
-CSV writes the trimmed range; notes go in an extra last column, `Note`, which is only there
-when there are notes. The CLI and TUI read such files and ignore the notes.
+Charts zoom by dragging across them. On the Data chart, the small chart under it shows the whole
+recording with a box for the part shown; drag the box to move. Click a point to add a **note**
+there or to **trim** the start or end. **Open in Data** on Live takes the readings so far there.
+Save CSV writes the trimmed range to `<measurement>-<start>-<end>.csv`, with the measurement
+name in a `# Measurement:` header line; notes go in an extra last column, `Note`, which is only
+there when there are notes. The CLI and TUI read such files and ignore the extras.
 
 The web code is TypeScript (Vite, Bootstrap, Chart.js). Its HAL is a port of the C# one; both
 test suites read the same protocol vectors from `testdata/protocol-vectors.json`.

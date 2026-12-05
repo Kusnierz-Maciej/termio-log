@@ -15,9 +15,10 @@ import {
 } from 'chart.js';
 import 'chartjs-adapter-luxon';
 import annotationPlugin from 'chartjs-plugin-annotation';
+import zoomPlugin from 'chartjs-plugin-zoom';
 import type { Thresholds } from '../hal/models';
 
-Chart.register(LineController, LineElement, PointElement, LinearScale, TimeScale, Tooltip, Legend, Decimation, annotationPlugin);
+Chart.register(LineController, LineElement, PointElement, LinearScale, TimeScale, Tooltip, Legend, Decimation, annotationPlugin, zoomPlugin);
 
 export interface Point {
   x: number; // naive time, ms
@@ -28,7 +29,22 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 
 const charts = new Set<Chart>();
 
-export function createTimeChart(canvas: HTMLCanvasElement, opts: { humidity: boolean; decimate?: boolean }): Chart {
+/** Widen a value axis around its middle to at least `span`. */
+const atLeast = (span: number) => (scale: { min: number; max: number }) => {
+  if (scale.max - scale.min >= span) return;
+  const mid = (scale.max + scale.min) / 2;
+  scale.min = mid - span / 2;
+  scale.max = mid + span / 2;
+};
+
+/**
+ * A line chart over time. Dragging across it zooms in on that time range (chartjs-plugin-zoom,
+ * x only); onZoom is told when the user zoomed, so the page can offer "Reset zoom".
+ */
+export function createTimeChart(
+  canvas: HTMLCanvasElement,
+  opts: { humidity: boolean; decimate?: boolean; onZoom?: () => void },
+): Chart {
   const chart = new Chart(canvas, {
     type: 'line',
     data: {
@@ -57,13 +73,23 @@ export function createTimeChart(canvas: HTMLCanvasElement, opts: { humidity: boo
             displayFormats: { second: 'HH:mm:ss', minute: 'HH:mm', hour: 'HH:mm', day: 'MM-dd', week: 'yyyy-MM-dd', month: 'yyyy-MM', year: 'yyyy' },
           },
         },
-        y: { title: { display: true, text: '°C' } },
-        ...(opts.humidity ? { y1: { position: 'right' as const, title: { display: true, text: '%RH' }, grid: { drawOnChartArea: false } } } : {}),
+        // At least 1 °C tall, in tenths: steady readings otherwise give ticks like 5.510.
+        y: { title: { display: true, text: '°C' }, ticks: { precision: 1 }, afterDataLimits: atLeast(1) },
+        ...(opts.humidity
+          ? { y1: { position: 'right' as const, title: { display: true, text: '%RH' }, grid: { drawOnChartArea: false }, ticks: { precision: 1 }, afterDataLimits: atLeast(1) } }
+          : {}),
       },
       plugins: {
         legend: { display: opts.humidity },
         decimation: { enabled: opts.decimate ?? false, algorithm: 'lttb', samples: 1000 },
         annotation: { annotations: {} },
+        zoom: {
+          zoom: {
+            mode: 'x',
+            drag: { enabled: true, threshold: 8 },
+            onZoomComplete: () => opts.onZoom?.(),
+          },
+        },
       },
     },
   });
@@ -139,4 +165,139 @@ export function applyTheme(chart: Chart) {
 /** Re-colour every chart, e.g. after the system switched between light and dark. */
 export function applyThemeToAll() {
   charts.forEach(applyTheme);
+}
+
+/** The overview under a chart: all its data, with the part the chart shows as a box to drag. */
+export interface Overview {
+  /** Redraw from the main chart: its data and the range it shows now. */
+  sync(): void;
+  destroy(): void;
+}
+
+/**
+ * A small chart of the main chart's whole temperature series. A shaded box marks the range the
+ * main chart shows: drag the box to move that range, or drag elsewhere to pick a new one (a click
+ * centres the range there). Moves go through chartjs-plugin-zoom's zoomScale, so the main chart's
+ * own Reset zoom still works. onChange is told after the user moved the range.
+ */
+export function createOverview(
+  canvas: HTMLCanvasElement,
+  main: Chart,
+  /** The whole series. Not read from the main chart: its decimation keeps only the shown part. */
+  points: () => Point[],
+  onChange?: () => void,
+): Overview {
+  const chart = new Chart(canvas, {
+    type: 'line',
+    data: { datasets: [{ data: [] as Point[], pointRadius: 0, borderWidth: 1 }] },
+    options: {
+      animation: false,
+      maintainAspectRatio: false,
+      parsing: false,
+      normalized: true,
+      events: [], // the pointer handlers below do the interaction
+      scales: {
+        x: {
+          type: 'time',
+          adapters: { date: { zone: 'UTC' } },
+          ticks: { maxRotation: 0, autoSkipPadding: 24, font: { size: 10 } },
+          time: { displayFormats: { second: 'HH:mm:ss', minute: 'HH:mm', hour: 'HH:mm', day: 'MM-dd', week: 'yyyy-MM-dd', month: 'yyyy-MM', year: 'yyyy' } },
+        },
+        y: { display: false },
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { enabled: false },
+        decimation: { enabled: true, algorithm: 'lttb', samples: 300 },
+        annotation: { annotations: {} },
+      },
+    },
+  });
+  charts.add(chart);
+  applyTheme(chart);
+
+  const data = points;
+  const extent = () => {
+    const d = data();
+    return d.length ? { min: d[0].x, max: d[d.length - 1].x } : null;
+  };
+  const shown = () => ({ min: main.scales.x.min, max: main.scales.x.max });
+
+  const sync = () => {
+    chart.data.datasets[0].data = [...data()]; // its own copy: decimation rewrites the array it draws
+    const all = extent();
+    const s = shown();
+    if (all) {
+      chart.options.scales!.x!.min = all.min;
+      chart.options.scales!.x!.max = all.max;
+    }
+    const primary = css('--bs-primary');
+    chart.options.plugins!.annotation!.annotations = all
+      ? {
+          window: {
+            type: 'box',
+            xMin: Math.max(s.min, all.min),
+            xMax: Math.min(s.max, all.max),
+            backgroundColor: `color-mix(in srgb, ${primary} 25%, transparent)`,
+            borderColor: primary,
+            borderWidth: 1,
+          },
+        }
+      : {};
+    chart.update('none');
+  };
+
+  const show = (min: number, max: number) => {
+    const all = extent();
+    if (!all || max <= min) return;
+    const width = Math.min(max - min, all.max - all.min);
+    min = Math.min(Math.max(min, all.min), all.max - width);
+    main.zoomScale('x', { min, max: min + width }, 'none');
+    sync();
+    onChange?.();
+  };
+
+  // Drag state: moving the box (offset from its start) or picking a new range (from anchor).
+  let drag: { kind: 'move'; offset: number } | { kind: 'pick'; anchor: number; px: number } | null = null;
+  const valueAt = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect();
+    return chart.scales.x.getValueForPixel(e.clientX - r.left) ?? 0;
+  };
+  canvas.style.cursor = 'pointer';
+  canvas.style.touchAction = 'none';
+  canvas.addEventListener('pointerdown', (e) => {
+    const all = extent();
+    if (!all) return;
+    const x = valueAt(e);
+    const s = shown();
+    const whole = s.min <= all.min && s.max >= all.max;
+    drag = !whole && x >= s.min && x <= s.max ? { kind: 'move', offset: x - s.min } : { kind: 'pick', anchor: x, px: e.clientX };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const x = valueAt(e);
+    if (drag.kind === 'move') {
+      const s = shown();
+      show(x - drag.offset, x - drag.offset + (s.max - s.min));
+    } else if (Math.abs(e.clientX - drag.px) > 4) show(Math.min(drag.anchor, x), Math.max(drag.anchor, x));
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (drag?.kind === 'pick' && Math.abs(e.clientX - drag.px) <= 4) {
+      // A click: centre the shown range there (when zoomed in; the whole range has nowhere to go).
+      const s = shown();
+      const width = s.max - s.min;
+      show(drag.anchor - width / 2, drag.anchor + width / 2);
+    }
+    drag = null;
+  });
+
+  sync();
+  return {
+    sync,
+    destroy: () => {
+      charts.delete(chart);
+      chart.destroy();
+    },
+  };
 }

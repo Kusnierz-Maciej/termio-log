@@ -28,6 +28,40 @@ export function setText(target: string | HTMLElement, text: string, tone?: Tone)
   }
 }
 
+/** Text after a Bootstrap icon, both in the tone's colour (icon only coloured with iconTone). */
+export function setIconText(target: string | HTMLElement, icon: string, text: string, tone: Tone, iconTone: Tone = tone) {
+  const el = typeof target === 'string' ? $(target) : target;
+  const i = document.createElement('i');
+  i.className = `bi bi-${icon}${iconTone ? ` ${iconTone === 'secondary' ? 'text-body-secondary' : `text-${iconTone}`}` : ''}`;
+  i.setAttribute('aria-hidden', 'true');
+  el.replaceChildren(i, ` ${text}`);
+  el.classList.remove(...Tones);
+  if (tone) el.classList.add(tone === 'secondary' ? 'text-body-secondary' : `text-${tone}`);
+}
+
+/** Recording: red dot when running (as on a recorder), stop symbol when not. */
+export function showRecording(target: string | HTMLElement, recording: boolean, detail = '') {
+  if (recording) setIconText(target, 'record-circle-fill', `Recording${detail}`, null, 'danger');
+  else setIconText(target, 'stop-circle', `Stopped${detail}`, 'secondary');
+}
+
+/** Alarms: green check when none, red warning with the arrows when latched. */
+export function showAlarms(target: string | HTMLElement, r: LiveReading, short = false) {
+  if (!hasAlarm(r)) setIconText(target, 'check-circle-fill', 'none', null, 'success');
+  else setIconText(target, 'exclamation-triangle-fill', short ? alarmsText(r).replace(' (latched)', '') : alarmsText(r), 'danger');
+}
+
+/** Battery: icon by level, coloured like the TUI (red < 20 %, yellow < 50 %). */
+export function showBattery(target: string | HTMLElement, percent: number) {
+  const icon = percent < 20 ? 'battery' : percent < 70 ? 'battery-half' : 'battery-full';
+  setIconText(target, icon, `${percent} %`, null, batteryTone(percent));
+}
+
+/** A yes/no value: check or cross. */
+export function showYesNo(target: string | HTMLElement, yes: boolean, text: string) {
+  setIconText(target, yes ? 'check-circle-fill' : 'x-circle', text, null, yes ? 'success' : 'secondary');
+}
+
 export function show(target: string | Element, visible: boolean) {
   const el = typeof target === 'string' ? $(target) : target;
   el.classList.toggle('d-none', !visible);

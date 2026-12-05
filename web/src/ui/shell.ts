@@ -8,7 +8,7 @@ import { RefusedError } from '../hal/logger-device';
 import { isLogging, type Sample, type Thresholds } from '../hal/models';
 import { isWebHidSupported, requestLogger } from '../hal/webhid-transport';
 import { ask, error, toast } from './dialogs';
-import { $, alarmsText, batteryTone, busy, hasAlarm, hum, plural, setText, show, temp, tempTone } from './dom';
+import { $, busy, hum, plural, setText, show, showAlarms, showBattery, showRecording, temp, tempTone } from './dom';
 import type { Page } from './page';
 
 /** Samples on the Data page: from a download or an opened CSV file. */
@@ -16,7 +16,7 @@ export interface LoadedSamples {
   samples: Sample[];
   meta: ExportMetadata;
   thresholds: Thresholds | null;
-  source: 'download' | 'file';
+  source: 'download' | 'file' | 'live';
   /** Notes set on the chart (or read from the file), by sample index. */
   notes: Map<number, string>;
 }
@@ -29,7 +29,12 @@ export class Shell {
 
   private pages: Page[] = [];
   private current: Page | null = null;
-  private readonly statusPoller = new Poller(this, () => this.refreshStatus());
+  /** One timer for the status strip and the shown page's refresh(); interval chosen in the top bar. */
+  private readonly poller = new Poller(this, async () => {
+    await this.refreshStatus();
+    await this.current?.refresh?.();
+  });
+  private refreshMs = Number(localStorage.getItem('termiolog.refreshMs') ?? 2000);
   private activeActions = 0;
 
   constructor() {
@@ -45,11 +50,28 @@ export class Shell {
     window.addEventListener('beforeunload', (e) => {
       if (this.pages.some((p) => p.isDirty?.())) e.preventDefault();
     });
+    const refresh = $<HTMLSelectElement>('refresh');
+    refresh.value = String(this.refreshMs);
+    if (refresh.selectedIndex < 0) refresh.value = String((this.refreshMs = 2000));
+    refresh.addEventListener('change', () => {
+      this.refreshMs = Number(refresh.value);
+      localStorage.setItem('termiolog.refreshMs', String(this.refreshMs));
+      this.startPolling();
+    });
     if (!isWebHidSupported()) {
       show('unsupported', true);
       ($('btn-connect') as HTMLButtonElement).disabled = true;
       document.querySelectorAll<HTMLButtonElement>('[data-action="connect"]').forEach((b) => (b.disabled = true));
     }
+  }
+
+  /** Set by the Data page: show samples there (from Live). */
+  showInData: ((loaded: LoadedSamples, label: string) => Promise<void>) | null = null;
+
+  /** Open samples on the Data page. */
+  async openSamples(loaded: LoadedSamples, label: string) {
+    await this.navigate('data');
+    if (this.current?.id === 'data') await this.guard(this.showInData?.(loaded, label) ?? Promise.resolve());
   }
 
   register(pages: Page[]) {
@@ -146,9 +168,9 @@ export class Shell {
     setText('st-temp', temp(r.temperature), tempTone(r.temperature, this.thresholds));
     show('st-hum-wrap', r.humidity !== null);
     if (r.humidity !== null) setText('st-hum', hum(r.humidity));
-    setText('st-alarms', alarmsText(r).replace(' (latched)', ''), hasAlarm(r) ? 'danger' : 'success');
-    setText('st-battery', `${r.batteryPercent} %`, batteryTone(r.batteryPercent));
-    setText('st-recording', isLogging(r) ? 'yes' : 'no', isLogging(r) ? 'success' : null);
+    showAlarms('st-alarms', r, true);
+    showBattery('st-battery', r.batteryPercent);
+    showRecording('st-recording', isLogging(r));
   }
 
   private async connect() {
@@ -193,14 +215,19 @@ export class Shell {
 
     this.updateVisibility();
     if (s.isConnected && !this.wasConnected) {
-      this.statusPoller.start(5000);
+      this.startPolling();
       void this.guard(this.refreshStatus());
       if (this.current) void this.guard(this.current.load());
     } else if (!s.isConnected) {
-      this.statusPoller.stop();
+      this.poller.stop();
       if (s.mode === 'none') this.thresholds = null;
     }
     this.wasConnected = s.isConnected;
+  }
+
+  private startPolling() {
+    if (this.refreshMs > 0 && this.session.isConnected) this.poller.start(this.refreshMs);
+    else this.poller.stop();
   }
 
   private updateVisibility() {

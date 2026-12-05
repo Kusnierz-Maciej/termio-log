@@ -143,6 +143,11 @@ hidden background poll, but a background poll is a valid option for a GUI.
   not applied). A **2 ms** sleep after each report fixed it (1–3 ms: 0 drops in 108 frames;
   `HidSharpTransport.DefaultWritePacing`). A dropped frame just gets no reply, so it is
   detected by the first-byte timeout and resent (register reads/writes are idempotent).
+- **No pause inside a request (WebHID).** In the browser, awaiting each 1-byte `sendReport`
+  let the page render between bytes; a long redraw (the web Service page's protocol log) left a
+  gap mid-frame, and the logger answered nothing to any request while that page was open. The
+  web transport now queues all bytes of a frame at once and awaits them together (verified
+  2026-12-05: Service page stays connected). Chrome needed no extra pacing in either mode.
 - **Max 4 registers per write (function 16).** Longer frames are ignored by the firmware. The
   vendor app writes the 22-word name as 4+4+4+4+4+2; `ModbusClient` chunks automatically.
 - Do **not** try FT260 feature reports (`0xA0`/`0xA1`) — unsupported; this is a custom HID.

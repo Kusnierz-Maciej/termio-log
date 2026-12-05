@@ -5,7 +5,7 @@ import type { LoggedFrame } from '../app/session';
 import { CorrectionMax, CorrectionMin, encodeCorrection, encodeCorrectionNotSet } from '../hal/codec';
 import { linkVerdict, type LinkTestStep } from '../hal/link-test';
 import { toHex } from '../hal/modbus';
-import type { Calibration } from '../hal/models';
+import type { Calibration, LiveReading } from '../hal/models';
 import { ask, toast } from './dialogs';
 import { $, setText, show } from './dom';
 import type { Page } from './page';
@@ -17,6 +17,7 @@ export class ServicePage implements Page {
   readonly icon = 'tools';
   readonly worksDisconnected = true;
   private loaded: Calibration | null = null;
+  private reading: LiveReading | null = null;
   private hasHumidity = false;
   private readonly newTemp = $<HTMLInputElement>('sv-new-temp');
   private readonly newHum = $<HTMLInputElement>('sv-new-hum');
@@ -33,7 +34,11 @@ export class ServicePage implements Page {
       void navigator.clipboard.writeText(shell.session.frames.map(frameLine).join('\n')).then(() => toast('Protocol log copied.')),
     );
     $('sv-log-pause').addEventListener('change', () => this.renderLog());
-    for (const el of [this.newTemp, this.newHum, this.unset]) el.addEventListener('input', () => shell.refreshDirty());
+    for (const el of [this.newTemp, this.newHum, this.unset])
+      el.addEventListener('input', () => {
+        shell.refreshDirty();
+        this.showPreview();
+      });
     shell.session.addEventListener('frames', () => this.scheduleLog());
     shell.session.addEventListener('state', () => this.showCalibrationState());
   }
@@ -47,6 +52,11 @@ export class ServicePage implements Page {
     return this.newTemp.value.trim() !== '' || (this.hasHumidity && this.newHum.value.trim() !== '') || this.unset.checked;
   }
 
+  /** Keeps "Reading now" current at the top bar's refresh rate. */
+  async refresh() {
+    if (this.loaded) await this.readNow();
+  }
+
   async load() {
     const { cal, hasHum } = await this.shell.session.run(async (d) => ({ cal: await d.readCalibration(), hasHum: d.info.hasHumidity }));
     this.loaded = cal;
@@ -55,6 +65,27 @@ export class ServicePage implements Page {
     setText('sv-cur-temp', describe(cal.tempOffset, cal.tempRaw, '°C'));
     setText('sv-cur-hum', describe(cal.humOffset, cal.humRaw, '%RH'));
     this.showCalibrationState();
+    await this.readNow();
+  }
+
+  private async readNow() {
+    this.reading = await this.shell.session.readLive();
+    this.showPreview();
+  }
+
+  /** Reading now, and the same reading with the typed offset in place of the current one. */
+  private showPreview() {
+    const r = this.reading;
+    const cal = this.loaded;
+    const fill = (k: 'temp' | 'hum', now: number | null, current: number | null, input: HTMLInputElement) => {
+      $<HTMLInputElement>(`sv-now-${k}`).value = now === null ? '' : now.toFixed(1);
+      const typed = input.value.trim() === '' ? null : Number(input.value);
+      const next = this.unset.checked ? 0 : typed !== null && !Number.isNaN(typed) ? typed : current ?? 0;
+      $<HTMLInputElement>(`sv-with-${k}`).value = now === null ? '' : (now - (current ?? 0) + next).toFixed(1);
+    };
+    if (!r || !cal) return;
+    fill('temp', r.temperature, cal.tempOffset, this.newTemp);
+    if (this.hasHumidity) fill('hum', r.humidity, cal.humOffset, this.newHum);
   }
 
   revert() {
@@ -62,6 +93,7 @@ export class ServicePage implements Page {
     this.newHum.value = '';
     this.unset.checked = false;
     this.shell.refreshDirty();
+    this.showPreview();
   }
 
   private showCalibrationState() {
@@ -172,11 +204,12 @@ export class ServicePage implements Page {
 
   private renderLog() {
     if ($<HTMLInputElement>('sv-log-pause').checked || $('page-service').classList.contains('d-none')) return;
-    const frames = this.shell.session.frames.slice(-300).reverse();
+    const frames = this.shell.session.frames.slice(-100).reverse();
     $('sv-log-rows').innerHTML = frames
       .map((f) => {
         const tone = f.direction === 'tx' ? '' : f.ok ? 'text-success' : 'text-danger';
-        return `<tr><td class="text-nowrap">${time(f.time)}</td><td>${f.direction === 'tx' ? '→' : '←'}</td><td class="text-break">${toHex(f.bytes)}</td><td class="${tone}">${escape(result(f))}</td></tr>`;
+        const bytes = f.bytes.length ? toHex(f.bytes) : '<span class="text-body-secondary">(nothing)</span>';
+        return `<tr><td class="text-nowrap">${time(f.time)}</td><td>${f.direction === 'tx' ? '→' : '←'}</td><td class="text-break">${bytes}</td><td class="text-nowrap ${tone}">${escape(result(f))}</td></tr>`;
       })
       .join('');
   }
@@ -190,6 +223,6 @@ function describe(value: number | null, raw: number | null | undefined, unit: st
 }
 
 const time = (d: Date) => d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
-const result = (f: LoggedFrame) => (f.direction === 'tx' ? '' : f.ok ? 'CRC OK' : f.error ?? 'failed');
+const result = (f: LoggedFrame) => (f.direction === 'tx' ? '' : f.ok ? 'CRC OK' : (f.error ?? 'failed').replace(/\.$/, ''));
 const frameLine = (f: LoggedFrame) => `${time(f.time)} ${f.direction === 'tx' ? '->' : '<-'} ${toHex(f.bytes)} ${result(f)}`.trim();
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

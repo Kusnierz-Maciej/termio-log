@@ -1,21 +1,19 @@
-// Everything at a glance plus the everyday actions. Refreshes every 5 s while shown.
+// Everything at a glance plus the everyday actions. Refreshes at the top bar's interval.
 // Mirrors the TUI's OverviewScreen.
 
 import { isContinuous, StartMode } from '../hal/models';
 import { formatDateTime, formatDuration, formatTimeSpan, naiveNow } from '../hal/time';
 import * as actions from './actions';
-import { $, alarmsText, batteryTone, hasAlarm, hum, modeText, setText, temp, tempTone } from './dom';
+import { $, hum, modeText, setIconText, setText, showAlarms, showBattery, showRecording, temp, tempTone } from './dom';
 import type { Page } from './page';
-import { Poller, type Shell } from './shell';
+import type { Shell } from './shell';
 
 export class OverviewPage implements Page {
   readonly id = 'overview';
   readonly title = 'Overview';
   readonly icon = 'speedometer2';
-  private readonly poller: Poller;
 
   constructor(private readonly shell: Shell) {
-    this.poller = new Poller(shell, () => this.load());
     const btn = (id: string) => $<HTMLButtonElement>(id);
     btn('ov-start').addEventListener('click', () =>
       void shell.act(btn('ov-start'), async () => {
@@ -27,12 +25,8 @@ export class OverviewPage implements Page {
     btn('ov-reset').addEventListener('click', () => void shell.act(btn('ov-reset'), async () => (await actions.resetAlarms(shell), this.load())));
   }
 
-  shown() {
-    this.poller.start(5000);
-  }
-
-  hidden() {
-    this.poller.stop();
+  refresh() {
+    return this.load();
   }
 
   async load() {
@@ -50,24 +44,26 @@ export class OverviewPage implements Page {
     setText('ov-temp', temp(live.temperature), tempTone(live.temperature, thresholds));
     setText('ov-thresholds', `Alarm below ${temp(thresholds.tempMin)} or above ${temp(thresholds.tempMax)}`);
     setText('ov-hum', live.humidity !== null ? hum(live.humidity) : 'not on this model', live.humidity === null ? 'secondary' : null);
-    setText('ov-alarms', alarmsText(live), hasAlarm(live) ? 'danger' : 'success');
-    setText('ov-battery', `${live.batteryPercent} %`, batteryTone(live.batteryPercent));
+    showAlarms('ov-alarms', live);
+    showBattery('ov-battery', live.batteryPercent);
 
     const now = naiveNow();
     const drift = (clock.getTime() - now.getTime()) / 1000;
-    setText(
+    setIconText(
       'ov-clock',
+      Math.abs(drift) < 3 ? 'check-circle-fill' : 'exclamation-circle-fill',
       `${formatDateTime(clock)} ` +
         (Math.abs(drift) < 3 ? '(matches this computer)' : `(${formatDuration(drift)} ${drift < 0 ? 'behind' : 'ahead of'} this computer)`),
-      Math.abs(drift) < 60 ? null : 'warning',
+      null,
+      Math.abs(drift) < 3 ? 'success' : Math.abs(drift) < 60 ? 'secondary' : 'warning',
     );
 
-    setText(
+    showRecording(
       'ov-recording',
+      config.isLogging,
       config.isLogging
-        ? `yes${config.scheduledStart ? `, since ${formatDateTime(config.scheduledStart, false)}` : ''}, every ${formatTimeSpan(config.intervalSeconds)}`
-        : 'no',
-      config.isLogging ? 'success' : null,
+        ? `${config.scheduledStart ? ` since ${formatDateTime(config.scheduledStart, false)}` : ''}, every ${formatTimeSpan(config.intervalSeconds)}`
+        : '',
     );
     const at = config.scheduledStart;
     setText(

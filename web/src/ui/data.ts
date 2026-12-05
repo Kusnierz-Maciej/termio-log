@@ -5,10 +5,10 @@
 import type { Chart } from 'chart.js';
 import { readCsv, writeCsv } from '../app/csv';
 import type { Sample } from '../hal/models';
-import { formatDateTime, formatTimeSpan } from '../hal/time';
-import { createTimeChart, destroyChart, setAnnotations, type Point } from './charts';
+import { formatDateTime, formatDuration, formatTimeSpan } from '../hal/time';
+import { createOverview, createTimeChart, destroyChart, setAnnotations, type Overview, type Point } from './charts';
 import { askWithInput, toast } from './dialogs';
-import { $, fileStamp, plural, saveFile, setText, show } from './dom';
+import { $, plural, saveFile, setText, show } from './dom';
 import type { Page } from './page';
 import type { LoadedSamples, Shell } from './shell';
 
@@ -25,6 +25,11 @@ export class DataPage implements Page {
   private to = 0;
   private readonly fromInput = $<HTMLInputElement>('dt-from');
   private readonly toInput = $<HTMLInputElement>('dt-to');
+  private readonly nameInput = $<HTMLInputElement>('dt-name');
+  private overview: Overview | null = null;
+  /** Temperature points of the trimmed range, for the overview. */
+  private points: Point[] = [];
+  private showThresholds = localStorage.getItem('termiolog.thresholds') !== 'off';
 
   constructor(private readonly shell: Shell) {
     const download = $<HTMLButtonElement>('dt-download');
@@ -62,6 +67,21 @@ export class DataPage implements Page {
       this.toInput.value = String(this.to);
       this.showTrimLabels();
     });
+    const thr = $<HTMLInputElement>('dt-thr');
+    thr.addEventListener('change', () => {
+      this.showThresholds = thr.checked;
+      localStorage.setItem('termiolog.thresholds', thr.checked ? 'on' : 'off');
+      this.render();
+    });
+    $('dt-zoom-reset').addEventListener('click', () => {
+      this.chart?.resetZoom('none');
+      this.overview?.sync();
+      show('dt-zoom-reset', false);
+    });
+    shell.showInData = async (loaded, label) => {
+      if (this.hasUnsavedEdits() && !(await this.confirmReplace())) return;
+      this.showSamples(loaded, label);
+    };
     this.fromInput.addEventListener('change', () => this.render());
     this.toInput.addEventListener('change', () => this.render());
     $('dt-trim-reset').addEventListener('click', () => {
@@ -71,6 +91,9 @@ export class DataPage implements Page {
   }
 
   shown() {
+    // The thresholds switch is shared with Live.
+    this.showThresholds = localStorage.getItem('termiolog.thresholds') !== 'off';
+    $<HTMLInputElement>('dt-thr').checked = this.showThresholds;
     const connected = this.shell.isConnected;
     $<HTMLButtonElement>('dt-download').disabled = !connected;
     if (!connected) setText('dt-stored', 'Connect the logger to download its samples.', 'secondary');
@@ -100,16 +123,26 @@ export class DataPage implements Page {
     this.abort = new AbortController();
     const signal = this.abort.signal;
     show('dt-cancel', true);
-    show('dt-progress', true);
+    show('dt-progress-wrap', true);
     const bar = $('dt-progress-bar');
     bar.style.width = '0%';
     setText('dt-progress-text', 'starting…');
+    // Time left: from the rate since the first batch (the first one also carries the setup).
+    let firstAt = 0;
+    let firstRead = 0;
     try {
       const result = await this.shell.session.run(async (d) => {
         const samples: Sample[] = [];
         for await (const s of d.download((p) => {
           bar.style.width = `${p.total ? (100 * p.read) / p.total : 100}%`;
-          setText('dt-progress-text', `${p.read.toLocaleString('en')} / ${p.total.toLocaleString('en')}`);
+          const now = performance.now();
+          let left = '';
+          if (!firstAt) [firstAt, firstRead] = [now, p.read];
+          else if (p.read > firstRead) {
+            const seconds = ((now - firstAt) / (p.read - firstRead)) * (p.total - p.read) / 1000;
+            left = p.read < p.total ? ` · about ${formatDuration(Math.max(1, Math.round(seconds)))} left` : '';
+          }
+          setText('dt-progress-text', `${p.read.toLocaleString('en')} / ${p.total.toLocaleString('en')}${left}`);
         }, signal))
           samples.push(s);
         const config = await d.readLoggingConfig();
@@ -169,13 +202,26 @@ export class DataPage implements Page {
   private showSamples(loaded: LoadedSamples, fileName?: string) {
     this.shell.lastSamples = loaded;
     this.fileName = fileName;
+    this.nameInput.value = loaded.meta.measurement || loaded.meta.loggerName;
+    show('dt-zoom-reset', false);
     this.saved = true;
     const n = loaded.samples.length;
     this.fromInput.max = this.toInput.max = String(Math.max(0, n - 1));
+    this.overview?.destroy();
+    this.overview = null;
     destroyChart(this.chart);
     this.chart = null;
     if (n > 0) {
-      this.chart = createTimeChart($<HTMLCanvasElement>('dt-chart'), { humidity: loaded.meta.hasHumidity, decimate: true });
+      const zoomed = () => {
+        show('dt-zoom-reset', true);
+        this.overview?.sync();
+      };
+      this.chart = createTimeChart($<HTMLCanvasElement>('dt-chart'), {
+        humidity: loaded.meta.hasHumidity,
+        decimate: true,
+        onZoom: zoomed,
+      });
+      this.overview = createOverview($<HTMLCanvasElement>('dt-overview'), this.chart, () => this.points, () => show('dt-zoom-reset', true));
       this.chart.options.onClick = (e) => {
         const chart = this.chart;
         if (!chart || e.x === null || e.x === undefined) return;
@@ -240,13 +286,15 @@ export class DataPage implements Page {
     }
 
     if (this.chart) {
-      this.chart.data.datasets[0].data = samples.map((s): Point => ({ x: s.timestamp.getTime(), y: s.temperature }));
+      this.points = samples.map((s): Point => ({ x: s.timestamp.getTime(), y: s.temperature }));
+      this.chart.data.datasets[0].data = [...this.points];
       if (meta.hasHumidity)
         this.chart.data.datasets[1].data = samples.map((s): Point => ({ x: s.timestamp.getTime(), y: s.humidity ?? 0 }));
       const markers = samples
         .filter((s) => notes.has(s.index))
         .map((s) => ({ x: s.timestamp.getTime(), y: s.temperature, label: notes.get(s.index)! }));
-      setAnnotations(this.chart, loaded.thresholds, markers);
+      setAnnotations(this.chart, this.showThresholds ? loaded.thresholds : null, markers);
+      this.overview?.sync();
     }
     this.renderNotes();
 
@@ -350,9 +398,10 @@ export class DataPage implements Page {
     const loaded = this.shell.lastSamples;
     const samples = this.trimmed;
     if (!loaded || samples.length === 0) return;
-    const meta = { ...loaded.meta, start: samples[0].timestamp };
-    const serial = loaded.meta.serialNumber || 'logger';
-    if (await saveFile(`termiolog-${serial}-${fileStamp()}.csv`, writeCsv(meta, samples, loaded.notes), 'text/csv', 'CSV file')) {
+    const measurement = this.nameInput.value.trim();
+    const meta = { ...loaded.meta, start: samples[0].timestamp, measurement };
+    const name = `${fileSafe(measurement || loaded.meta.loggerName || 'termiolog')}-${stamp(samples[0].timestamp)}-${stamp(samples[samples.length - 1].timestamp)}.csv`;
+    if (await saveFile(name, writeCsv(meta, samples, loaded.notes), 'text/csv', 'CSV file')) {
       this.saved = true;
       toast(`Saved ${plural(samples.length, 'sample')}.`, 'success');
     }
@@ -370,4 +419,15 @@ function nearest(samples: readonly Sample[], x: number, from: number, to: number
   }
   if (lo > from && Math.abs(samples[lo - 1].timestamp.getTime() - x) <= Math.abs(samples[lo].timestamp.getTime() - x)) return lo - 1;
   return lo;
+}
+
+/** yyyyMMdd-HHmm of a naive time, for file names. */
+function stamp(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
+}
+
+/** A name usable as a file name on Windows, macOS and Linux. */
+function fileSafe(name: string): string {
+  return name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) || 'termiolog';
 }

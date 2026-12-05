@@ -27,6 +27,18 @@
       <span><span class="text-body-secondary">Recording</span> <span id="st-recording">–</span></span>
       <span><span class="text-body-secondary">Stored</span> <span id="st-stored">–</span></span>
       <span id="st-busy" class="text-body-secondary d-none"><span class="spinner-border spinner-border-sm"></span> working…</span>
+      <span class="ms-auto d-flex align-items-center gap-2">
+        <label for="refresh" class="text-body-secondary"><i class="bi bi-arrow-repeat"></i> Refresh</label>
+        <select id="refresh" class="form-select form-select-sm py-0" style="width: auto">
+          <option value="1000">every 1 s</option>
+          <option value="2000">every 2 s</option>
+          <option value="5000">every 5 s</option>
+          <option value="10000">every 10 s</option>
+          <option value="30000">every 30 s</option>
+          <option value="60000">every minute</option>
+          <option value="0">off</option>
+        </select>
+      </span>
     </div>
   </header>
 
@@ -105,7 +117,6 @@
             <button type="button" class="btn btn-outline-secondary" id="ov-sync"><i class="bi bi-clock"></i> Sync clock</button>
             <button type="button" class="btn btn-outline-secondary" id="ov-reset"><i class="bi bi-bell-slash"></i> Reset alarms</button>
           </div>
-          <p class="small text-body-secondary mt-2 mb-0">Refreshes every 5 seconds while shown.</p>
         </section>
 
         <!-- ===== Live ===== -->
@@ -128,8 +139,35 @@
             </div>
             <div class="col-lg-8">
               <div class="card h-100">
-                <div class="card-header">Last 10 minutes</div>
-                <div class="card-body"><div class="position-relative" style="height: 260px"><canvas id="lv-chart"></canvas></div></div>
+                <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+                  <span class="me-auto">Readings since this page opened</span>
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="lv-thr" checked>
+                    <label class="form-check-label small" for="lv-thr">Thresholds</label>
+                  </div>
+                  <select id="lv-span" class="form-select form-select-sm" style="width: auto" aria-label="Time span">
+                    <option value="60">1 min</option>
+                    <option value="300">5 min</option>
+                    <option value="600">10 min</option>
+                    <option value="1800">30 min</option>
+                    <option value="3600">1 h</option>
+                    <option value="10800">3 h</option>
+                    <option value="21600">6 h</option>
+                    <option value="0">Dynamic (all)</option>
+                  </select>
+                  <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="lv-zoom-reset"><i class="bi bi-zoom-out"></i> Reset zoom</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="lv-clear" title="Forget the readings shown so far"><i class="bi bi-eraser"></i> Clear</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" id="lv-export" title="Open these readings on the Data page, to trim, add notes and save as CSV"><i class="bi bi-filetype-csv"></i> Open in Data</button>
+                </div>
+                <div class="card-body">
+                  <div class="position-relative" style="height: 260px"><canvas id="lv-chart"></canvas></div>
+                  <div class="form-text">Drag across the chart to zoom in on a time range.</div>
+                  <div class="d-flex align-items-center gap-2 mt-2 d-none" id="lv-scroll-wrap">
+                    <input type="range" class="form-range" id="lv-scroll" min="0" max="1000" value="1000" aria-label="Scroll back in time">
+                    <span class="small text-nowrap" id="lv-scroll-text">now</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap d-none" id="lv-follow">Back to now</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -161,7 +199,6 @@
               </div>
             </div>
           </div>
-          <p class="small text-body-secondary mt-2 mb-0">Reads the logger every second while shown.</p>
         </section>
 
         <!-- ===== Recording ===== -->
@@ -183,16 +220,50 @@
                   <label class="btn btn-outline-primary" for="rc-mode-2">Scheduled</label>
                 </div>
               </div>
-              <div class="row g-3 mb-3">
-                <div class="col-sm-6 col-lg-4">
-                  <label class="form-label" for="rc-at">Start at</label>
-                  <input type="datetime-local" step="1" class="form-control" id="rc-at">
-                  <div class="form-text">Logger's clock. Only for Scheduled.</div>
+              <div class="mb-3">
+                <label class="form-label" for="rc-at">Start at</label>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                  <input type="datetime-local" step="1" class="form-control" style="max-width: 16rem" id="rc-at">
+                  <div class="btn-group btn-group-sm flex-wrap" role="group" aria-label="Start time shortcuts" id="rc-at-shortcuts">
+                    <button type="button" class="btn btn-outline-secondary" data-in="600">in 10 min</button>
+                    <button type="button" class="btn btn-outline-secondary" data-in="3600">in 1 h</button>
+                    <button type="button" class="btn btn-outline-secondary" data-at="next-hour">next full hour</button>
+                    <button type="button" class="btn btn-outline-secondary" data-at="tomorrow-8">tomorrow 08:00</button>
+                    <button type="button" class="btn btn-outline-secondary" data-at="monday-8">Monday 08:00</button>
+                  </div>
                 </div>
-                <div class="col-sm-6 col-lg-4">
-                  <label class="form-label" for="rc-interval">Interval</label>
-                  <input type="text" class="form-control font-monospace" id="rc-interval" placeholder="hh:mm:ss">
-                  <div class="form-text">hh:mm:ss, e.g. 00:05:00; d.hh:mm:ss for days.</div>
+                <div class="form-text">The logger's clock. Only for Scheduled; written when you press Apply.</div>
+              </div>
+              <div class="mb-3">
+                <div class="form-label" id="rc-interval-label">Interval</div>
+                <div class="d-flex flex-wrap gap-2 align-items-center" role="group" aria-labelledby="rc-interval-label">
+                  <div class="input-group" style="width: 7.5rem">
+                    <input type="number" min="0" max="194" class="form-control" id="rc-int-d" aria-label="Days">
+                    <span class="input-group-text">d</span>
+                  </div>
+                  <div class="input-group" style="width: 7.5rem">
+                    <input type="number" min="0" max="23" class="form-control" id="rc-int-h" aria-label="Hours">
+                    <span class="input-group-text">h</span>
+                  </div>
+                  <div class="input-group" style="width: 8rem">
+                    <input type="number" min="0" max="59" class="form-control" id="rc-int-m" aria-label="Minutes">
+                    <span class="input-group-text">min</span>
+                  </div>
+                  <div class="input-group" style="width: 7.5rem">
+                    <input type="number" min="0" max="59" class="form-control" id="rc-int-s" aria-label="Seconds">
+                    <span class="input-group-text">s</span>
+                  </div>
+                  <select class="form-select" style="width: auto" id="rc-int-preset" aria-label="Common intervals">
+                    <option value="">Common…</option>
+                    <option value="10">10 s</option>
+                    <option value="30">30 s</option>
+                    <option value="60">1 min</option>
+                    <option value="300">5 min</option>
+                    <option value="600">10 min</option>
+                    <option value="900">15 min</option>
+                    <option value="1800">30 min</option>
+                    <option value="3600">1 h</option>
+                  </select>
                 </div>
               </div>
               <div class="mb-3">
@@ -223,27 +294,39 @@
             <div class="card-header">On the logger</div>
             <div class="card-body">
               <p id="dt-stored" class="mb-2">–</p>
-              <div class="d-flex flex-wrap gap-2 align-items-center">
+              <div class="d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-primary" id="dt-download"><i class="bi bi-download"></i> Download</button>
                 <button type="button" class="btn btn-outline-secondary d-none" id="dt-cancel">Cancel</button>
-                <div class="flex-grow-1" style="min-width: 12rem">
-                  <div class="progress d-none" role="progressbar" id="dt-progress"><div class="progress-bar" id="dt-progress-bar" style="width: 0%"></div></div>
-                </div>
-                <span class="small text-body-secondary" id="dt-progress-text"></span>
+              </div>
+              <div class="mt-3 d-none" id="dt-progress-wrap">
+                <div class="progress" role="progressbar" aria-label="Download progress" id="dt-progress"><div class="progress-bar" id="dt-progress-bar" style="width: 0%"></div></div>
+                <div class="small text-body-secondary mt-1" id="dt-progress-text"></div>
               </div>
             </div>
           </div>
           <div class="card" id="dt-drop">
             <div class="card-header d-flex flex-wrap gap-2 align-items-center">
               <span class="me-auto">Samples</span>
-              <button type="button" class="btn btn-sm btn-primary" id="dt-save" disabled><i class="bi bi-filetype-csv"></i> Save CSV</button>
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="dt-thr" checked>
+                <label class="form-check-label small" for="dt-thr">Thresholds</label>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="dt-zoom-reset"><i class="bi bi-zoom-out"></i> Reset zoom</button>
+              <div class="input-group input-group-sm" style="width: 22rem">
+                <label class="input-group-text" for="dt-name">Measurement</label>
+                <input type="text" class="form-control" id="dt-name" placeholder="name for the file">
+                <button type="button" class="btn btn-primary" id="dt-save" disabled><i class="bi bi-filetype-csv"></i> Save CSV</button>
+              </div>
               <label class="btn btn-sm btn-outline-secondary mb-0"><i class="bi bi-folder2-open"></i> Open CSV…<input type="file" accept=".csv,text/csv" class="d-none" id="dt-open"></label>
             </div>
             <div class="card-body">
               <p id="dt-summary" class="text-body-secondary">Download from the logger, or open a saved CSV file (you can also drop it here).</p>
-              <div class="position-relative d-none" style="height: 360px" id="dt-chart-wrap"><canvas id="dt-chart"></canvas></div>
+              <div class="d-none" id="dt-chart-wrap">
+                <div class="position-relative" style="height: 360px"><canvas id="dt-chart"></canvas></div>
+                <div class="position-relative mt-1" style="height: 70px" title="Whole recording: drag the box to move, or drag elsewhere to pick a range"><canvas id="dt-overview"></canvas></div>
+              </div>
               <div id="dt-edit" class="d-none mt-3">
-                <p class="small text-body-secondary mb-2">Click the chart to add a note at that time, or to trim the start or end there.
+                <p class="small text-body-secondary mb-2">Drag across the chart to zoom in; the small chart under it shows the whole recording, with a box you can drag. Click the chart to add a note at that time, or to trim the start or end there.
                   Save CSV keeps the trimmed range, with the notes in a <em>Note</em> column.</p>
                 <div class="row g-3">
                   <div class="col-md-6">
@@ -314,8 +397,8 @@
                 <div class="card-body">
                   <dl class="row mb-0">
                     <dt class="col-sm-3 fw-normal text-body-secondary">Serial</dt><dd class="col-sm-9 font-monospace" id="dv-serial">–</dd>
-                    <dt class="col-sm-3 fw-normal text-body-secondary">Type</dt><dd class="col-sm-9 font-monospace" id="dv-type">–</dd>
-                    <dt class="col-sm-3 fw-normal text-body-secondary">Firmware</dt><dd class="col-sm-9" id="dv-firmware">–</dd>
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Model</dt><dd class="col-sm-9 font-monospace" id="dv-type">–</dd>
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Hardware revision</dt><dd class="col-sm-9" id="dv-firmware">–</dd>
                     <dt class="col-sm-3 fw-normal text-body-secondary">Produced</dt><dd class="col-sm-9" id="dv-produced">–</dd>
                     <dt class="col-sm-3 fw-normal text-body-secondary">Activated</dt><dd class="col-sm-9" id="dv-activated">–</dd>
                     <dt class="col-sm-3 fw-normal text-body-secondary">Sensors</dt><dd class="col-sm-9" id="dv-sensors">–</dd>
@@ -344,21 +427,37 @@
                 before you change them: the logger keeps no other copy, so your note is the only way back.</div>
               <div id="sv-cal-off" class="text-body-secondary d-none">Connect the logger to see the calibration.</div>
               <div id="sv-cal-on">
-                <dl class="row">
-                  <dt class="col-sm-3 fw-normal text-body-secondary">Temperature now</dt><dd class="col-sm-9" id="sv-cur-temp">–</dd>
-                  <dt class="col-sm-3 fw-normal text-body-secondary sv-hum">Humidity now</dt><dd class="col-sm-9 sv-hum" id="sv-cur-hum">–</dd>
-                </dl>
-                <div class="row g-3">
-                  <div class="col-sm-6 col-lg-3">
-                    <label class="form-label" for="sv-new-temp">New temperature (°C)</label>
+                <div class="row g-2 align-items-end mb-2">
+                  <div class="col-12 small text-body-secondary">Temperature: offset now <span id="sv-cur-temp">–</span></div>
+                  <div class="col-sm-4 col-lg-3">
+                    <label class="form-label small mb-1" for="sv-now-temp">Reading now (°C)</label>
+                    <input type="text" class="form-control" id="sv-now-temp" readonly tabindex="-1">
+                  </div>
+                  <div class="col-sm-4 col-lg-3">
+                    <label class="form-label small mb-1" for="sv-new-temp">New offset (°C)</label>
                     <input type="number" step="0.1" min="-10" max="10" class="form-control" id="sv-new-temp" placeholder="keep">
                   </div>
-                  <div class="col-sm-6 col-lg-3 sv-hum">
-                    <label class="form-label" for="sv-new-hum">New humidity (%RH)</label>
-                    <input type="number" step="0.1" min="-10" max="10" class="form-control" id="sv-new-hum" placeholder="keep">
+                  <div class="col-sm-4 col-lg-3">
+                    <label class="form-label small mb-1" for="sv-with-temp">With the new offset (°C)</label>
+                    <input type="text" class="form-control" id="sv-with-temp" readonly tabindex="-1">
                   </div>
                 </div>
-                <div class="form-text">−10 to 10; leave empty to keep.</div>
+                <div class="row g-2 align-items-end mb-2 sv-hum">
+                  <div class="col-12 small text-body-secondary">Humidity: offset now <span id="sv-cur-hum">–</span></div>
+                  <div class="col-sm-4 col-lg-3">
+                    <label class="form-label small mb-1" for="sv-now-hum">Reading now (%RH)</label>
+                    <input type="text" class="form-control" id="sv-now-hum" readonly tabindex="-1">
+                  </div>
+                  <div class="col-sm-4 col-lg-3">
+                    <label class="form-label small mb-1" for="sv-new-hum">New offset (%RH)</label>
+                    <input type="number" step="0.1" min="-10" max="10" class="form-control" id="sv-new-hum" placeholder="keep">
+                  </div>
+                  <div class="col-sm-4 col-lg-3">
+                    <label class="form-label small mb-1" for="sv-with-hum">With the new offset (%RH)</label>
+                    <input type="text" class="form-control" id="sv-with-hum" readonly tabindex="-1">
+                  </div>
+                </div>
+                <div class="form-text">Offsets −10 to 10; leave empty to keep. The reading already includes the offset now, so "with the new offset" swaps it for the new one.</div>
                 <div class="form-check mt-2">
                   <input class="form-check-input" type="checkbox" id="sv-unset">
                   <label class="form-check-label" for="sv-unset">Return to "not set", as from the factory</label>
@@ -404,10 +503,10 @@
               <button type="button" class="btn btn-sm btn-outline-secondary" id="sv-log-clear">Clear</button>
             </div>
             <div class="card-body">
-              <p class="small text-body-secondary mb-2">The last 1000 Modbus frames: sent (→) and received (←), with the CRC check.</p>
+              <p class="small text-body-secondary mb-2">The latest 100 Modbus frames, newest first: sent (→) and received (←), with the CRC check. Copy takes all of the last 1000.</p>
               <div class="overflow-auto" style="max-height: 24rem">
                 <table class="table table-sm font-monospace small mb-0">
-                  <thead class="sticky-top"><tr><th>Time</th><th></th><th>Bytes</th><th>Result</th></tr></thead>
+                  <thead class="sticky-top"><tr><th class="text-nowrap">Time</th><th></th><th class="w-100">Bytes</th><th class="text-nowrap">Result</th></tr></thead>
                   <tbody id="sv-log-rows"></tbody>
                 </table>
               </div>

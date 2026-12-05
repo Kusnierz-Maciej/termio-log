@@ -7,7 +7,7 @@ import { Reg } from '../hal/reg';
 import { formatDate, formatDateTime, formatDuration, formatRoundTrip, formatTimeSpan, naiveNow, parseNaive, toInputValue } from '../hal/time';
 import * as actions from './actions';
 import { toast } from './dialogs';
-import { $, fileStamp, modeText, saveFile, setText } from './dom';
+import { $, fileStamp, modeText, saveFile, setIconText, setText, showYesNo } from './dom';
 import type { Page } from './page';
 import type { Shell } from './shell';
 
@@ -57,10 +57,11 @@ export class DevicePage implements Page {
     this.edited();
 
     setText('dv-serial', info.serialNumber);
-    setText('dv-type', `0x${info.deviceType.toString(16).toUpperCase().padStart(4, '0')}`);
-    setText('dv-firmware', String(info.firmwareVersion));
+    // As the vendor app shows them: model 0x0310 as "0310", reg 22 = 286 (0x011E) as "1:30".
+    setText('dv-type', info.deviceType.toString(16).toUpperCase().padStart(4, '0'));
+    setText('dv-firmware', `${info.firmwareVersion >> 8}:${info.firmwareVersion & 0xff}`);
     setText('dv-produced', info.productionDate ? formatDate(info.productionDate) : '–');
-    setText('dv-activated', info.isActivated ? `yes${info.activationDate ? `, ${formatDate(info.activationDate)}` : ''}` : 'no');
+    showYesNo('dv-activated', info.isActivated, info.isActivated ? `yes${info.activationDate ? `, ${formatDate(info.activationDate)}` : ''}` : 'no');
     setText('dv-sensors', info.hasHumidity ? 'temperature and humidity' : 'temperature only');
   }
 
@@ -82,11 +83,13 @@ export class DevicePage implements Page {
     setText('dv-computer-clock', formatDateTime(now));
     if (this.drift === null) return;
     const s = this.drift / 1000;
-    setText(
+    setIconText(
       'dv-logger-clock',
+      Math.abs(s) < 3 ? 'check-circle-fill' : 'exclamation-circle-fill',
       `${formatDateTime(new Date(now.getTime() + this.drift))} ` +
         (Math.abs(s) < 3 ? '(matches)' : `(${formatDuration(s)} ${s < 0 ? 'behind' : 'ahead'})`),
-      Math.abs(s) < 60 ? 'success' : 'warning',
+      null,
+      Math.abs(s) < 3 ? 'success' : Math.abs(s) < 60 ? 'secondary' : 'warning',
     );
   }
 

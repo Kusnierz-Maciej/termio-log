@@ -2,9 +2,12 @@
 // estimate that follows the edits. Locked while recording. Mirrors the TUI's RecordingScreen.
 
 import { type LoggingConfig, MemoryFullPolicy, StartMode } from '../hal/models';
-import { formatDateTime, formatDuration, formatTimeSpan, naive, naiveNow, parseNaive, parseTimeSpan, toInputValue } from '../hal/time';
+import { formatDateTime, formatDuration, formatTimeSpan, naive, naiveNow, parseNaive, toInputValue } from '../hal/time';
+
+/** The interval is stored as seconds × 256 in 32 bits: at most 2^24 − 1 s (about 194 days). */
+const MaxIntervalSeconds = 0xffffff;
 import * as actions from './actions';
-import { $, plural, setText } from './dom';
+import { $, plural, setText, showRecording } from './dom';
 import type { Page } from './page';
 import type { Shell } from './shell';
 
@@ -15,7 +18,8 @@ export class RecordingPage implements Page {
   private loaded: LoggingConfig | null = null;
   private maxSamples = 0;
   private readonly at = $<HTMLInputElement>('rc-at');
-  private readonly interval = $<HTMLInputElement>('rc-interval');
+  /** Interval as days / hours / minutes / seconds fields. */
+  private readonly parts = ['rc-int-d', 'rc-int-h', 'rc-int-m', 'rc-int-s'].map((id) => $<HTMLInputElement>(id));
 
   constructor(private readonly shell: Shell) {
     const btn = (id: string) => $<HTMLButtonElement>(id);
@@ -27,8 +31,20 @@ export class RecordingPage implements Page {
       }),
     );
     btn('rc-stop').addEventListener('click', () => void shell.act(btn('rc-stop'), async () => (await actions.stop(shell), this.load())));
-    for (const el of document.querySelectorAll('#rc-mode input, #rc-full input, #rc-at, #rc-interval'))
+    for (const el of document.querySelectorAll('#rc-mode input, #rc-full input, #rc-at, #rc-int-d, #rc-int-h, #rc-int-m, #rc-int-s'))
       el.addEventListener('input', () => this.edited());
+    const preset = $<HTMLSelectElement>('rc-int-preset');
+    preset.addEventListener('change', () => {
+      if (preset.value) this.intervalSeconds = Number(preset.value);
+      preset.value = '';
+      this.edited();
+    });
+    // Shortcuts fill in the start time; nothing is written before Apply.
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#rc-at-shortcuts button'))
+      b.addEventListener('click', () => {
+        this.at.value = toInputValue(shortcut(b.dataset));
+        this.edited();
+      });
   }
 
   private get mode(): StartMode {
@@ -44,13 +60,25 @@ export class RecordingPage implements Page {
     $<HTMLInputElement>(`rc-full-${p}`).checked = true;
   }
 
+  /** Seconds from the four fields; null when they don't make a valid interval. */
+  private get intervalSeconds(): number | null {
+    const [d, h, m, sec] = this.parts.map((p) => (p.value.trim() === '' ? 0 : Number(p.value)));
+    if ([d, h, m, sec].some((v) => !Number.isInteger(v) || v < 0) || h > 23 || m > 59 || sec > 59) return null;
+    const total = d * 86400 + h * 3600 + m * 60 + sec;
+    return total > 0 && total <= MaxIntervalSeconds ? total : null;
+  }
+  private set intervalSeconds(total: number) {
+    const v = [Math.floor(total / 86400), Math.floor((total % 86400) / 3600), Math.floor((total % 3600) / 60), total % 60];
+    this.parts.forEach((p, i) => (p.value = String(v[i])));
+  }
+
   isDirty() {
     const c = this.loaded;
     if (!c || c.isLogging) return false;
     return (
       this.mode !== c.startMode ||
       this.memoryFull !== c.memoryFull ||
-      this.interval.value.trim() !== formatTimeSpan(c.intervalSeconds) ||
+      this.intervalSeconds !== c.intervalSeconds ||
       (this.mode === StartMode.Scheduled && parseNaive(this.at.value)?.getTime() !== defaultAt(c).getTime())
     );
   }
@@ -63,13 +91,11 @@ export class RecordingPage implements Page {
     });
     this.loaded = config;
     this.maxSamples = max;
-    setText(
-      'rc-status',
-      config.isLogging ? `yes${config.scheduledStart ? `, since ${formatDateTime(config.scheduledStart)}` : ''}` : 'no',
-      config.isLogging ? 'success' : null,
-    );
+    showRecording('rc-status', config.isLogging, config.isLogging && config.scheduledStart ? ` since ${formatDateTime(config.scheduledStart)}` : '');
     setText('rc-stored', `${plural(stored, 'sample')} of ${max.toLocaleString('en')}`);
-    for (const el of document.querySelectorAll<HTMLInputElement>('#rc-mode input, #rc-full input, #rc-interval'))
+    for (const el of document.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      '#rc-mode input, #rc-full input, #rc-int-d, #rc-int-h, #rc-int-m, #rc-int-s, #rc-int-preset',
+    ))
       el.disabled = config.isLogging;
     $<HTMLButtonElement>('rc-apply').disabled = config.isLogging;
     this.revert();
@@ -80,14 +106,16 @@ export class RecordingPage implements Page {
     if (!c) return;
     this.mode = c.startMode;
     this.memoryFull = c.memoryFull;
-    this.interval.value = formatTimeSpan(c.intervalSeconds);
+    this.intervalSeconds = c.intervalSeconds;
     this.at.value = toInputValue(defaultAt(c));
     this.edited();
   }
 
   private edited() {
     const c = this.loaded;
-    this.at.disabled = !(this.mode === StartMode.Scheduled && c && !c.isLogging);
+    const scheduled = this.mode === StartMode.Scheduled && !!c && !c.isLogging;
+    this.at.disabled = !scheduled;
+    document.querySelectorAll<HTMLButtonElement>('#rc-at-shortcuts button').forEach((b) => (b.disabled = !scheduled));
     this.updateEstimate();
     this.shell.refreshDirty();
   }
@@ -103,11 +131,11 @@ export class RecordingPage implements Page {
       c.isLogging ? 'warning' : null,
     );
     const est = $('rc-estimate');
-    const seconds = parseTimeSpan(this.interval.value);
-    this.interval.classList.toggle('is-invalid', !seconds);
+    const seconds = this.intervalSeconds;
+    for (const p of this.parts) p.classList.toggle('is-invalid', !seconds);
     if (!seconds) {
       est.className = 'alert alert-danger mb-2';
-      est.textContent = 'Interval: use hh:mm:ss, e.g. 00:05:00 (or d.hh:mm:ss).';
+      est.textContent = 'Interval: give at least one second (hours up to 23, minutes and seconds up to 59).';
       return;
     }
     est.className = 'alert alert-secondary mb-2';
@@ -123,8 +151,8 @@ export class RecordingPage implements Page {
   private async apply() {
     const current = this.loaded;
     if (!current || !this.isDirty()) return;
-    const seconds = parseTimeSpan(this.interval.value);
-    if (!seconds) throw new RangeError(`"${this.interval.value}" is not an interval. Use hh:mm:ss, e.g. 00:05:00.`);
+    const seconds = this.intervalSeconds;
+    if (!seconds) throw new RangeError('The interval is not valid: give at least one second.');
     const m = this.mode;
     const policy = this.memoryFull;
     let at: Date | null = null;
@@ -157,4 +185,16 @@ function defaultAt(c: LoggingConfig): Date {
   if (c.startMode === StartMode.Scheduled && c.scheduledStart) return c.scheduledStart;
   const now = naiveNow();
   return naive(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate() + 1, 8);
+}
+
+/** A start time from a shortcut button: data-in = seconds from now, data-at = a named time. */
+function shortcut(data: DOMStringMap): Date {
+  const now = naiveNow();
+  const y = now.getUTCFullYear();
+  const mo = now.getUTCMonth() + 1;
+  const d = now.getUTCDate();
+  if (data.in) return new Date(Math.ceil((now.getTime() + Number(data.in) * 1000) / 60000) * 60000); // whole minute
+  if (data.at === 'next-hour') return naive(y, mo, d, now.getUTCHours() + 1);
+  if (data.at === 'monday-8') return naive(y, mo, d + (((8 - now.getUTCDay()) % 7) || 7), 8);
+  return naive(y, mo, d + 1, 8); // tomorrow-8
 }

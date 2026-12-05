@@ -9,6 +9,8 @@ export interface Page {
   readonly worksDisconnected?: boolean;
   /** Read what the page shows from the logger. Called when shown and after reconnecting. */
   load(): Promise<void>;
+  /** Called on every tick of the refresh interval (top bar) while shown and connected. */
+  refresh?(): Promise<void>;
   shown?(): void;
   hidden?(): void;
   /** Edits not yet written to the logger. */
