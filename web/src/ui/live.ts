@@ -62,7 +62,7 @@ export class LivePage implements Page {
     $('lv-zoom-reset').addEventListener('click', () => this.resetZoom());
     $('lv-clear').addEventListener('click', () => {
       this.resetSeries();
-      setText('lv-range', '–');
+      for (const id of ['lv-min', 'lv-max', 'lv-for']) setText(id, '–');
     });
     $('lv-export').addEventListener('click', () => this.openInData());
     const reset = $<HTMLButtonElement>('lv-reset');
@@ -70,7 +70,30 @@ export class LivePage implements Page {
     const apply = $<HTMLButtonElement>('lv-apply');
     apply.addEventListener('click', () => void shell.act(apply, () => this.apply()));
     $('lv-revert').addEventListener('click', () => this.revert());
-    for (const i of this.inputs) i.addEventListener('input', () => this.edited());
+    for (const i of this.inputs) {
+      i.addEventListener('input', () => this.edited());
+      // Always one decimal, the logger's resolution: -1 becomes -1.0.
+      i.addEventListener('change', () => {
+        if (i.value.trim() !== '' && !Number.isNaN(Number(i.value))) i.value = fmt(Math.round(Number(i.value) * 10) / 10);
+        this.edited();
+      });
+    }
+    const limits = [ThresholdLimits.TempMin, ThresholdLimits.TempMax, ThresholdLimits.HumMin, ThresholdLimits.HumMax];
+    this.inputs.forEach((i, n) => {
+      i.min = String(n < 2 ? limits[0] : limits[2]);
+      i.max = String(n < 2 ? limits[1] : limits[3]);
+    });
+    // − and + change a value by 0.1, within the logger's limits.
+    document.querySelectorAll<HTMLButtonElement>('.lv-step').forEach((b) =>
+      b.addEventListener('click', () => {
+        const i = $<HTMLInputElement>(b.dataset.for!);
+        const v = i.value.trim() === '' ? 0 : Number(i.value);
+        if (Number.isNaN(v)) return;
+        const next = Math.round(v * 10 + Number(b.dataset.step)) / 10;
+        i.value = fmt(Math.min(Number(i.max || Infinity), Math.max(Number(i.min || -Infinity), next)));
+        this.edited();
+      }),
+    );
     // A page restored from the browser's back/forward cache starts a fresh series too.
     window.addEventListener('pageshow', (e) => {
       if (e.persisted) this.resetSeries();
@@ -113,13 +136,9 @@ export class LivePage implements Page {
     show('lv-hum', hasHum);
     for (const i of this.inputs) i.disabled = this.locked;
     ($('lv-apply') as HTMLButtonElement).disabled = this.locked;
-    setText(
-      'lv-note',
-      this.locked
-        ? 'Recording is running: stop it to change the thresholds (the vendor app locks them too).'
-        : `Temperature ${ThresholdLimits.TempMin} to ${ThresholdLimits.TempMax} °C. Apply writes them to the logger.`,
-      this.locked ? 'warning' : null,
-    );
+    // The ranges are in the ⓘ popover; only the lock needs saying here.
+    setText('lv-note', this.locked ? 'Recording is running: stop it to change the thresholds (the vendor app locks them too).' : '', 'warning');
+    document.querySelectorAll<HTMLButtonElement>('.lv-step').forEach((b) => (b.disabled = this.locked));
     this.ensureChart();
     this.revert();
     await this.poll();
@@ -147,7 +166,9 @@ export class LivePage implements Page {
     showAlarms('lv-alarms', r);
     this.seenMin = Math.min(this.seenMin ?? r.temperature, r.temperature);
     this.seenMax = Math.max(this.seenMax ?? r.temperature, r.temperature);
-    setText('lv-range', `${this.seenMin.toFixed(1)} to ${this.seenMax.toFixed(1)} °C over ${formatDuration((Date.now() - this.seenSince) / 1000)}`);
+    setText('lv-min', temp(this.seenMin));
+    setText('lv-max', temp(this.seenMax));
+    setText('lv-for', formatDuration((Date.now() - this.seenSince) / 1000));
     const now = naiveNow();
     setText('lv-updated', formatTime(now));
 

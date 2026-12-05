@@ -4,9 +4,13 @@
 //
 // Notes (markers set on the chart) go in an extra last column, "Note", written only when there are
 // any; it is empty on most lines. The CLI/TUI reader finds the columns by name and ignores it.
+//
+// "Custom" formats are for spreadsheets: another column separator, decimal comma, timestamps
+// Excel recognises, a UTF-8 byte-order mark. readCsv reads those back; the CLI reads only the
+// default format.
 
 import type { Sample } from '../hal/models';
-import { formatRoundTrip, formatTimeSpan, parseNaive, parseTimeSpan } from '../hal/time';
+import { formatIso, formatTimeSpan, parseNaive, parseTimeSpan } from '../hal/time';
 
 export interface ExportMetadata {
   loggerName: string;
@@ -23,7 +27,47 @@ export interface ExportMetadata {
 /** Notes by sample index (Sample.index). */
 export type Notes = ReadonlyMap<number, string>;
 
-export function writeCsv(meta: ExportMetadata, samples: readonly Sample[], notes: Notes = new Map()): string {
+export interface CsvFormat {
+  separator: ',' | ';' | '\t';
+  decimal: '.' | ',';
+  /** iso: 2026-12-05T01:00:00 (the CLI's); spreadsheet: 2026-12-05 01:00:00. */
+  timestamps: 'iso' | 'spreadsheet';
+  /** Start with a UTF-8 byte-order mark, so Excel reads letters like ą and ° correctly. */
+  bom: boolean;
+}
+
+/** The CLI's format. */
+export const DefaultCsvFormat: CsvFormat = { separator: ',', decimal: '.', timestamps: 'iso', bom: false };
+
+export const CsvPresets = {
+  iso: DefaultCsvFormat,
+  /** Excel with a comma decimal separator (e.g. Polish, German): columns split on ';'. */
+  'excel-comma': { separator: ';', decimal: ',', timestamps: 'spreadsheet', bom: true },
+  /** Excel with a dot decimal separator (e.g. English). */
+  'excel-dot': { separator: ',', decimal: '.', timestamps: 'spreadsheet', bom: true },
+} satisfies Record<string, CsvFormat>;
+
+/** The preset a format equals, or null for a hand-made one. */
+export function presetOf(f: CsvFormat): keyof typeof CsvPresets | null {
+  for (const [name, p] of Object.entries(CsvPresets))
+    if (p.separator === f.separator && p.decimal === f.decimal && p.timestamps === f.timestamps && p.bom === f.bom)
+      return name as keyof typeof CsvPresets;
+  return null;
+}
+
+/** A separator and a decimal separator that are the same would make the numbers unreadable. */
+export const isValidFormat = (f: CsvFormat) => f.separator !== f.decimal;
+
+export function writeCsv(
+  meta: ExportMetadata,
+  samples: readonly Sample[],
+  notes: Notes = new Map(),
+  format: CsvFormat = DefaultCsvFormat,
+): string {
+  if (!isValidFormat(format)) throw new RangeError('The column separator and the decimal separator must differ.');
+  const sep = format.separator;
+  const time = (d: Date) => (format.timestamps === 'iso' ? formatIso(d) : formatIso(d).replace('T', ' '));
+  const num = (v: number) => (format.decimal === ',' ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
   const withNotes = samples.some((s) => notes.get(s.index));
   const lines = [
     ...(meta.measurement ? [`# Measurement: ${meta.measurement.replace(/[\r\n]+/g, ' ')}`] : []),
@@ -31,26 +75,26 @@ export function writeCsv(meta: ExportMetadata, samples: readonly Sample[], notes
     `# Serial: ${meta.serialNumber}`,
     `# Firmware: ${meta.firmwareVersion}`,
   ];
-  if (meta.start) lines.push(`# Start: ${formatRoundTrip(meta.start)}`);
+  if (meta.start) lines.push(`# Start: ${time(meta.start)}`);
   lines.push(`# Interval: ${formatTimeSpan(meta.intervalSeconds)}`);
-  lines.push(['Index', 'Timestamp', 'Temperature', ...(meta.hasHumidity ? ['Humidity'] : []), ...(withNotes ? ['Note'] : [])].join(','));
+  lines.push(['Index', 'Timestamp', 'Temperature', ...(meta.hasHumidity ? ['Humidity'] : []), ...(withNotes ? ['Note'] : [])].join(sep));
   for (const s of samples) {
-    let line = `${s.index},${formatRoundTrip(s.timestamp)},${s.temperature.toFixed(1)}`;
-    if (meta.hasHumidity) line += `,${(s.humidity ?? 0).toFixed(1)}`;
-    if (withNotes) line += `,${field(notes.get(s.index) ?? '')}`;
-    lines.push(line);
+    const f = [String(s.index), time(s.timestamp), num(s.temperature)];
+    if (meta.hasHumidity) f.push(num(s.humidity ?? 0));
+    if (withNotes) f.push(field(notes.get(s.index) ?? '', sep));
+    lines.push(f.join(sep));
   }
-  return lines.join('\r\n') + '\r\n';
+  return (format.bom ? '\uFEFF' : '') + lines.join('\r\n') + '\r\n';
 }
 
-/** Quote a field that holds a comma or quote; line breaks become spaces (one sample per line). */
-function field(value: string): string {
+/** Quote a field that holds the separator or a quote; line breaks become spaces (one sample per line). */
+function field(value: string, sep: string): string {
   const v = value.replace(/[\r\n]+/g, ' ');
-  return /[",]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  return v.includes(sep) || v.includes('"') ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
 /** Split one CSV line, honouring "quoted, fields" with "" for a quote. */
-function splitLine(line: string): string[] {
+function splitLine(line: string, sep = ','): string[] {
   const out: string[] = [];
   let cur = '';
   let quoted = false;
@@ -61,7 +105,7 @@ function splitLine(line: string): string[] {
       else if (c === '"') quoted = false;
       else cur += c;
     } else if (c === '"') quoted = true;
-    else if (c === ',') out.push(cur), (cur = '');
+    else if (c === sep) out.push(cur), (cur = '');
     else cur += c;
   }
   out.push(cur);
@@ -73,7 +117,8 @@ export class CsvFormatError extends Error {
 }
 
 /**
- * Read a file written by writeCsv (or the CLI). Missing header lines leave defaults; a sample
+ * Read a file written by writeCsv in any format (or by the CLI). The column separator is taken
+ * from the column header line; with ';' or a tab, numbers may use a decimal comma. Missing header lines leave defaults; a sample
  * line that does not parse is an error with its line number, so a damaged file is never shown
  * as if it were complete.
  */
@@ -89,6 +134,8 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
   let noteCol = -1;
   const samples: Sample[] = [];
   const notes = new Map<number, string>();
+  let sep = ',';
+  const number = (v: string) => (v.trim() === '' ? Number.NaN : Number(sep === ',' ? v : v.replace(',', '.')));
 
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   lines.forEach((line, i) => {
@@ -107,7 +154,12 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       else if (key === 'Interval') interval = parseTimeSpan(value) ?? 0;
       return;
     }
-    const f = splitLine(line);
+    if (hasHumidity === null) {
+      // The character after "Index" is the column separator.
+      const after = /^\s*index(.)/i.exec(line)?.[1];
+      if (after === ';' || after === '\t') sep = after;
+    }
+    const f = splitLine(line, sep);
     if (hasHumidity === null) {
       if (f[0].trim().toLowerCase() !== 'index')
         throw new CsvFormatError(`Line ${lineNo}: expected the column header (Index,Timestamp,Temperature...), found "${line}".`);
@@ -121,12 +173,12 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
     if (f.length < Math.max(3, humCol + 1)) throw bad();
     const index = Number(f[0]);
     const time = parseNaive(f[1].replace(/"/g, ''));
-    const temp = Number(f[2]);
-    if (!Number.isInteger(index) || !time || f[2].trim() === '' || Number.isNaN(temp)) throw bad();
+    const temp = number(f[2]);
+    if (!Number.isInteger(index) || !time || Number.isNaN(temp)) throw bad();
     let hum: number | null = null;
     if (hasHumidity) {
-      hum = Number(f[humCol]);
-      if (f[humCol].trim() === '' || Number.isNaN(hum)) throw bad();
+      hum = number(f[humCol]);
+      if (Number.isNaN(hum)) throw bad();
     }
     samples.push({ index, timestamp: time, temperature: temp, humidity: hum });
     const note = noteCol >= 0 ? (f[noteCol] ?? '').trim() : '';

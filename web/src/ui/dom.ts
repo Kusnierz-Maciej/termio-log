@@ -7,6 +7,7 @@ import {
   wentAboveMax,
   wentBelowMin,
 } from '../hal/models';
+import { formatDuration } from '../hal/time';
 
 export function $<T extends HTMLElement = HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -53,10 +54,50 @@ export function showRecording(target: string | HTMLElement, recording: boolean, 
   else setIconText(target, 'stop-circle', `Stopped${detail}`, 'secondary');
 }
 
-/** Alarms: green check when none, red warning with the arrows when latched. */
-export function showAlarms(target: string | HTMLElement, r: LiveReading, short = false) {
-  if (!hasAlarm(r)) setIconText(target, 'check-circle-fill', 'none', null, 'success');
-  else setIconText(target, 'exclamation-triangle-fill', short ? alarmsText(r).replace(' (latched)', '') : alarmsText(r), 'danger');
+/**
+ * Alarms as icons: a warning sign and an arrow up (above max) and/or down (below min), the same
+ * size as the text around them; the words are in the tooltip.
+ */
+export function showAlarms(target: string | HTMLElement, r: LiveReading) {
+  const el = typeof target === 'string' ? $(target) : target;
+  if (!hasAlarm(r)) {
+    setIconText(el, 'check-circle-fill', 'none', null, 'success');
+    el.removeAttribute('title');
+    return;
+  }
+  const icon = (name: string) => Object.assign(document.createElement('i'), { className: `bi bi-${name} me-1` });
+  el.replaceChildren(
+    icon('exclamation-triangle-fill'),
+    ...(wentAboveMax(r) ? [icon('arrow-up-circle')] : []),
+    ...(wentBelowMin(r) ? [icon('arrow-down-circle')] : []),
+  );
+  el.classList.remove(...Tones);
+  el.classList.add('text-danger');
+  el.title = alarmsText(r);
+  el.setAttribute('aria-label', alarmsText(r));
+}
+
+/** A tooltip on the icon setIconText put in an element. */
+export function setIconTitle(target: string | HTMLElement, title: string) {
+  const i = (typeof target === 'string' ? $(target) : target).querySelector('i');
+  if (i) {
+    i.title = title;
+    i.setAttribute('aria-label', title);
+    i.removeAttribute('aria-hidden');
+  }
+}
+
+/**
+ * The logger's clock with an icon for how far it is from this computer: a green check within
+ * 3 s, a grey mark up to 10 s, red beyond; the difference is the icon's tooltip.
+ */
+export function showClock(target: string, text: string, driftSeconds: number, iconAfter = false) {
+  const d = Math.abs(driftSeconds);
+  setIconText(target, d < 3 ? 'check-circle-fill' : 'exclamation-circle-fill', text, null, d < 3 ? 'success' : d <= 10 ? 'secondary' : 'danger', iconAfter);
+  setIconTitle(
+    target,
+    d < 3 ? 'Matches this computer' : `${formatDuration(driftSeconds)} ${driftSeconds < 0 ? 'behind' : 'ahead of'} this computer`,
+  );
 }
 
 /** Battery: icon by level, coloured like the TUI (red < 20 %, yellow < 50 %). */

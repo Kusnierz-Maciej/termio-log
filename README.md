@@ -85,8 +85,9 @@ as in the CLI. `termiolog-tui --mock` runs it against a simulated logger.
 
 A single web page does the same as the TUI, with nothing to install. It talks to the logger
 through the browser's **WebHID**, so it works in desktop **Chrome, Edge, Opera or Brave**, not in
-Safari or Firefox. It is published to GitHub Pages from `web/` (one self-contained
-`index.html`); add `?demo` to the address to try it with a simulated logger.
+Safari or Firefox. It is published from `web/` (one self-contained `index.html`) to GitHub
+Pages at **https://termio-log.kusnierz.pl**; add `?demo` to the address to try it with a
+simulated logger.
 
 Choose **Connect** and pick *Logger* in the browser's list; next time it reconnects by itself.
 The same rules apply as for the CLI: close `termiolog`/`termiolog-tui` first (one program at a
@@ -96,6 +97,10 @@ you pick or since the page opened, thresholds), Recording, Data (download, chart
 Device (name, clock, identity, settings backup to JSON) and Service (calibration with a preview
 of the new offset, link test, protocol log).
 
+The logger stores only the readings, not when each was taken: a download (here, in the CLI and
+in the vendor app) times them from the current start time and interval. Download before changing
+the interval; the Recording page asks first when samples are stored.
+
 Charts zoom by dragging across them. Under the Live and Data charts a small chart shows
 everything, with a box for the part shown: drag the box to move, its edges to resize, and
 double-click it (or **Show all**) to see everything again; on Live, a box moved or stretched to
@@ -104,7 +109,11 @@ a dialog with the progress; click a point on the chart to add a **note** there o
 the start or end, or use **Trim to selection** to keep just the range shown. **Open in Data** on Live takes the readings so far there.
 Save CSV writes the trimmed range to `<measurement>-<start>-<end>.csv`, with the measurement
 name in a `# Measurement:` header line; notes go in an extra last column, `Note`, which is only
-there when there are notes. The CLI and TUI read such files and ignore the extras.
+there when there are notes. The CLI and TUI read such files and ignore the extras. **Save CSV
+(custom)** (the arrow next to Save CSV) writes for spreadsheets instead: presets for Excel with a
+decimal comma (`;` columns) or point, or your own column and decimal separators, timestamp style
+and a UTF-8 byte-order mark; the browser remembers the choice. The web page reads those files
+back; the CLI and TUI read only the default format.
 
 The web code is TypeScript (Vite, Bootstrap, Chart.js). Its HAL is a port of the C# one; both
 test suites read the same protocol vectors from `testdata/protocol-vectors.json`.

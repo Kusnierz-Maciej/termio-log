@@ -15,4 +15,6 @@ export interface Page {
   hidden?(): void;
   /** Edits not yet written to the logger. */
   isDirty?(): boolean;
+  /** Drop the edits: show what was read from the logger again. */
+  revert?(): void;
 }

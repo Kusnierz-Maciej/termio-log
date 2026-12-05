@@ -10,6 +10,12 @@ namespace TermioLog.Application.Export;
 /// </summary>
 public sealed class CsvSampleExporter : ISampleExporter
 {
+    /// <summary>
+    /// ISO 8601 to the second (2026-12-05T01:00:00): the logger's shortest interval is one
+    /// second, so fractions would always be zeros. Older files with ".0000000" still read back.
+    /// </summary>
+    public const string TimestampFormat = "yyyy-MM-dd'T'HH:mm:ss";
+
     public string Extension => "csv";
 
     public async Task ExportAsync(
@@ -25,7 +31,7 @@ public sealed class CsvSampleExporter : ISampleExporter
         await writer.WriteLineAsync($"# Serial: {metadata.SerialNumber}").ConfigureAwait(false);
         await writer.WriteLineAsync($"# Firmware: {metadata.FirmwareVersion}").ConfigureAwait(false);
         if (metadata.Start is { } start)
-            await writer.WriteLineAsync($"# Start: {start:O}").ConfigureAwait(false);
+            await writer.WriteLineAsync($"# Start: {start.ToString(TimestampFormat, CultureInfo.InvariantCulture)}").ConfigureAwait(false);
         await writer.WriteLineAsync($"# Interval: {metadata.Interval}").ConfigureAwait(false);
 
         string header = metadata.HasHumidity
@@ -39,7 +45,7 @@ public sealed class CsvSampleExporter : ISampleExporter
             ct.ThrowIfCancellationRequested();
             sb.Clear();
             sb.Append(s.Index).Append(',');
-            sb.Append(Field(s.Timestamp.ToString("O", CultureInfo.InvariantCulture))).Append(',');
+            sb.Append(Field(s.Timestamp.ToString(TimestampFormat, CultureInfo.InvariantCulture))).Append(',');
             sb.Append(s.Temperature.ToString("0.0", CultureInfo.InvariantCulture));
             if (metadata.HasHumidity)
             {

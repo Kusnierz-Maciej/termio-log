@@ -33,9 +33,9 @@ export function formatTime(d: Date): string {
   return `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}`;
 }
 
-/** C# round-trip ("O") format of an unspecified-kind DateTime: 2026-12-05T19:29:51.0000000. */
-export function formatRoundTrip(d: Date): string {
-  return `${formatDate(d)}T${formatTime(d)}.0000000`;
+/** ISO 8601 to the second, as the CLI writes it: 2026-12-05T19:29:51 (the logger has no finer time). */
+export function formatIso(d: Date): string {
+  return `${formatDate(d)}T${formatTime(d)}`;
 }
 
 /**

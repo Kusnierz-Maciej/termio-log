@@ -4,7 +4,7 @@
 import { isContinuous, StartMode } from '../hal/models';
 import { formatDateTime, formatDuration, formatTimeSpan, naiveNow } from '../hal/time';
 import * as actions from './actions';
-import { $, hum, modeText, setIconText, setText, showAlarms, showBattery, showRecording, temp, tempTone } from './dom';
+import { $, hum, modeText, setText, show, showAlarms, showClock, showBattery, showRecording, temp, tempTone } from './dom';
 import type { Page } from './page';
 import type { Shell } from './shell';
 
@@ -43,20 +43,14 @@ export class OverviewPage implements Page {
 
     setText('ov-temp', temp(live.temperature), tempTone(live.temperature, thresholds));
     setText('ov-thresholds', `Alarm below ${temp(thresholds.tempMin)} or above ${temp(thresholds.tempMax)}`);
-    setText('ov-hum', live.humidity !== null ? hum(live.humidity) : 'not on this model', live.humidity === null ? 'secondary' : null);
+    document.querySelectorAll('.ov-hum-row').forEach((el) => show(el, live.humidity !== null));
+    if (live.humidity !== null) setText('ov-hum', hum(live.humidity));
     showAlarms('ov-alarms', live);
     showBattery('ov-battery', live.batteryPercent);
 
     const now = naiveNow();
     const drift = (clock.getTime() - now.getTime()) / 1000;
-    setIconText(
-      'ov-clock',
-      Math.abs(drift) < 3 ? 'check-circle-fill' : 'exclamation-circle-fill',
-      `${formatDateTime(clock)} ` +
-        (Math.abs(drift) < 3 ? '(matches this computer)' : `(${formatDuration(drift)} ${drift < 0 ? 'behind' : 'ahead of'} this computer)`),
-      null,
-      Math.abs(drift) < 3 ? 'success' : Math.abs(drift) < 60 ? 'secondary' : 'warning',
-    );
+    showClock('ov-clock', formatDateTime(clock), drift);
 
     showRecording(
       'ov-recording',

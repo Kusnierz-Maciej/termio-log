@@ -102,7 +102,9 @@ export class Shell {
         history.replaceState(null, '', `#${this.current.id}`);
         return;
       }
-      // The edits are dropped: the page reloads from the logger when shown again.
+      // The edits are dropped, so the "modified" badge goes too.
+      this.current.revert?.();
+      this.refreshDirty();
     }
     this.current?.hidden?.();
     this.current = page;
@@ -168,7 +170,7 @@ export class Shell {
     setText('st-temp', temp(r.temperature), tempTone(r.temperature, this.thresholds));
     show('st-hum-wrap', r.humidity !== null);
     if (r.humidity !== null) setText('st-hum', hum(r.humidity));
-    showAlarms('st-alarms', r, true);
+    showAlarms('st-alarms', r);
     showBattery('st-battery', r.batteryPercent);
     showRecording('st-recording', isLogging(r));
   }

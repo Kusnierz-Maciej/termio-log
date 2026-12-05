@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CsvFormatError, readCsv, writeCsv, type ExportMetadata } from '../src/app/csv';
+import { CsvFormatError, CsvPresets, presetOf, readCsv, writeCsv, type ExportMetadata } from '../src/app/csv';
 import type { Sample } from '../src/hal/models';
 import { formatDuration, formatTimeSpan, naive, parseNaive, parseTimeSpan } from '../src/hal/time';
 
@@ -23,10 +23,10 @@ describe('CSV', () => {
       '# Logger: Fridge, left',
       '# Serial: 000012341903',
       '# Firmware: 286',
-      '# Start: 2026-12-05T01:00:00.0000000',
+      '# Start: 2026-12-05T01:00:00',
       '# Interval: 00:01:00',
       'Index,Timestamp,Temperature,Humidity',
-      '1,2026-12-05T01:00:00.0000000,4.2,55.0',
+      '1,2026-12-05T01:00:00,4.2,55.0',
     ]);
   });
 
@@ -51,7 +51,7 @@ describe('CSV', () => {
     const notes = new Map([[2, 'door open, "5 min"']]);
     const text = writeCsv(meta, samples, notes);
     expect(text).toContain('Index,Timestamp,Temperature,Humidity,Note\r\n');
-    expect(text).toContain('1,2026-12-05T01:00:00.0000000,4.2,55.0,\r\n');
+    expect(text).toContain('1,2026-12-05T01:00:00,4.2,55.0,\r\n');
     expect(text).toContain(',54.9,"door open, ""5 min"""\r\n');
     const back = readCsv(text);
     expect(back.notes).toEqual(notes);
@@ -65,6 +65,46 @@ describe('CSV', () => {
     expect(writeCsv(meta, samples)).not.toContain('Measurement');
   });
 
+  it('the Excel preset with a decimal comma: semicolons, comma decimals, plain timestamps, BOM', () => {
+    const text = writeCsv(meta, samples, new Map([[2, 'door; open']]), CsvPresets['excel-comma']);
+    expect(text.startsWith('\uFEFF# Logger: Fridge, left\r\n')).toBe(true);
+    expect(text).toContain('Index;Timestamp;Temperature;Humidity;Note\r\n');
+    expect(text).toContain('2;2026-12-05 01:01:00;-0,5;54,9;"door; open"\r\n');
+  });
+
+  it('every preset reads back unchanged', () => {
+    for (const format of Object.values(CsvPresets)) {
+      const notes = new Map([[1, 'a, b; c']]);
+      const back = readCsv(writeCsv(meta, samples, notes, format));
+      expect(back.samples).toEqual(samples);
+      expect(back.notes).toEqual(notes);
+      expect(back.meta.start).toEqual(meta.start);
+    }
+    const tab = { separator: '\t', decimal: ',', timestamps: 'iso', bom: false } as const;
+    expect(readCsv(writeCsv(meta, samples, new Map(), tab)).samples).toEqual(samples);
+  });
+
+  it('every custom format the dialog allows reads back unchanged', () => {
+    const notes = new Map([[2, 'door; open, "5 min"']]);
+    for (const separator of [',', ';', '\t'] as const)
+      for (const decimal of ['.', ','] as const)
+        for (const timestamps of ['iso', 'spreadsheet'] as const)
+          for (const bom of [false, true]) {
+            const format = { separator, decimal, timestamps, bom };
+            if (separator === decimal) continue; // refused by the dialog
+            const back = readCsv(writeCsv({ ...meta, measurement: 'Test; 1' }, samples, notes, format));
+            expect(back.meta, JSON.stringify(format)).toEqual({ ...meta, measurement: 'Test; 1' });
+            expect(back.samples, JSON.stringify(format)).toEqual(samples);
+            expect(back.notes, JSON.stringify(format)).toEqual(notes);
+          }
+  });
+
+  it('the same column and decimal separator is refused', () => {
+    expect(() => writeCsv(meta, samples, new Map(), { separator: ',', decimal: ',', timestamps: 'iso', bom: false })).toThrow(RangeError);
+    expect(presetOf(CsvPresets['excel-dot'])).toBe('excel-dot');
+    expect(presetOf({ separator: ';', decimal: '.', timestamps: 'iso', bom: false })).toBeNull();
+  });
+
   it('no Note column without notes, so files match the CLI', () => {
     expect(writeCsv(meta, samples, new Map())).not.toContain('Note');
   });
@@ -74,6 +114,12 @@ describe('CSV', () => {
     expect(back.meta.hasHumidity).toBe(false);
     expect(back.samples[0].humidity).toBeNull();
     expect(back.notes.get(1)).toBe('start');
+  });
+
+  it('older files with fractional seconds still read back', () => {
+    const back = readCsv('# Start: 2026-12-05T01:00:00.0000000\nIndex,Timestamp,Temperature\n1,2026-12-05T01:00:00.0000000,4.2\n');
+    expect(back.meta.start).toEqual(naive(2026, 12, 5, 1));
+    expect(back.samples[0].timestamp).toEqual(naive(2026, 12, 5, 1));
   });
 
   it('a file without the column header is rejected', () => {

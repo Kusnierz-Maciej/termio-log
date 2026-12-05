@@ -182,6 +182,16 @@ export class RecordingPage implements Page {
     )
       return;
 
+    // A new scheduled recording replaces the stored samples anyway (asked above); otherwise
+    // they would keep the old interval but download with the new one.
+    const replacing = startChanged && at !== null;
+    if (
+      seconds !== current.intervalSeconds &&
+      !replacing &&
+      !(await actions.confirmIntervalChange(this.shell, formatTimeSpan(current.intervalSeconds), formatTimeSpan(seconds)))
+    )
+      return;
+
     await this.shell.session.run(async (d) => {
       if (seconds !== current.intervalSeconds) await d.setInterval(seconds);
       if (policy !== current.memoryFull) await d.setMemoryFullPolicy(policy);

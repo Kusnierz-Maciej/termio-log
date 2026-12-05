@@ -59,3 +59,23 @@ export async function confirmReplaceStored(shell: Shell, what: string): Promise<
   if (answer === 0) void shell.navigate('data');
   return answer === 1;
 }
+
+/**
+ * The logger keeps only the readings: download times come from the current start and interval.
+ * Changing the interval while samples are stored would give them wrong times, in the vendor app
+ * too, so say so and offer to download first. True to go ahead.
+ */
+export async function confirmIntervalChange(shell: Shell, from: string, to: string): Promise<boolean> {
+  const stored = await shell.session.run((d) => d.readStoredSampleCount());
+  if (stored === 0) return true;
+  const answer = await ask(
+    'Change the interval?',
+    `The logger stores only the readings, not when each was taken: a download times them with the ` +
+      `current interval. The ${plural(stored, 'sample')} stored now are timed every ${from}; after ` +
+      `the change they would be timed every ${to}, which is wrong unless they were recorded that way.\n\n` +
+      `Download them first to keep their times.`,
+    [{ label: 'Download first' }, { label: 'Change anyway', cls: 'btn-outline-danger' }, { label: 'Cancel', cls: 'btn-outline-secondary' }],
+  );
+  if (answer === 0) void shell.navigate('data');
+  return answer === 1;
+}

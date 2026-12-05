@@ -44,7 +44,7 @@ Two 16-bit words form one 32-bit value (`MakeLong(word0, word1)`):
 | 280–282 | Serial number     | words | provenance |
 | 283–284 | Activation date   | BCD bytes: year = `r283.Lo + 0x2000` (two-digit year → 20yy), month = r284.Hi, day = r284.Lo | ✅ `Codec.DecodeActivationDate`; this unit = 2019-03-13 |
 | 289–290.Hi | Firmware copy of the write index | same packed value as regs 11–12 (seen `0028 CB..` → `0000 03..` after a new recording) | read-only, informational |
-| 295.Lo–299 | Firmware copy of thresholds | byte stream starting at reg 295's **low byte** = regs 18–21 (shifted by one byte). Updated by the firmware when thresholds are written (verified 2026-12-04: 1/9 °C → `00 20 00 00 01 20 00 00`, and back). Neighbouring regs 289–295 look like a similar copy of the logging config (start time, interval) | read-only, informational |
+| 295.Lo–299 | Firmware copy of thresholds | byte stream starting at reg 295's **low byte** = regs 18–21 (shifted by one byte). Updated by the firmware when thresholds are written (verified 2026-12-04: 1/9 °C → `00 20 00 00 01 20 00 00`, and back). Regs 290.Lo–295.Lo hold a copy of the logging config: start time (8 bytes = regs 5–8) and interval (3 bytes = regs 9–10 without the high byte). **It follows the current settings, not the recording** (verified 2026-12-05: a 1-min recording of 1,106 samples, interval then changed to 2 min → the copy reads 120 s; no register holds 60 s; repeated with a 13-s recording of 12 samples, then interval set to 1 min → the copy went `0D` → `3C` at once, `0D` nowhere in regs 0–28 or 256–345). So the logger does **not** keep the interval a recording was made with | read-only, informational |
 | 300     | Temp calibration offset  | word; value = `(Lo − 128) / 10` (signed tenths, +128 bias), Hi byte not part of it and **kept on write**; **Lo `0xFF` = not set** (erased; this unit reads `0xFFFF`). Vendor range ±10. **Verified 2026-12-04:** vendor app wrote −0.5 → we read `0xFF7B` = −0.5 (Hi kept). Vendor app shows an empty box for `0xFF`. `calibrate save --unset` writes Lo `0xFF` back | service — hidden "Korekta" tab (Ctrl+Shift+S); written with fn 16 |
 | 301     | Humidity calibration offset | word; same encoding as reg 300 | service; humidity models only |
 
@@ -137,6 +137,9 @@ Verified on hardware 2026-12-04 (mirrors the vendor `LogsManager`):
 5. Stop once `samplesSoFar >= writeIndex`; drop extra records in the last batch.
 6. Record = 2 words: `temp = Decode(w0 >> 1)`, `hum = Decode((MakeLong(w0, w1) >> 4) & 0x1FFF)`.
    Timestamp = start time (regs 5–8) + interval × (index − 1), as the vendor app does.
+   The logger stores only the readings, and keeps no copy of the interval or start a recording was
+   made with (see regs 290–295). If either is changed after recording, the computed times are
+   wrong — in the vendor app too, which only locks these settings while recording.
 
 ## Erasing data (remove data from device) — NOT A DISCRETE COMMAND
 

@@ -37,7 +37,27 @@ const windowTextPlugin = {
   },
 };
 
-Chart.register(LineController, LineElement, PointElement, LinearScale, TimeScale, Tooltip, Legend, Decimation, annotationPlugin, zoomPlugin, windowTextPlugin);
+/** Each value axis's unit (its title text), written level above the axis. */
+const unitLabelPlugin = {
+  id: 'unitLabel',
+  afterDraw(chart: Chart) {
+    const { ctx, chartArea } = chart;
+    for (const id of ['y', 'y1']) {
+      const scale = chart.scales[id];
+      const text = (scale?.options as { title?: { text?: string } } | undefined)?.title?.text;
+      if (!scale || !text || chart.options.scales?.[id]?.display === false) continue;
+      ctx.save();
+      ctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+      ctx.fillStyle = css('--bs-secondary-color');
+      ctx.textAlign = id === 'y' ? 'right' : 'left';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(text, id === 'y' ? scale.right - 8 : scale.left + 8, chartArea.top - 6);
+      ctx.restore();
+    }
+  },
+};
+
+Chart.register(LineController, LineElement, PointElement, LinearScale, TimeScale, Tooltip, Legend, Decimation, annotationPlugin, zoomPlugin, windowTextPlugin, unitLabelPlugin);
 
 export interface Point {
   x: number; // naive time, ms
@@ -67,10 +87,10 @@ function timeTickLabel(this: { min: number; max: number }, value: number | strin
 
 /**
  * A fixed width for the value axes, so the plot area does not shift when the labels change
- * length (9.5 → 10.0, or a minus sign). Room for "-99.9" plus the axis title.
+ * length (9.5 → 10.0, or a minus sign). Room for "-99.9"; the unit is drawn above the axis.
  */
 const fixedWidth = (scale: { width: number }) => {
-  scale.width = 58;
+  scale.width = 44;
 };
 
 /** "10 min shown: 2026-12-05 21:20:00 to 21:30:00" (the end's date only when it differs). */
@@ -120,6 +140,7 @@ export function createTimeChart(
       parsing: false,
       normalized: true,
       interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      layout: { padding: { top: 18 } }, // room for the units above the value axes
       scales: {
         x: {
           type: 'time',
@@ -128,9 +149,10 @@ export function createTimeChart(
           time: { minUnit: 'second', tooltipFormat: 'yyyy-MM-dd HH:mm:ss' },
         },
         // At least 1 °C tall, in tenths: steady readings otherwise give ticks like 5.510.
-        y: { title: { display: true, text: '°C' }, ticks: { precision: 1 }, afterDataLimits: atLeast(1), afterFit: fixedWidth },
+        // The unit is drawn level above the axis (unitLabelPlugin), not as Chart.js's rotated title.
+        y: { title: { display: false, text: '°C' }, ticks: { precision: 1 }, afterDataLimits: atLeast(1), afterFit: fixedWidth },
         ...(opts.humidity
-          ? { y1: { position: 'right' as const, title: { display: true, text: '%RH' }, grid: { drawOnChartArea: false }, ticks: { precision: 1 }, afterDataLimits: atLeast(1), afterFit: fixedWidth } }
+          ? { y1: { position: 'right' as const, title: { display: false, text: '%RH' }, grid: { drawOnChartArea: false }, ticks: { precision: 1 }, afterDataLimits: atLeast(1), afterFit: fixedWidth } }
           : {}),
       },
       plugins: {

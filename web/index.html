@@ -20,12 +20,12 @@
       </div>
     </nav>
     <div id="status" class="container-fluid small py-1 d-flex flex-wrap column-gap-4 row-gap-1 d-none">
-      <span><span class="text-body-secondary">Temperature</span> <strong id="st-temp">–</strong></span>
+      <span><span class="text-body-secondary">Temperature</span> <strong class="font-monospace" id="st-temp">–</strong></span>
       <span id="st-hum-wrap" class="d-none"><span class="text-body-secondary">Humidity</span> <strong id="st-hum">–</strong></span>
       <span><span class="text-body-secondary">Alarms</span> <span id="st-alarms">–</span></span>
       <span><span class="text-body-secondary">Battery</span> <span id="st-battery">–</span></span>
       <span><span class="text-body-secondary">Recording</span> <span id="st-recording">–</span></span>
-      <span><span class="text-body-secondary">Stored</span> <span id="st-stored">–</span></span>
+      <span><span class="text-body-secondary">Stored</span> <span class="font-monospace" id="st-stored">–</span></span>
       <span id="st-busy" class="text-body-secondary d-none"><span class="spinner-border spinner-border-sm"></span> working…</span>
       <span class="ms-auto d-flex align-items-center gap-2">
         <label for="refresh" class="text-body-secondary"><i class="bi bi-arrow-repeat"></i> Refresh</label>
@@ -84,13 +84,13 @@
               <div class="card h-100">
                 <div class="card-header">Now</div>
                 <div class="card-body">
-                  <div class="display-5" id="ov-temp">–</div>
+                  <div class="font-monospace display-5" id="ov-temp">–</div>
                   <div class="text-body-secondary mb-3" id="ov-thresholds"></div>
                   <dl class="row mb-0">
-                    <dt class="col-sm-4 fw-normal text-body-secondary">Humidity</dt><dd class="col-sm-8" id="ov-hum">–</dd>
+                    <dt class="col-sm-4 fw-normal text-body-secondary ov-hum-row">Humidity</dt><dd class="font-monospace col-sm-8 ov-hum-row" id="ov-hum">–</dd>
                     <dt class="col-sm-4 fw-normal text-body-secondary">Alarms</dt><dd class="col-sm-8" id="ov-alarms">–</dd>
                     <dt class="col-sm-4 fw-normal text-body-secondary">Battery</dt><dd class="col-sm-8" id="ov-battery">–</dd>
-                    <dt class="col-sm-4 fw-normal text-body-secondary">Clock</dt><dd class="col-sm-8 mb-0" id="ov-clock">–</dd>
+                    <dt class="col-sm-4 fw-normal text-body-secondary">Clock</dt><dd class="font-monospace col-sm-8 mb-0" id="ov-clock">–</dd>
                   </dl>
                 </div>
               </div>
@@ -126,12 +126,14 @@
               <div class="card h-100">
                 <div class="card-header">Reading</div>
                 <div class="card-body">
-                  <div class="display-5" id="lv-temp">–</div>
-                  <div class="fs-4 d-none" id="lv-hum">–</div>
+                  <div class="font-monospace display-5" id="lv-temp">–</div>
+                  <div class="font-monospace fs-4 d-none" id="lv-hum">–</div>
                   <dl class="row mt-3 mb-0">
-                    <dt class="col-5 fw-normal text-body-secondary">Alarms</dt><dd class="col-7" id="lv-alarms">–</dd>
-                    <dt class="col-5 fw-normal text-body-secondary">Seen</dt><dd class="col-7" id="lv-range">–</dd>
-                    <dt class="col-5 fw-normal text-body-secondary">Updated</dt><dd class="col-7" id="lv-updated">–</dd>
+                    <dt class="col-5 fw-normal text-body-secondary">Alarms</dt><dd class="font-monospace col-7" id="lv-alarms">–</dd>
+                    <dt class="col-5 fw-normal text-body-secondary">Min</dt><dd class="font-monospace col-7" id="lv-min">–</dd>
+                    <dt class="col-5 fw-normal text-body-secondary">Max</dt><dd class="font-monospace col-7" id="lv-max">–</dd>
+                    <dt class="col-5 fw-normal text-body-secondary">Logged for</dt><dd class="font-monospace col-7" id="lv-for">–</dd>
+                    <dt class="col-5 fw-normal text-body-secondary">Updated</dt><dd class="font-monospace col-7" id="lv-updated">–</dd>
                   </dl>
                   <button type="button" class="btn btn-outline-secondary btn-sm mt-2" id="lv-reset"><i class="bi bi-bell-slash"></i> Reset alarms</button>
                 </div>
@@ -161,7 +163,7 @@
                   <button type="button" class="btn btn-sm btn-outline-secondary" id="lv-export" title="Open these readings on the Data page, to trim, add notes and save as CSV"><i class="bi bi-filetype-csv"></i> Open in Data</button>
                 </div>
                 <div class="card-body">
-                  <div class="small text-body-secondary mb-1" id="lv-window">&nbsp;</div>
+                  <div class="font-monospace small text-body-secondary mb-1" id="lv-window">&nbsp;</div>
                   <div class="position-relative" style="height: 260px"><canvas id="lv-chart"></canvas></div>
                   <div class="position-relative mt-1" style="height: 75px" title="All readings: drag the box to move, its edges to resize, double-click for everything"><canvas id="lv-overview"></canvas></div>
                   <div class="d-flex align-items-center gap-2 mt-2 d-none" id="lv-scroll-wrap">
@@ -174,24 +176,44 @@
             </div>
           </div>
           <div class="card mt-3">
-            <div class="card-header">Alarm thresholds</div>
+            <div class="card-header">Alarm thresholds<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-html="true" title="Alarm thresholds" data-bs-content="The logger raises an alarm when a reading goes below min or above max. Temperature &minus;99 to 200 &deg;C, humidity 0 to 100 %RH, in steps of 0.1. Apply writes them to the logger; while recording they are locked (as in the vendor app)." aria-label="About alarm thresholds"><i class="bi bi-info-circle"></i></button></div>
             <div class="card-body">
               <div class="row g-3 align-items-end">
                 <div class="col-sm-6 col-lg-3">
-                  <label class="form-label" for="lv-tmin">Temperature min (°C)</label>
-                  <input type="number" step="0.1" class="form-control" id="lv-tmin">
+                  <label class="form-label" for="lv-tmin">Temperature min</label>
+                  <div class="input-group">
+                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmin" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
+                    <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-tmin">
+                    <span class="input-group-text">°C</span>
+                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmin" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
+                  </div>
                 </div>
                 <div class="col-sm-6 col-lg-3">
-                  <label class="form-label" for="lv-tmax">Temperature max (°C)</label>
-                  <input type="number" step="0.1" class="form-control" id="lv-tmax">
+                  <label class="form-label" for="lv-tmax">Temperature max</label>
+                  <div class="input-group">
+                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmax" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
+                    <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-tmax">
+                    <span class="input-group-text">°C</span>
+                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmax" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
+                  </div>
                 </div>
                 <div class="col-sm-6 col-lg-3 lv-hum-field d-none">
-                  <label class="form-label" for="lv-hmin">Humidity min (%RH)</label>
-                  <input type="number" step="0.1" class="form-control" id="lv-hmin">
+                  <label class="form-label" for="lv-hmin">Humidity min</label>
+                  <div class="input-group">
+                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmin" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
+                    <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-hmin">
+                    <span class="input-group-text">%RH</span>
+                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmin" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
+                  </div>
                 </div>
                 <div class="col-sm-6 col-lg-3 lv-hum-field d-none">
-                  <label class="form-label" for="lv-hmax">Humidity max (%RH)</label>
-                  <input type="number" step="0.1" class="form-control" id="lv-hmax">
+                  <label class="form-label" for="lv-hmax">Humidity max</label>
+                  <div class="input-group">
+                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmax" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
+                    <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-hmax">
+                    <span class="input-group-text">%RH</span>
+                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmax" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
+                  </div>
                 </div>
               </div>
               <div class="form-text" id="lv-note"></div>
@@ -297,12 +319,69 @@
                 <p id="dt-stored" class="mb-0">–</p>
                 <div class="mt-3 d-none" id="dt-progress-wrap">
                   <div class="progress" role="progressbar" aria-label="Download progress" id="dt-progress"><div class="progress-bar" id="dt-progress-bar" style="width: 0%"></div></div>
-                  <div class="small text-body-secondary mt-1" id="dt-progress-text"></div>
+                  <div class="font-monospace small text-body-secondary mt-1" id="dt-progress-text"></div>
                 </div>
               </div>
               <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" id="dt-cancel">Cancel</button>
                 <button type="button" class="btn btn-primary" id="dt-download"><i class="bi bi-download"></i> Download</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal fade" id="dt-csv-modal" tabindex="-1" aria-labelledby="dt-csv-title" aria-hidden="true">
+          <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h2 class="modal-title h5" id="dt-csv-title">Save CSV (custom)</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+              </div>
+              <div class="modal-body">
+                <div class="mb-3">
+                  <label class="form-label" for="csv-preset">Preset</label>
+                  <select class="form-select" id="csv-preset">
+                    <option value="iso">ISO (default, as the command-line tool)</option>
+                    <option value="excel-comma">Excel, decimal comma (e.g. Polish, German)</option>
+                    <option value="excel-dot">Excel, decimal point (e.g. English)</option>
+                    <option value="custom">Custom (your own settings)</option>
+                  </select>
+                </div>
+                <div class="row g-3 mb-3">
+                  <div class="col-sm-6">
+                    <label class="form-label" for="csv-sep">Column separator</label>
+                    <select class="form-select" id="csv-sep">
+                      <option value=",">Comma ( , )</option>
+                      <option value=";">Semicolon ( ; )</option>
+                      <option value="tab">Tab</option>
+                    </select>
+                  </div>
+                  <div class="col-sm-6">
+                    <label class="form-label" for="csv-dec">Decimal separator</label>
+                    <select class="form-select" id="csv-dec">
+                      <option value=".">Point ( 21.5 )</option>
+                      <option value=",">Comma ( 21,5 )</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="mb-3">
+                  <label class="form-label" for="csv-time">Timestamps</label>
+                  <select class="form-select" id="csv-time">
+                    <option value="iso">ISO 8601 (2026-12-05T01:00:00)</option>
+                    <option value="spreadsheet">Spreadsheet (2026-12-05 01:00:00)</option>
+                  </select>
+                </div>
+                <div class="form-check mb-3">
+                  <input class="form-check-input" type="checkbox" id="csv-bom">
+                  <label class="form-check-label" for="csv-bom">UTF-8 with BOM (Excel then shows letters like ą and ° correctly)</label>
+                </div>
+                <div class="small text-body-secondary">Example line:</div>
+                <pre class="small border rounded p-2 mb-2" id="csv-example"></pre>
+                <div class="alert alert-danger py-2 mb-0 d-none" id="csv-invalid">The column separator and the decimal separator must differ.</div>
+              </div>
+              <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="csv-save"><i class="bi bi-filetype-csv"></i> Save</button>
               </div>
             </div>
           </div>
@@ -318,16 +397,21 @@
               <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="dt-trim-zoom" disabled title="Keep only the range shown in the chart"><i class="bi bi-scissors"></i> Trim to selection</button>
               <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="dt-trim-reset"><i class="bi bi-arrow-counterclockwise"></i> Undo trim</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" id="dt-zoom-reset" disabled><i class="bi bi-arrows-angle-expand"></i> Show all</button>
-              <div class="input-group input-group-sm" style="width: 22rem">
+              <div class="input-group input-group-sm" style="width: 27rem">
                 <label class="input-group-text" for="dt-name">Measurement</label>
                 <input type="text" class="form-control" id="dt-name" placeholder="name for the file">
-                <button type="button" class="btn btn-primary" id="dt-save" disabled><i class="bi bi-filetype-csv"></i> Save CSV</button>
+                <button type="button" class="btn btn-primary" id="dt-save" disabled><i class="bi bi-filetype-csv"></i> <span id="dt-save-label">Save CSV</span></button>
+                <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" id="dt-save-menu" data-bs-toggle="dropdown" aria-expanded="false" disabled><span class="visually-hidden">More ways to save</span></button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                  <li><button type="button" class="dropdown-item" id="dt-save-default">Save CSV (default)</button></li>
+                  <li><button type="button" class="dropdown-item" id="dt-save-custom">Save CSV (custom)…</button></li>
+                </ul>
               </div>
             </div>
             <div class="card-body">
               <p id="dt-summary" class="text-body-secondary">Download from the logger, or open a saved CSV file (you can also drop it here).</p>
               <div class="d-none" id="dt-chart-wrap">
-                <div class="small text-body-secondary mb-1" id="dt-window">&nbsp;</div>
+                <div class="font-monospace small text-body-secondary mb-1" id="dt-window">&nbsp;</div>
                 <div class="position-relative" style="height: 360px"><canvas id="dt-chart"></canvas></div>
                 <div class="position-relative mt-1" style="height: 75px" title="Whole recording: drag the box to move, its edges to resize, double-click for everything"><canvas id="dt-overview"></canvas></div>
               </div>
@@ -373,8 +457,8 @@
                 <div class="card-header">Clock</div>
                 <div class="card-body">
                   <dl class="row">
-                    <dt class="col-sm-5 fw-normal text-body-secondary">Logger</dt><dd class="col-sm-7" id="dv-logger-clock">–</dd>
-                    <dt class="col-sm-5 fw-normal text-body-secondary">This computer</dt><dd class="col-sm-7" id="dv-computer-clock">–</dd>
+                    <dt class="col-sm-5 fw-normal text-body-secondary">Logger</dt><dd class="font-monospace col-sm-7" id="dv-logger-clock">–</dd>
+                    <dt class="col-sm-5 fw-normal text-body-secondary">This computer</dt><dd class="font-monospace col-sm-7" id="dv-computer-clock">–</dd>
                   </dl>
                   <button type="button" class="btn btn-outline-primary mb-3" id="dv-sync"><i class="bi bi-clock"></i> Sync to this computer</button>
                   <div class="input-group">
@@ -392,9 +476,9 @@
                     <dt class="col-sm-3 fw-normal text-body-secondary">Serial</dt><dd class="col-sm-9 font-monospace" id="dv-serial">–</dd>
                     <dt class="col-sm-3 fw-normal text-body-secondary">Model</dt><dd class="col-sm-9 font-monospace" id="dv-type">–</dd>
                     <dt class="col-sm-3 fw-normal text-body-secondary">Hardware revision</dt><dd class="col-sm-9 font-monospace" id="dv-firmware">–</dd>
-                    <dt class="col-sm-3 fw-normal text-body-secondary">Produced</dt><dd class="col-sm-9" id="dv-produced">–</dd>
-                    <dt class="col-sm-3 fw-normal text-body-secondary">Activated</dt><dd class="col-sm-9" id="dv-activated">–</dd>
-                    <dt class="col-sm-3 fw-normal text-body-secondary">Sensors</dt><dd class="col-sm-9" id="dv-sensors">–</dd>
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Produced</dt><dd class="col-sm-9 font-monospace" id="dv-produced">–</dd>
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Activated</dt><dd class="col-sm-9 font-monospace" id="dv-activated">–</dd>
+                    <dt class="col-sm-3 fw-normal text-body-secondary">Sensors</dt><dd class="col-sm-9 font-monospace" id="dv-sensors">–</dd>
                   </dl>
                 </div>
               </div>
@@ -424,7 +508,7 @@
                   <div class="col-12 small text-body-secondary">Temperature: offset now <span id="sv-cur-temp">–</span></div>
                   <div class="col-sm-4 col-lg-3">
                     <label class="form-label small mb-1" for="sv-now-temp">Reading now (°C)</label>
-                    <input type="text" class="form-control" id="sv-now-temp" readonly tabindex="-1">
+                    <input type="text" class="font-monospace form-control" id="sv-now-temp" readonly tabindex="-1">
                   </div>
                   <div class="col-sm-4 col-lg-3">
                     <label class="form-label small mb-1" for="sv-new-temp">New offset (°C)</label>
@@ -432,14 +516,14 @@
                   </div>
                   <div class="col-sm-4 col-lg-3">
                     <label class="form-label small mb-1" for="sv-with-temp">With the new offset (°C)</label>
-                    <input type="text" class="form-control" id="sv-with-temp" readonly tabindex="-1">
+                    <input type="text" class="font-monospace form-control" id="sv-with-temp" readonly tabindex="-1">
                   </div>
                 </div>
                 <div class="row g-2 align-items-end mb-2 sv-hum">
                   <div class="col-12 small text-body-secondary">Humidity: offset now <span id="sv-cur-hum">–</span></div>
                   <div class="col-sm-4 col-lg-3">
                     <label class="form-label small mb-1" for="sv-now-hum">Reading now (%RH)</label>
-                    <input type="text" class="form-control" id="sv-now-hum" readonly tabindex="-1">
+                    <input type="text" class="font-monospace form-control" id="sv-now-hum" readonly tabindex="-1">
                   </div>
                   <div class="col-sm-4 col-lg-3">
                     <label class="form-label small mb-1" for="sv-new-hum">New offset (%RH)</label>
@@ -447,7 +531,7 @@
                   </div>
                   <div class="col-sm-4 col-lg-3">
                     <label class="form-label small mb-1" for="sv-with-hum">With the new offset (%RH)</label>
-                    <input type="text" class="form-control" id="sv-with-hum" readonly tabindex="-1">
+                    <input type="text" class="font-monospace form-control" id="sv-with-hum" readonly tabindex="-1">
                   </div>
                 </div>
                 <div class="form-check mt-2">

@@ -37,6 +37,18 @@ public class CsvReaderTests
     }
 
     [Fact]
+    public async Task Timestamps_are_written_to_the_second()
+    {
+        // The logger's shortest interval is one second: no fractional digits in the file.
+        var meta = new ExportMetadata("L", "S", 1, Start, TimeSpan.FromMinutes(1), false);
+        using var stream = new MemoryStream();
+        await new CsvSampleExporter().ExportAsync(meta, [new Sample(1, Start, 21.5f, null)], stream);
+        var text = Encoding.UTF8.GetString(stream.ToArray());
+        Assert.Contains("# Start: 2026-12-04T09:00:00\n", text.Replace("\r", ""));
+        Assert.Contains("1,2026-12-04T09:00:00,21.5", text);
+    }
+
+    [Fact]
     public async Task Empty_download_reads_back_as_no_samples()
     {
         var meta = new ExportMetadata("L", "S", 1, null, TimeSpan.FromMinutes(1), false);

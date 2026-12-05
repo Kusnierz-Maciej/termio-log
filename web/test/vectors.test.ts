@@ -5,7 +5,7 @@ import * as C from '../src/hal/codec';
 import { createLoggerDevice } from '../src/hal/logger-device';
 import { ModbusClient, buildRequest, crc16, toHex } from '../src/hal/modbus';
 import { MemoryFullPolicy, wentAboveMax, wentBelowMin } from '../src/hal/models';
-import { formatDate, formatRoundTrip } from '../src/hal/time';
+import { formatDate, formatIso } from '../src/hal/time';
 import type { HidTransport } from '../src/hal/transport';
 
 const bytes = (hex: string) => hex.split(' ').map((h) => parseInt(h, 16));
@@ -54,8 +54,8 @@ describe('shared protocol vectors', () => {
     expect(config.isLogging).toBe(d.isLogging);
     expect(wentAboveMax(live)).toBe(d.wentAboveMax);
     expect(wentBelowMin(live)).toBe(d.wentBelowMin);
-    expect(formatRoundTrip(await device.readClock())).toBe(d.clock + '.0000000');
-    expect(formatRoundTrip(config.scheduledStart!)).toBe(d.scheduledStart + '.0000000');
+    expect(formatIso(await device.readClock())).toBe(d.clock);
+    expect(formatIso(config.scheduledStart!)).toBe(d.scheduledStart);
     expect(config.intervalSeconds).toBe(d.intervalSeconds);
     expect(await device.readStoredSampleCount()).toBe(d.storedSamples);
     expect(live.temperature).toBeCloseTo(d.temperature, 5);

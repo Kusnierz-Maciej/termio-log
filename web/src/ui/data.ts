@@ -2,9 +2,9 @@
 // then chart, trim the start and end, add notes at points in time, look through the table, and
 // save as CSV. Mirrors the TUI's DownloadScreen + ChartScreen in one page; trim and notes are new.
 
-import { Modal } from 'bootstrap';
+import { Dropdown, Modal } from 'bootstrap';
 import type { Chart } from 'chart.js';
-import { readCsv, writeCsv } from '../app/csv';
+import { type CsvFormat, CsvPresets, DefaultCsvFormat, isValidFormat, presetOf, readCsv, writeCsv } from '../app/csv';
 import type { Sample } from '../hal/models';
 import { formatDateTime, formatDuration, formatTimeSpan } from '../hal/time';
 import { createOverview, createTimeChart, destroyChart, setAnnotations, type Overview, type Point } from './charts';
@@ -29,6 +29,10 @@ export class DataPage implements Page {
   /** Temperature points of the trimmed range, for the overview. */
   private points: Point[] = [];
   private readonly modal = Modal.getOrCreateInstance($('dt-dl-modal'));
+  private readonly csvModal = Modal.getOrCreateInstance($('dt-csv-modal'));
+  /** How the main Save CSV button saves; remembered by the browser. */
+  private csvMode: 'default' | 'custom' = localStorage.getItem('termiolog.csvMode') === 'custom' ? 'custom' : 'default';
+  private csvFormat: CsvFormat = loadCsvFormat('termiolog.csvFormat') ?? CsvPresets['excel-comma'];
 
   constructor(private readonly shell: Shell) {
     // Download runs in a dialog with its progress, so the samples card stays at the top.
@@ -48,8 +52,47 @@ export class DataPage implements Page {
     $('dt-cancel').addEventListener('click', () => (this.abort ? this.abort.abort() : this.modal.hide()));
     const trim = $<HTMLButtonElement>('dt-trim-zoom');
     trim.addEventListener('click', () => this.trimToShown());
+    // Save CSV: the main button saves in the last used way (default or the custom format); the
+    // menu switches between them, and custom asks for the format first.
     const save = $<HTMLButtonElement>('dt-save');
-    save.addEventListener('click', () => void shell.act(save, () => this.save()));
+    save.addEventListener('click', () => void shell.act(save, () => this.save(this.csvMode === 'custom' ? this.csvFormat : DefaultCsvFormat)));
+    new Dropdown($('dt-save-menu'));
+    // The label changes after the save: while busy, the button shows a spinner and then puts back
+    // the content it had before.
+    $('dt-save-default').addEventListener('click', () =>
+      void shell.act(save, () => this.save(DefaultCsvFormat)).then(() => this.setCsvMode('default')),
+    );
+    $('dt-save-custom').addEventListener('click', () => this.openCsvDialog());
+    // Custom is a preset of its own: the settings last made by hand, remembered by the browser.
+    // Chosen before any were made, it starts from the default format.
+    $('csv-preset').addEventListener('change', () => {
+      const name = $<HTMLSelectElement>('csv-preset').value;
+      if (name === 'custom') {
+        const own = loadCsvFormat('termiolog.csvCustom') ?? DefaultCsvFormat;
+        localStorage.setItem('termiolog.csvCustom', JSON.stringify(own));
+        this.showCsvForm(own, 'custom');
+      } else this.showCsvForm(CsvPresets[name as keyof typeof CsvPresets], name);
+    });
+    for (const id of ['csv-sep', 'csv-dec', 'csv-time', 'csv-bom'])
+      $(id).addEventListener('change', () => {
+        const own = this.readCsvForm();
+        localStorage.setItem('termiolog.csvCustom', JSON.stringify(own));
+        this.showCsvForm(own, 'custom');
+      });
+    const csvSave = $<HTMLButtonElement>('csv-save');
+    csvSave.addEventListener('click', () =>
+      void shell.act(csvSave, async () => {
+        const format = this.readCsvForm();
+        if (!isValidFormat(format)) return;
+        this.csvFormat = format;
+        localStorage.setItem('termiolog.csvFormat', JSON.stringify(format));
+        localStorage.setItem('termiolog.csvPreset', $<HTMLSelectElement>('csv-preset').value);
+        this.setCsvMode('custom');
+        this.csvModal.hide();
+        await this.save(format);
+      }),
+    );
+    this.setCsvMode(this.csvMode);
     const open = $<HTMLInputElement>('dt-open');
     open.addEventListener('change', () => {
       const file = open.files?.[0];
@@ -87,16 +130,10 @@ export class DataPage implements Page {
   /** Called when the page is shown connected, and when the download dialog opens. */
   async load() {
     $<HTMLButtonElement>('dt-download-open').disabled = false;
-    const { stored, config } = await this.shell.session.run(async (d) => ({
-      stored: await d.readStoredSampleCount(),
-      config: await d.readLoggingConfig(),
-    }));
-    setText(
-      'dt-stored',
-      `${plural(stored, 'sample')}, one every ${formatTimeSpan(config.intervalSeconds)}` +
-        (stored > 0 && config.scheduledStart ? `, from ${formatDateTime(config.scheduledStart, false)}` : ''),
-      null,
-    );
+    const stored = await this.shell.session.run((d) => d.readStoredSampleCount());
+    // Only the count: the interval and start are the logger's current settings, which need not
+    // be those of the recording. The summary gives the spacing of the loaded samples instead.
+    setText('dt-stored', `${plural(stored, 'sample')} stored`, null);
     $<HTMLButtonElement>('dt-download').disabled = stored === 0;
   }
 
@@ -277,6 +314,7 @@ export class DataPage implements Page {
     const samples = this.trimmed;
     const all = loaded.samples.length;
     $<HTMLButtonElement>('dt-save').disabled = samples.length === 0;
+    $<HTMLButtonElement>('dt-save-menu').disabled = samples.length === 0;
     show('dt-chart-wrap', samples.length > 0);
     show('dt-edit', all > 0);
     show('dt-table-wrap', samples.length > 0);
@@ -295,6 +333,7 @@ export class DataPage implements Page {
         'dt-summary',
         `${from}${plural(samples.length, 'sample')}${samples.length < all ? ` (trimmed from ${all.toLocaleString('en')})` : ''}, ` +
           `${formatDateTime(samples[0].timestamp, false)} to ${formatDateTime(samples[samples.length - 1].timestamp, false)}, ` +
+          spacing(samples) +
           `${lo.toFixed(1)} to ${hi.toFixed(1)} °C`,
         null,
       );
@@ -409,14 +448,52 @@ export class DataPage implements Page {
     this.render();
   }
 
-  private async save() {
+  private setCsvMode(mode: 'default' | 'custom') {
+    this.csvMode = mode;
+    localStorage.setItem('termiolog.csvMode', mode);
+    $('dt-save-label').textContent = mode === 'custom' ? 'Save CSV (custom)' : 'Save CSV';
+  }
+
+  private openCsvDialog() {
+    const preset = localStorage.getItem('termiolog.csvPreset');
+    this.showCsvForm(this.csvFormat, preset === 'custom' || (preset && preset in CsvPresets) ? preset : (presetOf(this.csvFormat) ?? 'custom'));
+    this.csvModal.show();
+  }
+
+  private readCsvForm(): CsvFormat {
+    const v = (id: string) => $<HTMLSelectElement>(id).value;
+    return {
+      separator: v('csv-sep') === 'tab' ? '\t' : (v('csv-sep') as ',' | ';'),
+      decimal: v('csv-dec') as '.' | ',',
+      timestamps: v('csv-time') as 'iso' | 'spreadsheet',
+      bom: $<HTMLInputElement>('csv-bom').checked,
+    };
+  }
+
+  /** Fill the dialog from a format and the preset it came from: fields, an example line, validity. */
+  private showCsvForm(f: CsvFormat, preset: string) {
+    $<HTMLSelectElement>('csv-preset').value = preset;
+    $<HTMLSelectElement>('csv-sep').value = f.separator === '\t' ? 'tab' : f.separator;
+    $<HTMLSelectElement>('csv-dec').value = f.decimal;
+    $<HTMLSelectElement>('csv-time').value = f.timestamps;
+    $<HTMLInputElement>('csv-bom').checked = f.bom;
+    const valid = isValidFormat(f);
+    show('csv-invalid', !valid);
+    $<HTMLButtonElement>('csv-save').disabled = !valid;
+    const time = f.timestamps === 'iso' ? '2026-12-05T01:00:00' : '2026-12-05 01:00:00';
+    const num = (v: string) => (f.decimal === ',' ? v.replace('.', ',') : v);
+    const sep = f.separator === '\t' ? '→' : f.separator; // a visible stand-in for the tab
+    $('csv-example').textContent = ['Index', 'Timestamp', 'Temperature'].join(sep) + '\n' + ['1', time, num('21.5')].join(sep);
+  }
+
+  private async save(format: CsvFormat) {
     const loaded = this.shell.lastSamples;
     const samples = this.trimmed;
     if (!loaded || samples.length === 0) return;
     const measurement = this.nameInput.value.trim();
     const meta = { ...loaded.meta, start: samples[0].timestamp, measurement };
     const name = `${fileSafe(measurement || loaded.meta.loggerName || 'termiolog')}-${stamp(samples[0].timestamp)}-${stamp(samples[samples.length - 1].timestamp)}.csv`;
-    if (await saveFile(name, writeCsv(meta, samples, loaded.notes), 'text/csv', 'CSV file')) {
+    if (await saveFile(name, writeCsv(meta, samples, loaded.notes, format), 'text/csv', 'CSV file')) {
       this.saved = true;
       toast(`Saved ${plural(samples.length, 'sample')}.`, 'success');
     }
@@ -445,4 +522,29 @@ function stamp(d: Date): string {
 /** A name usable as a file name on Windows, macOS and Linux. */
 function fileSafe(name: string): string {
   return name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) || 'termiolog';
+}
+
+/** A CSV format saved in the browser under `key`, or null when there is none (or it is damaged). */
+function loadCsvFormat(key: string): CsvFormat | null {
+  try {
+    const f = JSON.parse(localStorage.getItem(key) ?? 'null') as CsvFormat | null;
+    if (f && [',', ';', '\t'].includes(f.separator) && ['.', ','].includes(f.decimal) && ['iso', 'spreadsheet'].includes(f.timestamps))
+      return { ...f, bom: !!f.bom };
+  } catch {
+    // ignore a damaged setting
+  }
+  return null;
+}
+
+/** "one every 00:02:00, " from the loaded samples' own spacing (the most common gap), or "". */
+function spacing(samples: { timestamp: Date }[]): string {
+  const counts = new Map<number, number>();
+  for (let i = 1; i < samples.length; i++) {
+    const gap = Math.round((samples[i].timestamp.getTime() - samples[i - 1].timestamp.getTime()) / 1000);
+    if (gap > 0) counts.set(gap, (counts.get(gap) ?? 0) + 1);
+  }
+  let best = 0;
+  let most = 0;
+  for (const [gap, n] of counts) if (n > most) [best, most] = [gap, n];
+  return best ? `one every ${formatTimeSpan(best)}, ` : '';
 }

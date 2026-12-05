@@ -4,10 +4,10 @@
 import { NameBytes, nameByteCount } from '../hal/codec';
 import type { LoggerDevice } from '../hal/logger-device';
 import { Reg } from '../hal/reg';
-import { formatDate, formatDateTime, formatDuration, formatRoundTrip, formatTimeSpan, naiveNow, parseNaive, toInputValue } from '../hal/time';
+import { formatDate, formatDateTime, formatIso, formatTimeSpan, naiveNow, parseNaive, toInputValue } from '../hal/time';
 import * as actions from './actions';
 import { toast } from './dialogs';
-import { $, fileStamp, modeText, saveFile, setIconText, setText, showYesNo } from './dom';
+import { $, fileStamp, modeText, saveFile, setText, showClock } from './dom';
 import type { Page } from './page';
 import type { Shell } from './shell';
 
@@ -61,7 +61,7 @@ export class DevicePage implements Page {
     setText('dv-type', info.deviceType.toString(16).toUpperCase().padStart(4, '0'));
     setText('dv-firmware', `${info.firmwareVersion >> 8}:${info.firmwareVersion & 0xff}`);
     setText('dv-produced', info.productionDate ? formatDate(info.productionDate) : '–');
-    showYesNo('dv-activated', info.isActivated, info.isActivated ? `yes${info.activationDate ? `, ${formatDate(info.activationDate)}` : ''}` : 'no');
+    setText('dv-activated', info.isActivated ? (info.activationDate ? formatDate(info.activationDate) : 'yes') : 'no');
     setText('dv-sensors', info.hasHumidity ? 'temperature and humidity' : 'temperature only');
   }
 
@@ -82,16 +82,8 @@ export class DevicePage implements Page {
     const now = naiveNow();
     setText('dv-computer-clock', formatDateTime(now));
     if (this.drift === null) return;
-    const s = this.drift / 1000;
-    setIconText(
-      'dv-logger-clock',
-      Math.abs(s) < 3 ? 'check-circle-fill' : 'exclamation-circle-fill',
-      `${formatDateTime(new Date(now.getTime() + this.drift))} ` +
-        (Math.abs(s) < 3 ? '(matches)' : `(${formatDuration(s)} ${s < 0 ? 'behind' : 'ahead'})`),
-      null,
-      Math.abs(s) < 3 ? 'success' : Math.abs(s) < 60 ? 'secondary' : 'warning',
-      true, // icon after the time, so the logger and computer times line up
-    );
+    // Icon after the time, so the logger and computer times line up.
+    showClock('dv-logger-clock', formatDateTime(new Date(now.getTime() + this.drift)), this.drift / 1000, true);
   }
 
   private async apply() {
@@ -122,10 +114,10 @@ export class DevicePage implements Page {
       return {
         savedAt: new Date().toISOString(),
         info: { ...d.info, productionDate: d.info.productionDate && formatDate(d.info.productionDate), activationDate: d.info.activationDate && formatDate(d.info.activationDate) },
-        clock: formatRoundTrip(await d.readClock()),
+        clock: formatIso(await d.readClock()),
         logging: {
           startMode: modeText(config.startMode),
-          scheduledStart: config.scheduledStart && formatRoundTrip(config.scheduledStart),
+          scheduledStart: config.scheduledStart && formatIso(config.scheduledStart),
           interval: formatTimeSpan(config.intervalSeconds),
           memoryFull: config.memoryFull === 1 ? 'Overwrite' : 'Stop',
           isLogging: config.isLogging,
