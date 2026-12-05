@@ -32,7 +32,7 @@ export class DataPage implements Page {
   private readonly csvModal = Modal.getOrCreateInstance($('dt-csv-modal'));
   /** How the main Save CSV button saves; remembered by the browser. */
   private csvMode: 'default' | 'custom' = localStorage.getItem('termiolog.csvMode') === 'custom' ? 'custom' : 'default';
-  private csvFormat: CsvFormat = loadCsvFormat('termiolog.csvFormat') ?? CsvPresets['excel-comma'];
+  private csvFormat: CsvFormat = savedPreset() ?? loadCsvFormat('termiolog.csvFormat') ?? CsvPresets['excel-comma'];
 
   constructor(private readonly shell: Shell) {
     // Download runs in a dialog with its progress, so the samples card stays at the top.
@@ -456,7 +456,9 @@ export class DataPage implements Page {
 
   private openCsvDialog() {
     const preset = localStorage.getItem('termiolog.csvPreset');
-    this.showCsvForm(this.csvFormat, preset === 'custom' || (preset && preset in CsvPresets) ? preset : (presetOf(this.csvFormat) ?? 'custom'));
+    // A named preset opens with its own values (they may have changed since it was saved).
+    const named = savedPreset();
+    this.showCsvForm(named ?? this.csvFormat, preset === 'custom' || named ? preset! : (presetOf(this.csvFormat) ?? 'custom'));
     this.csvModal.show();
   }
 
@@ -527,12 +529,18 @@ function fileSafe(name: string): string {
   return name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/\s+/g, ' ').trim().slice(0, 80) || 'termiolog';
 }
 
+/** The values of the preset last chosen in the dialog, or null when that was Custom (or none). */
+function savedPreset(): CsvFormat | null {
+  const name = localStorage.getItem('termiolog.csvPreset');
+  return name && Object.hasOwn(CsvPresets, name) ? CsvPresets[name as keyof typeof CsvPresets] : null;
+}
+
 /** A CSV format saved in the browser under `key`, or null when there is none (or it is damaged). */
 function loadCsvFormat(key: string): CsvFormat | null {
   try {
     const f = JSON.parse(localStorage.getItem(key) ?? 'null') as CsvFormat | null;
     if (f && [',', ';', '\t'].includes(f.separator) && ['.', ','].includes(f.decimal) && ['iso', 'spreadsheet'].includes(f.timestamps))
-      return { ...f, bom: !!f.bom, infoLines: f.infoLines !== false }; // older settings had info lines
+      return { ...f, bom: !!f.bom, infoLines: f.infoLines === true }; // settings from before the option: off
   } catch {
     // ignore a damaged setting
   }
