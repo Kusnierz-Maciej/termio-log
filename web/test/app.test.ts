@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CsvFormatError, CsvPresets, presetOf, readCsv, writeCsv, type ExportMetadata } from '../src/app/csv';
+import { CliCsvFormat, CsvFormatError, CsvPresets, presetOf, readCsv, writeCsv, type ExportMetadata } from '../src/app/csv';
 import type { Sample } from '../src/hal/models';
 import { formatDuration, formatTimeSpan, naive, parseNaive, parseTimeSpan } from '../src/hal/time';
 
@@ -17,8 +17,15 @@ const samples: Sample[] = [
 ];
 
 describe('CSV', () => {
-  it('writes the CLI format', () => {
-    const text = writeCsv(meta, samples);
+  it('by default writes a plain table: the column header first, no info lines', () => {
+    expect(writeCsv(meta, samples).split('\r\n').slice(0, 2)).toEqual([
+      'Index,Timestamp,Temperature,Humidity',
+      '1,2026-12-05T01:00:00,4.2,55.0',
+    ]);
+  });
+
+  it('with info lines it writes the CLI format', () => {
+    const text = writeCsv(meta, samples, new Map(), CliCsvFormat);
     expect(text.split('\r\n').slice(0, 7)).toEqual([
       '# Logger: Fridge, left',
       '# Serial: 000012341903',
@@ -30,10 +37,18 @@ describe('CSV', () => {
     ]);
   });
 
-  it('an exported file reads back unchanged', () => {
-    const back = readCsv(writeCsv(meta, samples));
+  it('a file with info lines reads back unchanged', () => {
+    const back = readCsv(writeCsv(meta, samples, new Map(), CliCsvFormat));
     expect(back.meta).toEqual(meta);
     expect(back.samples).toEqual(samples);
+  });
+
+  it('a plain file reads back its samples; start and interval come from the samples', () => {
+    const back = readCsv(writeCsv(meta, samples));
+    expect(back.samples).toEqual(samples);
+    expect(back.meta.start).toEqual(meta.start);
+    expect(back.meta.intervalSeconds).toBe(60);
+    expect(back.meta.loggerName).toBe('');
   });
 
   it('an empty download reads back as no samples', () => {
@@ -43,7 +58,7 @@ describe('CSV', () => {
   });
 
   it('a damaged sample line is an error with its line number', () => {
-    const text = writeCsv(meta, samples).replace('-0.5', 'x');
+    const text = writeCsv(meta, samples, new Map(), CliCsvFormat).replace('-0.5', 'x');
     expect(() => readCsv(text)).toThrow(/Line 8/);
   });
 
@@ -59,7 +74,7 @@ describe('CSV', () => {
   });
 
   it('the measurement name is a header line that reads back', () => {
-    const text = writeCsv({ ...meta, measurement: 'Fridge test 1' }, samples);
+    const text = writeCsv({ ...meta, measurement: 'Fridge test 1' }, samples, new Map(), CliCsvFormat);
     expect(text.split('\r\n')[0]).toBe('# Measurement: Fridge test 1');
     expect(readCsv(text).meta.measurement).toBe('Fridge test 1');
     expect(writeCsv(meta, samples)).not.toContain('Measurement');
@@ -67,7 +82,7 @@ describe('CSV', () => {
 
   it('the Excel preset with a decimal comma: semicolons, comma decimals, plain timestamps, BOM', () => {
     const text = writeCsv(meta, samples, new Map([[2, 'door; open']]), CsvPresets['excel-comma']);
-    expect(text.startsWith('\uFEFF# Logger: Fridge, left\r\n')).toBe(true);
+    expect(text.startsWith('\uFEFFIndex;Timestamp;Temperature;Humidity;Note\r\n')).toBe(true);
     expect(text).toContain('Index;Timestamp;Temperature;Humidity;Note\r\n');
     expect(text).toContain('2;2026-12-05 01:01:00;-0,5;54,9;"door; open"\r\n');
   });
@@ -80,7 +95,7 @@ describe('CSV', () => {
       expect(back.notes).toEqual(notes);
       expect(back.meta.start).toEqual(meta.start);
     }
-    const tab = { separator: '\t', decimal: ',', timestamps: 'iso', bom: false } as const;
+    const tab = { separator: '\t', decimal: ',', timestamps: 'iso', bom: false, infoLines: false } as const;
     expect(readCsv(writeCsv(meta, samples, new Map(), tab)).samples).toEqual(samples);
   });
 
@@ -89,20 +104,22 @@ describe('CSV', () => {
     for (const separator of [',', ';', '\t'] as const)
       for (const decimal of ['.', ','] as const)
         for (const timestamps of ['iso', 'spreadsheet'] as const)
-          for (const bom of [false, true]) {
-            const format = { separator, decimal, timestamps, bom };
+          for (const bom of [false, true])
+          for (const infoLines of [false, true]) {
+            const format = { separator, decimal, timestamps, bom, infoLines };
             if (separator === decimal) continue; // refused by the dialog
             const back = readCsv(writeCsv({ ...meta, measurement: 'Test; 1' }, samples, notes, format));
-            expect(back.meta, JSON.stringify(format)).toEqual({ ...meta, measurement: 'Test; 1' });
+            if (infoLines) expect(back.meta, JSON.stringify(format)).toEqual({ ...meta, measurement: 'Test; 1' });
+            else expect(back.meta.intervalSeconds, JSON.stringify(format)).toBe(meta.intervalSeconds);
             expect(back.samples, JSON.stringify(format)).toEqual(samples);
             expect(back.notes, JSON.stringify(format)).toEqual(notes);
           }
   });
 
   it('the same column and decimal separator is refused', () => {
-    expect(() => writeCsv(meta, samples, new Map(), { separator: ',', decimal: ',', timestamps: 'iso', bom: false })).toThrow(RangeError);
+    expect(() => writeCsv(meta, samples, new Map(), { separator: ',', decimal: ',', timestamps: 'iso', bom: false, infoLines: false })).toThrow(RangeError);
     expect(presetOf(CsvPresets['excel-dot'])).toBe('excel-dot');
-    expect(presetOf({ separator: ';', decimal: '.', timestamps: 'iso', bom: false })).toBeNull();
+    expect(presetOf({ separator: ';', decimal: '.', timestamps: 'iso', bom: false, infoLines: false })).toBeNull();
   });
 
   it('no Note column without notes, so files match the CLI', () => {

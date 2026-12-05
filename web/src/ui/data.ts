@@ -73,7 +73,7 @@ export class DataPage implements Page {
         this.showCsvForm(own, 'custom');
       } else this.showCsvForm(CsvPresets[name as keyof typeof CsvPresets], name);
     });
-    for (const id of ['csv-sep', 'csv-dec', 'csv-time', 'csv-bom'])
+    for (const id of ['csv-sep', 'csv-dec', 'csv-time', 'csv-bom', 'csv-info'])
       $(id).addEventListener('change', () => {
         const own = this.readCsvForm();
         localStorage.setItem('termiolog.csvCustom', JSON.stringify(own));
@@ -467,6 +467,7 @@ export class DataPage implements Page {
       decimal: v('csv-dec') as '.' | ',',
       timestamps: v('csv-time') as 'iso' | 'spreadsheet',
       bom: $<HTMLInputElement>('csv-bom').checked,
+      infoLines: $<HTMLInputElement>('csv-info').checked,
     };
   }
 
@@ -477,13 +478,15 @@ export class DataPage implements Page {
     $<HTMLSelectElement>('csv-dec').value = f.decimal;
     $<HTMLSelectElement>('csv-time').value = f.timestamps;
     $<HTMLInputElement>('csv-bom').checked = f.bom;
+    $<HTMLInputElement>('csv-info').checked = f.infoLines;
     const valid = isValidFormat(f);
     show('csv-invalid', !valid);
     $<HTMLButtonElement>('csv-save').disabled = !valid;
     const time = f.timestamps === 'iso' ? '2026-12-05T01:00:00' : '2026-12-05 01:00:00';
     const num = (v: string) => (f.decimal === ',' ? v.replace('.', ',') : v);
     const sep = f.separator === '\t' ? '→' : f.separator; // a visible stand-in for the tab
-    $('csv-example').textContent = ['Index', 'Timestamp', 'Temperature'].join(sep) + '\n' + ['1', time, num('21.5')].join(sep);
+    $('csv-example').textContent =
+      (f.infoLines ? '# Logger: …\n' : '') + ['Index', 'Timestamp', 'Temperature'].join(sep) + '\n' + ['1', time, num('21.5')].join(sep);
   }
 
   private async save(format: CsvFormat) {
@@ -529,7 +532,7 @@ function loadCsvFormat(key: string): CsvFormat | null {
   try {
     const f = JSON.parse(localStorage.getItem(key) ?? 'null') as CsvFormat | null;
     if (f && [',', ';', '\t'].includes(f.separator) && ['.', ','].includes(f.decimal) && ['iso', 'spreadsheet'].includes(f.timestamps))
-      return { ...f, bom: !!f.bom };
+      return { ...f, bom: !!f.bom, infoLines: f.infoLines !== false }; // older settings had info lines
   } catch {
     // ignore a damaged setting
   }

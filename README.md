@@ -110,13 +110,14 @@ double-click it (or **Show all**) to see everything again; on Live, a box moved 
 the right end keeps following the new readings. On the Data page, **Download from logger** opens
 a dialog with the progress; click a point on the chart to add a **note** there or to **trim**
 the start or end, or use **Trim to selection** to keep just the range shown. **Open in Data** on Live takes the readings so far there.
-Save CSV writes the trimmed range to `<measurement>-<start>-<end>.csv`, with the measurement
-name in a `# Measurement:` header line; notes go in an extra last column, `Note`, which is only
-there when there are notes. The CLI and TUI read such files and ignore the extras. **Save CSV
-(custom)** (the arrow next to Save CSV) writes for spreadsheets instead: presets for Excel with a
-decimal comma (`;` columns) or point, or your own column and decimal separators, timestamp style
-and a UTF-8 byte-order mark; the browser remembers the choice. The web page reads those files
-back; the CLI and TUI read only the default format.
+Save CSV writes the trimmed range to `<measurement>-<start>-<end>.csv` as a plain table: the
+column header, then the samples (comma, decimal point, ISO times, as the CLI). Notes go in an
+extra last column, `Note`, only when there are notes. **Save CSV (custom)** (the arrow next to
+Save CSV) offers presets for Excel with a decimal comma (`;` columns) or point, or your own
+separators, timestamp style and a UTF-8 byte-order mark, and optional `# Logger:`/`# Start:`/
+`# Interval:` info lines as the CLI writes them; the browser remembers the choice. The web page
+reads all of these back (without info lines it takes the start and interval from the samples);
+the CLI and TUI read the comma/point ones.
 
 The web code is TypeScript (Vite, Bootstrap, Chart.js). Its HAL is a port of the C# one; both
 test suites read the same protocol vectors from `testdata/protocol-vectors.json`.

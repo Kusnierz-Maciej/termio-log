@@ -331,7 +331,7 @@
                 <div class="mb-3">
                   <label class="form-label" for="csv-preset">Preset</label>
                   <select class="form-select" id="csv-preset">
-                    <option value="iso">ISO (default, as the command-line tool)</option>
+                    <option value="iso">ISO (default)</option>
                     <option value="excel-comma">Excel, decimal comma (e.g. Polish, German)</option>
                     <option value="excel-dot">Excel, decimal point (e.g. English)</option>
                     <option value="custom">Custom (your own settings)</option>
@@ -364,6 +364,10 @@
                 <div class="form-check mb-3">
                   <input class="form-check-input" type="checkbox" id="csv-bom">
                   <label class="form-check-label" for="csv-bom">UTF-8 with BOM (Excel then shows letters like ą and ° correctly)</label>
+                </div>
+                <div class="form-check mb-3">
+                  <input class="form-check-input" type="checkbox" id="csv-info">
+                  <label class="form-check-label" for="csv-info">Info lines at the top (# Logger, # Start, # Interval…), so this page and the command-line tool can read the file back fully</label>
                 </div>
                 <div class="small text-body-secondary">Example line:</div>
                 <pre class="small border rounded p-2 mb-2" id="csv-example"></pre>

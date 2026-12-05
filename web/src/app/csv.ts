@@ -34,23 +34,31 @@ export interface CsvFormat {
   timestamps: 'iso' | 'spreadsheet';
   /** Start with a UTF-8 byte-order mark, so Excel reads letters like ą and ° correctly. */
   bom: boolean;
+  /**
+   * The "# Logger: …" info lines before the column header. They let the CLI and this page read
+   * back the logger, start and interval; off gives a plain table for spreadsheets.
+   */
+  infoLines: boolean;
 }
 
-/** The CLI's format. */
-export const DefaultCsvFormat: CsvFormat = { separator: ',', decimal: '.', timestamps: 'iso', bom: false };
+/** Plain CSV: the CLI's columns and number/time style, without the info lines. */
+export const DefaultCsvFormat: CsvFormat = { separator: ',', decimal: '.', timestamps: 'iso', bom: false, infoLines: false };
+
+/** The CLI's own file: the default plus the "# …" info lines. */
+export const CliCsvFormat: CsvFormat = { ...DefaultCsvFormat, infoLines: true };
 
 export const CsvPresets = {
   iso: DefaultCsvFormat,
   /** Excel with a comma decimal separator (e.g. Polish, German): columns split on ';'. */
-  'excel-comma': { separator: ';', decimal: ',', timestamps: 'spreadsheet', bom: true },
+  'excel-comma': { separator: ';', decimal: ',', timestamps: 'spreadsheet', bom: true, infoLines: false },
   /** Excel with a dot decimal separator (e.g. English). */
-  'excel-dot': { separator: ',', decimal: '.', timestamps: 'spreadsheet', bom: true },
+  'excel-dot': { separator: ',', decimal: '.', timestamps: 'spreadsheet', bom: true, infoLines: false },
 } satisfies Record<string, CsvFormat>;
 
 /** The preset a format equals, or null for a hand-made one. */
 export function presetOf(f: CsvFormat): keyof typeof CsvPresets | null {
   for (const [name, p] of Object.entries(CsvPresets))
-    if (p.separator === f.separator && p.decimal === f.decimal && p.timestamps === f.timestamps && p.bom === f.bom)
+    if (p.separator === f.separator && p.decimal === f.decimal && p.timestamps === f.timestamps && p.bom === f.bom && p.infoLines === f.infoLines)
       return name as keyof typeof CsvPresets;
   return null;
 }
@@ -69,14 +77,13 @@ export function writeCsv(
   const time = (d: Date) => (format.timestamps === 'iso' ? formatIso(d) : formatIso(d).replace('T', ' '));
   const num = (v: number) => (format.decimal === ',' ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
   const withNotes = samples.some((s) => notes.get(s.index));
-  const lines = [
-    ...(meta.measurement ? [`# Measurement: ${meta.measurement.replace(/[\r\n]+/g, ' ')}`] : []),
-    `# Logger: ${meta.loggerName}`,
-    `# Serial: ${meta.serialNumber}`,
-    `# Firmware: ${meta.firmwareVersion}`,
-  ];
-  if (meta.start) lines.push(`# Start: ${time(meta.start)}`);
-  lines.push(`# Interval: ${formatTimeSpan(meta.intervalSeconds)}`);
+  const lines: string[] = [];
+  if (format.infoLines) {
+    if (meta.measurement) lines.push(`# Measurement: ${meta.measurement.replace(/[\r\n]+/g, ' ')}`);
+    lines.push(`# Logger: ${meta.loggerName}`, `# Serial: ${meta.serialNumber}`, `# Firmware: ${meta.firmwareVersion}`);
+    if (meta.start) lines.push(`# Start: ${time(meta.start)}`);
+    lines.push(`# Interval: ${formatTimeSpan(meta.intervalSeconds)}`);
+  }
   lines.push(['Index', 'Timestamp', 'Temperature', ...(meta.hasHumidity ? ['Humidity'] : []), ...(withNotes ? ['Note'] : [])].join(sep));
   for (const s of samples) {
     const f = [String(s.index), time(s.timestamp), num(s.temperature)];
@@ -192,7 +199,8 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       serialNumber: serial,
       firmwareVersion: firmware,
       start: start ?? samples[0]?.timestamp ?? null,
-      intervalSeconds: interval,
+      // Without info lines: the spacing of the first two samples.
+      intervalSeconds: interval || (samples.length > 1 ? Math.round((samples[1].timestamp.getTime() - samples[0].timestamp.getTime()) / 1000) : 0),
       hasHumidity,
       ...(measurement ? { measurement } : {}),
     },
