@@ -29,12 +29,20 @@ export function setText(target: string | HTMLElement, text: string, tone?: Tone)
 }
 
 /** Text after a Bootstrap icon, both in the tone's colour (icon only coloured with iconTone). */
-export function setIconText(target: string | HTMLElement, icon: string, text: string, tone: Tone, iconTone: Tone = tone) {
+export function setIconText(
+  target: string | HTMLElement,
+  icon: string,
+  text: string,
+  tone: Tone,
+  iconTone: Tone = tone,
+  iconAfter = false,
+) {
   const el = typeof target === 'string' ? $(target) : target;
   const i = document.createElement('i');
   i.className = `bi bi-${icon}${iconTone ? ` ${iconTone === 'secondary' ? 'text-body-secondary' : `text-${iconTone}`}` : ''}`;
   i.setAttribute('aria-hidden', 'true');
-  el.replaceChildren(i, ` ${text}`);
+  if (iconAfter) el.replaceChildren(`${text} `, i);
+  else el.replaceChildren(i, ` ${text}`);
   el.classList.remove(...Tones);
   if (tone) el.classList.add(tone === 'secondary' ? 'text-body-secondary' : `text-${tone}`);
 }

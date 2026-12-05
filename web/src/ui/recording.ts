@@ -115,9 +115,20 @@ export class RecordingPage implements Page {
     const c = this.loaded;
     const scheduled = this.mode === StartMode.Scheduled && !!c && !c.isLogging;
     this.at.disabled = !scheduled;
+    // Only a time still ahead: the picker offers nothing earlier, and an edited past time is flagged.
+    const now = naiveNow();
+    this.at.min = toInputValue(now);
+    const at = parseNaive(this.at.value);
+    this.at.classList.toggle('is-invalid', scheduled && this.startEdited() && !!at && at <= now);
     document.querySelectorAll<HTMLButtonElement>('#rc-at-shortcuts button').forEach((b) => (b.disabled = !scheduled));
     this.updateEstimate();
     this.shell.refreshDirty();
+  }
+
+  /** The scheduled start differs from what the logger has. */
+  private startEdited(): boolean {
+    const c = this.loaded;
+    return !!c && parseNaive(this.at.value)?.getTime() !== c.scheduledStart?.getTime();
   }
 
   private updateEstimate() {
@@ -161,6 +172,7 @@ export class RecordingPage implements Page {
       if (!at) throw new RangeError('Choose the start date and time.');
     }
     const startChanged = m !== current.startMode || (m === StartMode.Scheduled && at?.getTime() !== current.scheduledStart?.getTime());
+    if (startChanged && at && at <= naiveNow()) throw new RangeError('Choose a start time in the future.');
     // A scheduled start begins a new recording by itself, replacing what is stored.
     if (
       startChanged &&
@@ -195,6 +207,5 @@ function shortcut(data: DOMStringMap): Date {
   const d = now.getUTCDate();
   if (data.in) return new Date(Math.ceil((now.getTime() + Number(data.in) * 1000) / 60000) * 60000); // whole minute
   if (data.at === 'next-hour') return naive(y, mo, d, now.getUTCHours() + 1);
-  if (data.at === 'monday-8') return naive(y, mo, d + (((8 - now.getUTCDay()) % 7) || 7), 8);
-  return naive(y, mo, d + 1, 8); // tomorrow-8
+  return naive(y, mo, d + 1, 0); // next-day: the coming midnight
 }

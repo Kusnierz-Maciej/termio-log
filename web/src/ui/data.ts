@@ -1,7 +1,8 @@
-// Download the stored samples with a progress bar, or open a saved CSV file (button or drop);
+// Download the stored samples (in a dialog with a progress bar), or open a saved CSV file (button or drop);
 // then chart, trim the start and end, add notes at points in time, look through the table, and
 // save as CSV. Mirrors the TUI's DownloadScreen + ChartScreen in one page; trim and notes are new.
 
+import { Modal } from 'bootstrap';
 import type { Chart } from 'chart.js';
 import { readCsv, writeCsv } from '../app/csv';
 import type { Sample } from '../hal/models';
@@ -23,18 +24,30 @@ export class DataPage implements Page {
   /** Trimmed range: indexes into the loaded samples, inclusive. */
   private from = 0;
   private to = 0;
-  private readonly fromInput = $<HTMLInputElement>('dt-from');
-  private readonly toInput = $<HTMLInputElement>('dt-to');
   private readonly nameInput = $<HTMLInputElement>('dt-name');
   private overview: Overview | null = null;
   /** Temperature points of the trimmed range, for the overview. */
   private points: Point[] = [];
-  private showThresholds = localStorage.getItem('termiolog.thresholds') !== 'off';
+  private readonly modal = Modal.getOrCreateInstance($('dt-dl-modal'));
 
   constructor(private readonly shell: Shell) {
+    // Download runs in a dialog with its progress, so the samples card stays at the top.
+    const opener = $<HTMLButtonElement>('dt-download-open');
+    opener.addEventListener('click', () =>
+      void shell.act(opener, async () => {
+        if (this.hasUnsavedEdits() && !(await this.confirmReplace())) return;
+        show('dt-progress-wrap', false);
+        $<HTMLButtonElement>('dt-download').disabled = true;
+        setText('dt-stored', 'Reading the logger…', 'secondary');
+        this.modal.show();
+        await this.load();
+      }),
+    );
     const download = $<HTMLButtonElement>('dt-download');
     download.addEventListener('click', () => void shell.act(download, () => this.download()));
-    $('dt-cancel').addEventListener('click', () => this.abort?.abort());
+    $('dt-cancel').addEventListener('click', () => (this.abort ? this.abort.abort() : this.modal.hide()));
+    const trim = $<HTMLButtonElement>('dt-trim-zoom');
+    trim.addEventListener('click', () => this.trimToShown());
     const save = $<HTMLButtonElement>('dt-save');
     save.addEventListener('click', () => void shell.act(save, () => this.save()));
     const open = $<HTMLInputElement>('dt-open');
@@ -56,34 +69,11 @@ export class DataPage implements Page {
       if (file) void shell.guard(this.openFile(file));
     });
 
-    // Sliders: keep start before end; redraw the chart once the slider is let go.
-    this.fromInput.addEventListener('input', () => {
-      this.from = Math.min(Number(this.fromInput.value), this.to);
-      this.fromInput.value = String(this.from);
-      this.showTrimLabels();
-    });
-    this.toInput.addEventListener('input', () => {
-      this.to = Math.max(Number(this.toInput.value), this.from);
-      this.toInput.value = String(this.to);
-      this.showTrimLabels();
-    });
-    const thr = $<HTMLInputElement>('dt-thr');
-    thr.addEventListener('change', () => {
-      this.showThresholds = thr.checked;
-      localStorage.setItem('termiolog.thresholds', thr.checked ? 'on' : 'off');
-      this.render();
-    });
-    $('dt-zoom-reset').addEventListener('click', () => {
-      this.chart?.resetZoom('none');
-      this.overview?.sync();
-      show('dt-zoom-reset', false);
-    });
+    $('dt-zoom-reset').addEventListener('click', () => this.showAll());
     shell.showInData = async (loaded, label) => {
       if (this.hasUnsavedEdits() && !(await this.confirmReplace())) return;
       this.showSamples(loaded, label);
     };
-    this.fromInput.addEventListener('change', () => this.render());
-    this.toInput.addEventListener('change', () => this.render());
     $('dt-trim-reset').addEventListener('click', () => {
       const n = this.shell.lastSamples?.samples.length ?? 0;
       this.setTrim(0, n - 1);
@@ -91,16 +81,12 @@ export class DataPage implements Page {
   }
 
   shown() {
-    // The thresholds switch is shared with Live.
-    this.showThresholds = localStorage.getItem('termiolog.thresholds') !== 'off';
-    $<HTMLInputElement>('dt-thr').checked = this.showThresholds;
-    const connected = this.shell.isConnected;
-    $<HTMLButtonElement>('dt-download').disabled = !connected;
-    if (!connected) setText('dt-stored', 'Connect the logger to download its samples.', 'secondary');
+    $<HTMLButtonElement>('dt-download-open').disabled = !this.shell.isConnected;
   }
 
+  /** Called when the page is shown connected, and when the download dialog opens. */
   async load() {
-    $<HTMLButtonElement>('dt-download').disabled = false;
+    $<HTMLButtonElement>('dt-download-open').disabled = false;
     const { stored, config } = await this.shell.session.run(async (d) => ({
       stored: await d.readStoredSampleCount(),
       config: await d.readLoggingConfig(),
@@ -111,6 +97,7 @@ export class DataPage implements Page {
         (stored > 0 && config.scheduledStart ? `, from ${formatDateTime(config.scheduledStart, false)}` : ''),
       null,
     );
+    $<HTMLButtonElement>('dt-download').disabled = stored === 0;
   }
 
   /** Trim and notes live only in this page until saved as CSV. */
@@ -119,10 +106,9 @@ export class DataPage implements Page {
   }
 
   private async download() {
-    if (this.hasUnsavedEdits() && !(await this.confirmReplace())) return;
     this.abort = new AbortController();
     const signal = this.abort.signal;
-    show('dt-cancel', true);
+    $<HTMLButtonElement>('dt-download').disabled = true;
     show('dt-progress-wrap', true);
     const bar = $('dt-progress-bar');
     bar.style.width = '0%';
@@ -158,23 +144,25 @@ export class DataPage implements Page {
             intervalSeconds: config.intervalSeconds,
             hasHumidity: info.hasHumidity,
           },
-          thresholds: await d.readThresholds(),
+          // Not the thresholds: the logger only has the current ones, not those of the recording.
+          thresholds: null,
           source: 'download' as const,
           notes: new Map<number, string>(),
         };
       });
-      bar.style.width = '100%';
-      setText('dt-progress-text', `${result.samples.length.toLocaleString('en')} downloaded`);
+      this.modal.hide();
       this.showSamples(result);
+      toast(`${plural(result.samples.length, 'sample')} downloaded.`, 'success');
     } catch (e) {
+      this.modal.hide();
       if (e instanceof DOMException && e.name === 'AbortError') {
-        setText('dt-progress-text', 'cancelled');
+        toast('Download cancelled.');
         return;
       }
       throw e;
     } finally {
-      show('dt-cancel', false);
       this.abort = null;
+      $<HTMLButtonElement>('dt-download').disabled = false;
     }
   }
 
@@ -203,25 +191,33 @@ export class DataPage implements Page {
     this.shell.lastSamples = loaded;
     this.fileName = fileName;
     this.nameInput.value = loaded.meta.measurement || loaded.meta.loggerName;
-    show('dt-zoom-reset', false);
     this.saved = true;
     const n = loaded.samples.length;
-    this.fromInput.max = this.toInput.max = String(Math.max(0, n - 1));
     this.overview?.destroy();
     this.overview = null;
     destroyChart(this.chart);
     this.chart = null;
     if (n > 0) {
       const zoomed = () => {
-        show('dt-zoom-reset', true);
+        this.setZoomed(true);
         this.overview?.sync();
       };
       this.chart = createTimeChart($<HTMLCanvasElement>('dt-chart'), {
         humidity: loaded.meta.hasHumidity,
         decimate: true,
         onZoom: zoomed,
+        window: $('dt-window'),
       });
-      this.overview = createOverview($<HTMLCanvasElement>('dt-overview'), this.chart, () => this.points, () => show('dt-zoom-reset', true));
+      const chart = this.chart;
+      this.overview = createOverview($<HTMLCanvasElement>('dt-overview'), {
+        points: () => this.points,
+        shown: () => ({ min: chart.scales.x.min, max: chart.scales.x.max }),
+        setRange: (min, max) => {
+          chart.zoomScale('x', { min, max }, 'none');
+          this.setZoomed(true);
+        },
+        reset: () => this.showAll(),
+      });
       this.chart.options.onClick = (e) => {
         const chart = this.chart;
         if (!chart || e.x === null || e.x === undefined) return;
@@ -235,9 +231,36 @@ export class DataPage implements Page {
   private setTrim(from: number, to: number) {
     this.from = Math.max(0, from);
     this.to = Math.max(this.from, to);
-    this.fromInput.value = String(this.from);
-    this.toInput.value = String(this.to);
+    const n = this.shell.lastSamples?.samples.length ?? 0;
+    show('dt-trim-reset', this.from > 0 || this.to < n - 1);
     this.render();
+    this.showAll(); // a new range starts unzoomed
+  }
+
+  /** The whole (trimmed) range in the chart: Show all, or a double-click on the overview. */
+  private showAll() {
+    this.chart?.resetZoom('none');
+    this.overview?.sync();
+    this.setZoomed(false);
+  }
+
+  private setZoomed(zoomed: boolean) {
+    $<HTMLButtonElement>('dt-zoom-reset').disabled = !zoomed;
+    $<HTMLButtonElement>('dt-trim-zoom').disabled = !zoomed;
+  }
+
+  /** Trim to the samples inside the range the chart shows. */
+  private trimToShown() {
+    const chart = this.chart;
+    const s = this.shell.lastSamples?.samples;
+    if (!chart || !s?.length) return;
+    const { min, max } = chart.scales.x;
+    let from = this.from;
+    while (from < this.to && s[from].timestamp.getTime() < min) from++;
+    let to = this.to;
+    while (to > from && s[to].timestamp.getTime() > max) to--;
+    this.saved = false;
+    this.setTrim(from, to);
   }
 
   /** The samples in the trimmed range. */
@@ -245,12 +268,6 @@ export class DataPage implements Page {
     return this.shell.lastSamples?.samples.slice(this.from, this.to + 1) ?? [];
   }
 
-  private showTrimLabels() {
-    const s = this.shell.lastSamples?.samples;
-    if (!s?.length) return;
-    setText('dt-from-text', `${formatDateTime(s[this.from].timestamp)} (#${s[this.from].index})`);
-    setText('dt-to-text', `${formatDateTime(s[this.to].timestamp)} (#${s[this.to].index})`);
-  }
 
   /** Summary, chart, notes list and table for the trimmed range. */
   private render() {
@@ -263,7 +280,6 @@ export class DataPage implements Page {
     show('dt-chart-wrap', samples.length > 0);
     show('dt-edit', all > 0);
     show('dt-table-wrap', samples.length > 0);
-    this.showTrimLabels();
 
     const from = this.fileName ? `${this.fileName}: ` : meta.loggerName ? `${meta.loggerName}: ` : '';
     if (samples.length === 0) {
@@ -279,8 +295,7 @@ export class DataPage implements Page {
         'dt-summary',
         `${from}${plural(samples.length, 'sample')}${samples.length < all ? ` (trimmed from ${all.toLocaleString('en')})` : ''}, ` +
           `${formatDateTime(samples[0].timestamp, false)} to ${formatDateTime(samples[samples.length - 1].timestamp, false)}, ` +
-          `${lo.toFixed(1)} to ${hi.toFixed(1)} °C` +
-          (loaded.thresholds ? `; alarm thresholds ${loaded.thresholds.tempMin.toFixed(1)} and ${loaded.thresholds.tempMax.toFixed(1)} °C` : ''),
+          `${lo.toFixed(1)} to ${hi.toFixed(1)} °C`,
         null,
       );
     }
@@ -293,7 +308,7 @@ export class DataPage implements Page {
       const markers = samples
         .filter((s) => notes.has(s.index))
         .map((s) => ({ x: s.timestamp.getTime(), y: s.temperature, label: notes.get(s.index)! }));
-      setAnnotations(this.chart, this.showThresholds ? loaded.thresholds : null, markers);
+      setAnnotations(this.chart, null, markers); // no thresholds: see download()
       this.overview?.sync();
     }
     this.renderNotes();

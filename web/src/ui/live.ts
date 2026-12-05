@@ -9,7 +9,7 @@ import type { Chart } from 'chart.js';
 import { type LiveReading, type Sample, type Thresholds, ThresholdLimits } from '../hal/models';
 import { formatDuration, formatTime, naiveNow } from '../hal/time';
 import * as actions from './actions';
-import { createTimeChart, destroyChart, setThresholdLines, type Point } from './charts';
+import { createOverview, createTimeChart, destroyChart, setThresholdLines, type Overview, type Point } from './charts';
 import { toast } from './dialogs';
 import { $, hum, setText, show, showAlarms, temp, tempTone } from './dom';
 import type { Page } from './page';
@@ -35,8 +35,9 @@ export class LivePage implements Page {
   /** Moves the fixed window along between readings. */
   private ticker: ReturnType<typeof setInterval> | undefined;
   /** Scrolled back: the fixed window stays at this end time instead of following now. */
-  private pinnedEnd: number | null = null;
-  private readonly scroll = $<HTMLInputElement>('lv-scroll');
+  private overview: Overview | null = null;
+  /** Width the overview box was given while following the latest readings; null = the span. */
+  private followWidth: number | null = null;
 
   /** Zoomed by dragging: the axis stays where the zoom put it until Reset zoom. */
   private zoomed = false;
@@ -49,7 +50,6 @@ export class LivePage implements Page {
     span.addEventListener('change', () => {
       this.spanSeconds = Number(span.value);
       localStorage.setItem('termiolog.liveSpan', span.value);
-      this.pinnedEnd = null;
       this.resetZoom();
     });
     const thr = $<HTMLInputElement>('lv-thr');
@@ -64,17 +64,6 @@ export class LivePage implements Page {
       this.resetSeries();
       setText('lv-range', '–');
     });
-    // Slider at the right end = follow now; anywhere else pins the window there.
-    this.scroll.addEventListener('input', () => {
-      const r = this.scrollRange();
-      const v = Number(this.scroll.value);
-      this.pinnedEnd = !r || v >= 1000 ? null : r.oldestEnd + ((r.now - r.oldestEnd) * v) / 1000;
-      this.updateAxis();
-    });
-    $('lv-follow').addEventListener('click', () => {
-      this.pinnedEnd = null;
-      this.updateAxis();
-    });
     $('lv-export').addEventListener('click', () => this.openInData());
     const reset = $<HTMLButtonElement>('lv-reset');
     reset.addEventListener('click', () => void shell.act(reset, async () => (await actions.resetAlarms(shell), this.poll())));
@@ -82,6 +71,10 @@ export class LivePage implements Page {
     apply.addEventListener('click', () => void shell.act(apply, () => this.apply()));
     $('lv-revert').addEventListener('click', () => this.revert());
     for (const i of this.inputs) i.addEventListener('input', () => this.edited());
+    // A page restored from the browser's back/forward cache starts a fresh series too.
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) this.resetSeries();
+    });
     shell.session.addEventListener('state', () => {
       if (shell.session.mode === 'none') this.resetSeries();
     });
@@ -171,45 +164,27 @@ export class LivePage implements Page {
   }
 
   /**
-   * Fixed span: [end − span, end], where end is now (following) or where the slider pinned it.
-   * Dynamic: [first reading, now].
+   * Following: a fixed span ends now ([now − span, now], filling from the right while there are
+   * fewer readings); Dynamic runs from the first reading to now. Zoomed or moved in the overview:
+   * the range stays where the user put it until Show all.
    */
   private updateAxis() {
     const chart = this.chart;
     if (!chart) return;
-    if (this.zoomed) {
-      chart.update('none');
-      return;
-    }
-    const now = naiveNow().getTime();
-    const first = this.points()[0]?.x ?? now;
-    const x = chart.options.scales!.x!;
-    const r = this.scrollRange();
-    show('lv-scroll-wrap', !!r);
-    if (this.spanSeconds > 0) {
-      const end = r && this.pinnedEnd !== null ? Math.min(Math.max(this.pinnedEnd, r.oldestEnd), now) : now;
-      x.max = end;
-      x.min = end - this.spanSeconds * 1000;
-      if (r) {
-        const following = this.pinnedEnd === null;
-        this.scroll.value = following ? '1000' : String(Math.round((1000 * (end - r.oldestEnd)) / Math.max(1, now - r.oldestEnd)));
-        setText('lv-scroll-text', following ? 'now' : `to ${formatTime(new Date(end))}`);
-        show('lv-follow', !following);
-      }
-    } else {
+    if (!this.zoomed) {
+      const now = naiveNow().getTime();
+      const first = this.points()[0]?.x ?? now;
+      const x = chart.options.scales!.x!;
       x.max = now;
-      x.min = Math.min(first, now - 10_000);
+      x.min =
+        this.followWidth !== null
+          ? now - this.followWidth
+          : this.spanSeconds > 0
+            ? now - this.spanSeconds * 1000
+            : Math.min(first, now - 10_000);
     }
     chart.update('none');
-  }
-
-  /** With a fixed span and more readings than fit: the window's possible end times. */
-  private scrollRange(): { oldestEnd: number; now: number } | null {
-    const first = this.points()[0]?.x;
-    if (this.spanSeconds <= 0 || first === undefined) return null;
-    const now = naiveNow().getTime();
-    const oldestEnd = first + this.spanSeconds * 1000;
-    return oldestEnd < now ? { oldestEnd, now } : null;
+    this.overview?.sync();
   }
 
   private points(i = 0): Point[] {
@@ -244,7 +219,7 @@ export class LivePage implements Page {
           intervalSeconds: step,
           hasHumidity: this.hasHumidity,
         },
-        thresholds: this.loaded,
+        thresholds: null, // the Data page shows no thresholds (only the current ones are known)
         source: 'live',
         notes: new Map(),
       },
@@ -257,12 +232,42 @@ export class LivePage implements Page {
       destroyChart(this.chart);
       this.chart = createTimeChart($<HTMLCanvasElement>('lv-chart'), {
         humidity: this.hasHumidity,
+        window: $('lv-window'),
         onZoom: () => {
           if (this.resettingZoom) return; // the plugin reports its own reset as a zoom
-          this.zoomed = true;
-          show('lv-zoom-reset', true);
-          show('lv-scroll-wrap', false);
+          this.setZoomed(true);
+          this.setCustom();
         },
+      });
+      const chart = this.chart;
+      this.overview?.destroy();
+      this.overview = createOverview($<HTMLCanvasElement>('lv-overview'), {
+        points: () => this.points(),
+        extent: () => {
+          const first = this.points()[0]?.x;
+          if (first === undefined) return null;
+          const now = naiveNow().getTime();
+          // Room for the fixed span even before there are that many readings.
+          return { min: Math.min(first, this.spanSeconds > 0 ? now - this.spanSeconds * 1000 : first), max: now };
+        },
+        shown: () => ({ min: chart.options.scales!.x!.min as number, max: chart.options.scales!.x!.max as number }),
+        setRange: (min, max, how) => {
+          if (how !== 'move') this.setCustom();
+          const x = chart.options.scales!.x!;
+          // The box's right edge at the end (moved or resized there): keep following the
+          // latest readings with that width.
+          if (max >= naiveNow().getTime() - 1500) {
+            this.followWidth = max - min;
+            this.setZoomed(false);
+            this.updateAxis();
+            return;
+          }
+          x.min = min;
+          x.max = max;
+          this.setZoomed(true);
+          chart.update('none');
+        },
+        reset: () => this.resetZoom(),
       });
     }
     setThresholdLines(this.chart, this.showThresholds ? this.loaded : null);
@@ -271,9 +276,21 @@ export class LivePage implements Page {
 
   private resettingZoom = false;
 
+  private setZoomed(zoomed: boolean) {
+    this.zoomed = zoomed;
+    // Show all also undoes a custom width while following.
+    $<HTMLButtonElement>('lv-zoom-reset').disabled = !zoomed && this.followWidth === null;
+  }
+
+  /** A width the span menu has no entry for: the menu shows "Custom" until Show all. */
+  private setCustom() {
+    $<HTMLSelectElement>('lv-span').value = 'custom';
+  }
+
   private resetZoom() {
-    this.zoomed = false;
-    show('lv-zoom-reset', false);
+    this.followWidth = null;
+    $<HTMLSelectElement>('lv-span').value = String(this.spanSeconds);
+    this.setZoomed(false);
     this.resettingZoom = true;
     try {
       this.chart?.resetZoom('none');
@@ -286,7 +303,6 @@ export class LivePage implements Page {
   private resetSeries() {
     this.seenMin = this.seenMax = null;
     this.seenSince = Date.now();
-    this.pinnedEnd = null;
     this.chart?.data.datasets.forEach((d) => (d.data = []));
     this.resetZoom();
   }

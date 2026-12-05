@@ -90,6 +90,7 @@ export class DevicePage implements Page {
         (Math.abs(s) < 3 ? '(matches)' : `(${formatDuration(s)} ${s < 0 ? 'behind' : 'ahead'})`),
       null,
       Math.abs(s) < 3 ? 'success' : Math.abs(s) < 60 ? 'secondary' : 'warning',
+      true, // icon after the time, so the logger and computer times line up
     );
   }
 

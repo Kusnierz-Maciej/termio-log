@@ -96,9 +96,12 @@ you pick or since the page opened, thresholds), Recording, Data (download, chart
 Device (name, clock, identity, settings backup to JSON) and Service (calibration with a preview
 of the new offset, link test, protocol log).
 
-Charts zoom by dragging across them. On the Data chart, the small chart under it shows the whole
-recording with a box for the part shown; drag the box to move. Click a point to add a **note**
-there or to **trim** the start or end. **Open in Data** on Live takes the readings so far there.
+Charts zoom by dragging across them. Under the Live and Data charts a small chart shows
+everything, with a box for the part shown: drag the box to move, its edges to resize, and
+double-click it (or **Show all**) to see everything again; on Live, a box moved or stretched to
+the right end keeps following the new readings. On the Data page, **Download from logger** opens
+a dialog with the progress; click a point on the chart to add a **note** there or to **trim**
+the start or end, or use **Trim to selection** to keep just the range shown. **Open in Data** on Live takes the readings so far there.
 Save CSV writes the trimmed range to `<measurement>-<start>-<end>.csv`, with the measurement
 name in a `# Measurement:` header line; notes go in an extra last column, `Note`, which is only
 there when there are notes. The CLI and TUI read such files and ignore the extras.

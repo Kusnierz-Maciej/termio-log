@@ -3,6 +3,7 @@
 
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.min.css';
+import { Popover } from 'bootstrap';
 import { applyThemeToAll } from './ui/charts';
 import { DataPage } from './ui/data';
 import { DevicePage } from './ui/device';
@@ -34,3 +35,6 @@ void shell.navigate(location.hash.slice(1) || 'overview');
 // logger the browser already has permission for.
 if (new URLSearchParams(location.search).has('demo')) void shell.guard(shell.session.useDemo());
 else void shell.guard(shell.session.resumeKnown());
+
+// The ⓘ buttons next to panel titles: help in a popover, closed by clicking elsewhere.
+document.querySelectorAll('[data-bs-toggle="popover"]').forEach((el) => new Popover(el));
