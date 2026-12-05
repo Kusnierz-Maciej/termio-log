@@ -167,5 +167,11 @@ hidden background poll, but a background poll is a valid option for a GUI.
   hub (USB 3.1; the logger sits on its USB 2.0 part) all 63 bytes arrive in ~71 ms (one per
   ~1.1 ms) with a valid CRC. A USB-A to USB-C adapter is not a hub and counts as direct:
   Apple's adapter gives the same 42/63 loss. It has to be a hub (or a dock, which contains one).
+  Likely reason: a USB 2.0 hub (including the USB 2.0 part of a USB 3.x hub or dock) has a
+  Transaction Translator (TT). The TT talks to the full-speed logger itself, at the logger's
+  1 ms interval, and passes the data on to the Mac at high speed. Plugged in directly, the logger
+  is polled by the Mac's own port, which in practice gets to it only every ~1.8 ms. So any small
+  hub with a hub chip inside works (cheap 2–4 port ones too, powered or not). A wire-only
+  adapter or cable has no TT and counts as direct.
 - Repeated aggressive open/seize/close cycles were observed to make the device drop off the
   USB bus (requiring a physical replug). Open once, keep the handle, close cleanly.
