@@ -18,7 +18,10 @@ if (__APP_VERSION__) {
   const v = document.getElementById('app-version') as HTMLAnchorElement;
   v.textContent = __APP_VERSION__.version;
   v.href = `https://github.com/Kusnierz-Maciej/termio-log/tree/${__APP_VERSION__.commit}`;
-  v.title = `Built from commit ${__APP_VERSION__.commit}`;
+  const { ahead, commit } = __APP_VERSION__;
+  v.title = ahead
+    ? `${ahead} commit${ahead === 1 ? '' : 's'} after the ${__APP_VERSION__.version.split('+')[0]} release (commit ${commit})`
+    : `Release build (commit ${commit})`;
   v.classList.remove('d-none');
 }
 

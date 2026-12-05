@@ -4,14 +4,15 @@ import { execSync } from 'node:child_process';
 
 /**
  * The version from the release tags (the CLI's source of truth too): "v0.2.0" on a tag, else
- * "v0.2.0+3" for three commits past it; plus the commit, for the link. Null outside git.
+ * "v0.2.0+6" for a build six commits past it; with the commit, for the link and tooltip. Null
+ * outside git.
  */
-function appVersion(): { version: string; commit: string } | null {
+function appVersion(): { version: string; commit: string; ahead: number } | null {
   try {
     const d = execSync('git describe --tags --long --match "v*"', { encoding: 'utf8' }).trim();
     const m = /^(v.+)-(\d+)-g([0-9a-f]+)$/.exec(d);
     if (!m) return null;
-    return { version: m[2] === '0' ? m[1] : `${m[1]}+${m[2]}`, commit: m[3] };
+    return { version: m[2] === '0' ? m[1] : `${m[1]}+${m[2]}`, commit: m[3], ahead: Number(m[2]) };
   } catch {
     return null;
   }
