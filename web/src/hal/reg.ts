@@ -17,6 +17,9 @@ export const Reg = {
   BatteryStatus: 23,
   ProductionDate: 25, // regs 25-27 (BCD)
   Activation: 28, // 0x55AA = NOT activated
+  // Beyond block 1, not used by the vendor app (docs/register-map.md, verified 2026-12-05):
+  SampleCountdown: 36, // high byte: seconds to the next saved sample, while recording
+  MeasureCountdown: 37, // high byte: seconds to the next 30-s measurement, while not recording
 
   // Config block 2 (read 90 regs from 256)
   Name: 256, // regs 256-277: 22 words UTF-8

@@ -92,14 +92,16 @@ simulated logger.
 
 Choose **Connect** and pick *Logger* in the browser's list; next time it reconnects by itself.
 The same rules apply as for the CLI: close `termiolog`/`termiolog-tui` first (one program at a
-time) and use a hub on Apple Silicon Macs. The top bar sets how often the page re-reads the
-logger (every 2 s by default, or off). Pages: Overview, Live (reading now, a chart over a span
+time) and use a hub on Apple Silicon Macs. The page re-reads the logger every second.
+Pages: Overview, Live (reading now, a chart over a span
 you pick or since the page opened, thresholds), Recording, Data (download, chart, table, CSV),
 Device (name, clock, identity, settings backup to JSON) and Service (calibration with a preview
 of the new offset, link test, protocol log).
 
 The logger stores only the readings, not when each was taken: a download (here, in the CLI and
-in the vendor app) times them from the current start time and interval. Download before changing
+in the vendor app) times them from the current start time and interval. The logger also measures only
+now and then: every 30 s, or at each saved sample while recording. Live reads its countdown
+(**Next update**) and adds a chart point only for a new measurement, at the time it was made. Download before changing
 the interval; the Recording page asks first when samples are stored.
 
 Charts zoom by dragging across them. Under the Live and Data charts a small chart shows

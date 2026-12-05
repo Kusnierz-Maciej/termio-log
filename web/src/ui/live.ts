@@ -6,8 +6,9 @@
 // less data the line fills in from the right; Dynamic runs from the first reading to now.
 
 import type { Chart } from 'chart.js';
-import { type LiveReading, type Sample, type Thresholds, ThresholdLimits } from '../hal/models';
-import { formatDuration, formatTime, naiveNow } from '../hal/time';
+import { type LiveReading, type Sample, type Thresholds, ThresholdLimits, isLogging } from '../hal/models';
+import { formatDuration, formatTime, formatTimeSpan, naiveNow, toNaive } from '../hal/time';
+import { type CountdownState, nextMeasurement } from '../app/measurement';
 import * as actions from './actions';
 import { createOverview, createTimeChart, destroyChart, setThresholdLines, type Overview, type Point } from './charts';
 import { toast } from './dialogs';
@@ -29,11 +30,15 @@ export class LivePage implements Page {
   private seenMin: number | null = null;
   private seenMax: number | null = null;
   private seenSince = Date.now();
+  /** The logger's recording interval, for its countdown to the next saved sample. */
+  private intervalSeconds = 60;
+  /** The logger's countdown to its next measurement, as of the last refresh; null if unknown. */
+  private countdown: CountdownState | null = null;
   private readonly inputs = ['lv-tmin', 'lv-tmax', 'lv-hmin', 'lv-hmax'].map((id) => $<HTMLInputElement>(id));
   /** Chart span in seconds; 0 = Dynamic. */
   private spanSeconds = Number(localStorage.getItem('termiolog.liveSpan') ?? 600);
   /** Moves the fixed window along between readings. */
-  private ticker: ReturnType<typeof setInterval> | undefined;
+  private ticker: ReturnType<typeof setTimeout> | undefined;
   /** Scrolled back: the fixed window stays at this end time instead of following now. */
   private overview: Overview | null = null;
   /** Width the overview box was given while following the latest readings; null = the span. */
@@ -62,7 +67,7 @@ export class LivePage implements Page {
     $('lv-zoom-reset').addEventListener('click', () => this.resetZoom());
     $('lv-clear').addEventListener('click', () => {
       this.resetSeries();
-      for (const id of ['lv-min', 'lv-max', 'lv-for']) setText(id, '–');
+      for (const id of ['lv-min', 'lv-max', 'lv-for', 'lv-updated']) setText(id, '–');
     });
     $('lv-export').addEventListener('click', () => this.openInData());
     const reset = $<HTMLButtonElement>('lv-reset');
@@ -108,11 +113,33 @@ export class LivePage implements Page {
   }
 
   shown() {
-    this.ticker = setInterval(() => this.updateAxis(), 1000);
+    this.tick();
   }
 
   hidden() {
-    clearInterval(this.ticker);
+    clearTimeout(this.ticker);
+  }
+
+  /** Once a second, just after the wall clock's second begins, so the panel's clocks flip on it. */
+  private tick() {
+    this.updateAxis();
+    this.showNext();
+    clearTimeout(this.ticker);
+    this.ticker = setTimeout(() => this.tick(), 1000 - (Date.now() % 1000) + 20);
+  }
+
+  /**
+   * The two clocks of the Reading panel: time left to the logger's next measurement, and how long
+   * readings have been logged. Both come from one reading of the clock in whole seconds, so they
+   * change together (Logged for may be up to a second short, from its start's fraction).
+   */
+  private showNext() {
+    const real = Date.now();
+    const now = toNaive(new Date(real)).getTime(); // whole seconds, like countdown.nextAt
+    const left = this.countdown && Math.max(0, Math.round((this.countdown.nextAt - now) / 1000));
+    setText('lv-next', left === null ? '–' : formatTimeSpan(left));
+    const logged = Math.floor(real / 1000) - Math.floor(this.seenSince / 1000);
+    setText('lv-for', this.seenMin === null ? '–' : formatDuration(logged));
   }
 
   isDirty() {
@@ -130,6 +157,7 @@ export class LivePage implements Page {
     }));
     this.loaded = thresholds;
     this.shell.thresholds = thresholds;
+    this.intervalSeconds = config.intervalSeconds;
     this.hasHumidity = hasHum;
     this.locked = config.isLogging;
     document.querySelectorAll('.lv-hum-field').forEach((el) => show(el, hasHum));
@@ -155,12 +183,22 @@ export class LivePage implements Page {
     this.shell.refreshDirty();
   }
 
+  /**
+   * Read the live values and the logger's countdown to its next measurement. It measures only
+   * now and then, so most refreshes bring the same reading: the chart gets a point only for a new
+   * measurement, at the time it was made (app/measurement.ts). Without a countdown, every refresh
+   * adds a point, as before.
+   */
   private async poll() {
     const r = await this.shell.session.readLive();
-    this.showLive(r);
+    const left = await this.shell.session.run((d) => d.readSecondsToNextMeasurement(isLogging(r), this.intervalSeconds));
+    const { state, measuredAt } = nextMeasurement(this.countdown, left, naiveNow().getTime());
+    this.countdown = state;
+    this.showNext();
+    this.showLive(r, measuredAt);
   }
 
-  private showLive(r: LiveReading) {
+  private showLive(r: LiveReading, measuredAt: number | null) {
     setText('lv-temp', temp(r.temperature), tempTone(r.temperature, this.loaded));
     if (r.humidity !== null) setText('lv-hum', hum(r.humidity));
     showAlarms('lv-alarms', r);
@@ -168,12 +206,14 @@ export class LivePage implements Page {
     this.seenMax = Math.max(this.seenMax ?? r.temperature, r.temperature);
     setText('lv-min', temp(this.seenMin));
     setText('lv-max', temp(this.seenMax));
-    setText('lv-for', formatDuration((Date.now() - this.seenSince) / 1000));
-    const now = naiveNow();
-    setText('lv-updated', formatTime(now));
-
+    if (measuredAt === null) {
+      this.updateAxis();
+      return;
+    }
+    const t = measuredAt;
+    // Updated = the time of the last point on the chart.
+    setText('lv-updated', formatTime(new Date(t)));
     const chart = this.ensureChart();
-    const t = now.getTime();
     const push = (i: number, y: number) => {
       const data = chart.data.datasets[i].data as Point[];
       data.push({ x: t, y });
@@ -324,6 +364,7 @@ export class LivePage implements Page {
   private resetSeries() {
     this.seenMin = this.seenMax = null;
     this.seenSince = Date.now();
+    this.countdown = null;
     this.chart?.data.datasets.forEach((d) => (d.data = []));
     this.resetZoom();
   }

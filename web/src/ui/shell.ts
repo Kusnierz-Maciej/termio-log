@@ -21,6 +21,9 @@ export interface LoadedSamples {
   notes: Map<number, string>;
 }
 
+/** How often the status strip and the shown page re-read the logger. */
+const RefreshMs = 1000;
+
 export class Shell {
   readonly session = new Session();
   lastSamples: LoadedSamples | null = null;
@@ -29,12 +32,15 @@ export class Shell {
 
   private pages: Page[] = [];
   private current: Page | null = null;
-  /** One timer for the status strip and the shown page's refresh(); interval chosen in the top bar. */
+  /**
+   * One timer for the status strip and the shown page's refresh(), every second. The logger
+   * measures only every 30 s (or at each saved sample), and Live dates each reading from the
+   * logger's own countdown, so a fixed, short interval is all that is needed.
+   */
   private readonly poller = new Poller(this, async () => {
     await this.refreshStatus();
     await this.current?.refresh?.();
   });
-  private refreshMs = Number(localStorage.getItem('termiolog.refreshMs') ?? 2000);
   private activeActions = 0;
 
   constructor() {
@@ -50,14 +56,7 @@ export class Shell {
     window.addEventListener('beforeunload', (e) => {
       if (this.pages.some((p) => p.isDirty?.())) e.preventDefault();
     });
-    const refresh = $<HTMLSelectElement>('refresh');
-    refresh.value = String(this.refreshMs);
-    if (refresh.selectedIndex < 0) refresh.value = String((this.refreshMs = 2000));
-    refresh.addEventListener('change', () => {
-      this.refreshMs = Number(refresh.value);
-      localStorage.setItem('termiolog.refreshMs', String(this.refreshMs));
-      this.startPolling();
-    });
+    localStorage.removeItem('termiolog.refreshMs'); // the old refresh menu's setting
     if (!isWebHidSupported()) {
       show('unsupported', true);
       ($('btn-connect') as HTMLButtonElement).disabled = true;
@@ -228,7 +227,7 @@ export class Shell {
   }
 
   private startPolling() {
-    if (this.refreshMs > 0 && this.session.isConnected) this.poller.start(this.refreshMs);
+    if (this.session.isConnected) this.poller.start(RefreshMs);
     else this.poller.stop();
   }
 

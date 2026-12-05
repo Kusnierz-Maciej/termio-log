@@ -71,6 +71,17 @@ export class LoggerDevice {
     return this.modbus.readHoldingRegisters(address, count);
   }
 
+  /**
+   * Seconds until the logger measures next, from its own countdown: reg 37 while not recording
+   * (every 30 s on the tested unit), reg 36 while recording (the next saved sample). Null where
+   * it cannot be told: a recording interval over 255 s (that countdown was only seen in one byte).
+   */
+  async readSecondsToNextMeasurement(recording: boolean, intervalSeconds: number): Promise<number | null> {
+    if (recording && intervalSeconds > 255) return null;
+    const [w] = await this.modbus.readHoldingRegisters(recording ? Reg.SampleCountdown : Reg.MeasureCountdown, 1);
+    return w >> 8;
+  }
+
   async readLive(): Promise<LiveReading> {
     const r = await this.modbus.readHoldingRegisters(Reg.LiveTempHum, 2);
     const { temp, hum } = C.decodeTempHumPair(r[0], r[1]);

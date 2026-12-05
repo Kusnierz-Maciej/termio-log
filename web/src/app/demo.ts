@@ -39,13 +39,29 @@ export function createDemoTransport(): MockTransport {
  */
 export function tickDemo(mock: MockTransport) {
   setDemoClock(mock);
-  const t = Date.now() / 1000;
-  const temp = Math.round((4.5 + 1.2 * Math.sin(t / 30) + 0.2 * Math.sin(t / 4)) * 10) / 10;
-  mock.registers[Reg.LiveTempHum] = (encodeTempHum(temp) << 1) & 0xffff;
-
   const r = mock.registers;
   const wasLogging = (r[Reg.State] & Reg.StateLogging) !== 0;
   const logging = r[Reg.Logging] !== 0;
+  if (logging && !wasLogging) recordingSince.set(mock, Math.floor(Date.now() / 1000));
+
+  // Measure as the logger does: every 30 s (at :10 and :40) when not recording, only at each saved
+  // sample while recording; the countdowns in regs 36/37 say how long until the next one.
+  const now = Math.floor(Date.now() / 1000);
+  const interval = Math.max(1, (((r[Reg.Interval] << 16) | r[Reg.Interval + 1]) >>> 8) || 60);
+  let measuredAt: number;
+  if (logging) {
+    const since = recordingSince.get(mock) ?? now;
+    const left = interval - ((now - since) % interval);
+    if (interval <= 255) r[Reg.SampleCountdown] = left << 8;
+    measuredAt = now - (interval - left);
+  } else {
+    const left = 30 - ((((now - 10) % 30) + 30) % 30);
+    r[Reg.MeasureCountdown] = left << 8;
+    measuredAt = now - (30 - left);
+  }
+  const temp = Math.round((4.5 + 1.2 * Math.sin(measuredAt / 300) + 0.2 * Math.sin(measuredAt / 40)) * 10) / 10;
+  r[Reg.LiveTempHum] = (encodeTempHum(temp) << 1) & 0xffff;
+
   let state = (r[Reg.State] & 0xff00) | (r[Reg.StartModeBit0] & 1) | (r[Reg.StartModeBit1] & 2) | (logging ? 4 : 0) | (r[Reg.WrapAround] ? 8 : 0);
   if (logging && !wasLogging) {
     state &= 0x00ff;
@@ -55,6 +71,9 @@ export function tickDemo(mock: MockTransport) {
   }
   r[Reg.State] = state;
 }
+
+/** When each demo logger's recording started (seconds), for its sample countdown. */
+const recordingSince = new WeakMap<MockTransport, number>();
 
 function setDemoClock(mock: MockTransport) {
   const n = new Date();
