@@ -56,11 +56,10 @@ or offline with the hidden `--mock`: `dotnet run --project TermioLog.Console -- 
 
 ## Next steps
 
-v0.3.0 is released (2026-12-06; the last with the TUI, since removed). Releases use the repo
+v0.4.0 is released (2026-12-06; the TUI was removed after v0.3.0). Releases use the repo
 skill `create-release`; Pages publishes from `v*` tags only (environment `github-pages` allows `v*`).
 
-1. Align the CLI's `info` with the web app: model `0310`, hardware revision `1:30`.
-2. Test the trimmed Windows build on the logger when possible (see roadmap).
+1. Test the trimmed Windows build on the logger when possible (see roadmap).
 
 ## Known unknowns / cautions
 

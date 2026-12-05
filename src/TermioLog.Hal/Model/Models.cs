@@ -78,7 +78,17 @@ public readonly record struct DeviceInfo(
     DateTime? ProductionDate,
     DateTime? ActivationDate,
     bool IsActivated,
-    bool HasHumidity);
+    bool HasHumidity)
+{
+    /// <summary>The model as the vendor app shows it: device type 0x0310 → "0310".</summary>
+    public string Model => DeviceType.ToString("X4", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The hardware revision as the vendor app shows it: high byte, colon, low byte of reg 22
+    /// (286 = 0x011E → "1:30").
+    /// </summary>
+    public string HardwareRevision => $"{FirmwareVersion >> 8}:{FirmwareVersion & 0xFF}";
+}
 
 /// <summary>
 /// Estimated capture window. The device reports neither memory size nor an end time, so this
