@@ -13,6 +13,15 @@ import { RecordingPage } from './ui/recording';
 import { ServicePage } from './ui/service';
 import { Shell } from './ui/shell';
 
+// The version in the top bar, linking to the commit this page was built from.
+if (__APP_VERSION__) {
+  const v = document.getElementById('app-version') as HTMLAnchorElement;
+  v.textContent = __APP_VERSION__.version;
+  v.href = `https://github.com/Kusnierz-Maciej/termio-log/tree/${__APP_VERSION__.commit}`;
+  v.title = `Built from commit ${__APP_VERSION__.commit}`;
+  v.classList.remove('d-none');
+}
+
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
 const applyTheme = () => {
   document.documentElement.setAttribute('data-bs-theme', dark.matches ? 'dark' : 'light');

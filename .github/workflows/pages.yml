@@ -1,16 +1,16 @@
 name: Web app (GitHub Pages)
 
 # Builds web/ (one self-contained index.html) and publishes it to GitHub Pages. Needs Pages
-# enabled with "GitHub Actions" as the source (Settings → Pages). Runs the web tests first,
-# including the shared protocol vectors in testdata/.
+# enabled with "GitHub Actions" as the source (Settings → Pages), and the github-pages
+# environment allowed to deploy from tags v* (Settings → Environments). Runs the web tests
+# first, including the shared protocol vectors in testdata/.
+#
+# Published from release tags only (v*, the same tags that release the CLI), so the page always
+# matches a release and shows its version. A manual run publishes the chosen ref instead.
 
 on:
   push:
-    branches: [main]
-    paths:
-      - 'web/**'
-      - 'testdata/**'
-      - '.github/workflows/pages.yml'
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,9 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Tags and history, for the version shown in the page (git describe).
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24

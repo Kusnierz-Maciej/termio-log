@@ -86,7 +86,8 @@ as in the CLI. `termiolog-tui --mock` runs it against a simulated logger.
 A single web page does the same as the TUI, with nothing to install. It talks to the logger
 through the browser's **WebHID**, so it works in desktop **Chrome, Edge, Opera or Brave**, not in
 Safari or Firefox. It is published from `web/` (one self-contained `index.html`) to GitHub
-Pages at **https://termio-log.kusnierz.pl**; add `?demo` to the address to try it with a
+Pages at **https://termio-log.kusnierz.pl** with each release tag (`v*`), so it matches the
+latest release and shows its version in the top bar; add `?demo` to the address to try it with a
 simulated logger.
 
 Choose **Connect** and pick *Logger* in the browser's list; next time it reconnects by itself.
