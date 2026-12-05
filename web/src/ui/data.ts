@@ -39,16 +39,20 @@ export class DataPage implements Page {
     const opener = $<HTMLButtonElement>('dt-download-open');
     opener.addEventListener('click', () =>
       void shell.act(opener, async () => {
-        if (this.hasUnsavedEdits() && !(await this.confirmReplace())) return;
+        if (this.shell.lastSamples && !(await this.confirmReplace())) return;
         show('dt-progress-wrap', false);
-        $<HTMLButtonElement>('dt-download').disabled = true;
+        setText('dt-cancel', 'Cancel');
         setText('dt-stored', 'Reading the logger…', 'secondary');
+        // Wait until it is fully open: Bootstrap ignores hide() during the opening animation, so a
+        // quick download would leave the dialog open.
+        const opened = new Promise((r) => $('dt-dl-modal').addEventListener('shown.bs.modal', r, { once: true }));
         this.modal.show();
-        await this.load();
+        await opened;
+        // Downloading only reads, and Cancel stops it, so it starts straight away.
+        if ((await this.readStored()) > 0) await this.download();
+        else setText('dt-cancel', 'Close');
       }),
     );
-    const download = $<HTMLButtonElement>('dt-download');
-    download.addEventListener('click', () => void shell.act(download, () => this.download()));
     $('dt-cancel').addEventListener('click', () => (this.abort ? this.abort.abort() : this.modal.hide()));
     const trim = $<HTMLButtonElement>('dt-trim-zoom');
     trim.addEventListener('click', () => this.trimToShown());
@@ -114,7 +118,7 @@ export class DataPage implements Page {
 
     $('dt-zoom-reset').addEventListener('click', () => this.showAll());
     shell.showInData = async (loaded, label) => {
-      if (this.hasUnsavedEdits() && !(await this.confirmReplace())) return;
+      if (this.shell.lastSamples && !(await this.confirmReplace())) return;
       this.showSamples(loaded, label);
     };
     $('dt-trim-reset').addEventListener('click', () => {
@@ -127,14 +131,18 @@ export class DataPage implements Page {
     $<HTMLButtonElement>('dt-download-open').disabled = !this.shell.isConnected;
   }
 
-  /** Called when the page is shown connected, and when the download dialog opens. */
+  /** Called when the page is shown connected. */
   async load() {
     $<HTMLButtonElement>('dt-download-open').disabled = false;
+  }
+
+  /** The download dialog's first step: how many samples there are to download. */
+  private async readStored(): Promise<number> {
     const stored = await this.shell.session.run((d) => d.readStoredSampleCount());
     // Only the count: the interval and start are the logger's current settings, which need not
     // be those of the recording. The summary gives the spacing of the loaded samples instead.
-    setText('dt-stored', `${plural(stored, 'sample')} stored`, null);
-    $<HTMLButtonElement>('dt-download').disabled = stored === 0;
+    setText('dt-stored', stored ? `Downloading ${plural(stored, 'sample')}` : 'No samples stored on the logger.', null);
+    return stored;
   }
 
   /** Trim and notes live only in this page until saved as CSV. */
@@ -145,7 +153,6 @@ export class DataPage implements Page {
   private async download() {
     this.abort = new AbortController();
     const signal = this.abort.signal;
-    $<HTMLButtonElement>('dt-download').disabled = true;
     show('dt-progress-wrap', true);
     const bar = $('dt-progress-bar');
     bar.style.width = '0%';
@@ -199,12 +206,11 @@ export class DataPage implements Page {
       throw e;
     } finally {
       this.abort = null;
-      $<HTMLButtonElement>('dt-download').disabled = false;
     }
   }
 
   private async openFile(file: File) {
-    if (this.hasUnsavedEdits() && !(await this.confirmReplace())) return;
+    if (this.shell.lastSamples && !(await this.confirmReplace())) return;
     const { meta, samples, notes } = readCsv(await file.text());
     this.showSamples({ samples, meta, thresholds: null, source: 'file', notes }, file.name);
   }
@@ -216,8 +222,13 @@ export class DataPage implements Page {
 
   private saved = true;
 
+  /** Asked whenever samples are loaded here: new ones replace them (and any unsaved trim and notes). */
   private async confirmReplace(): Promise<boolean> {
-    const r = await askWithInput('Replace the samples shown?', 'The trim and notes on the current samples are not saved.', null, [
+    const n = this.shell.lastSamples?.samples.length ?? 0;
+    const text = this.hasUnsavedEdits()
+      ? `The ${plural(n, 'sample')} shown are replaced, and their trim and notes are not saved yet. Save CSV first to keep them.`
+      : `The ${plural(n, 'sample')} shown here are replaced. Save them as CSV first if you need them.`;
+    const r = await askWithInput('Replace the samples shown?', text, null, [
       { label: 'Replace', cls: 'btn-outline-danger' },
       { label: 'Cancel', cls: 'btn-outline-secondary' },
     ]);
