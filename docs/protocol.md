@@ -148,6 +148,11 @@ hidden background poll, but a background poll is a valid option for a GUI.
   gap mid-frame, and the logger answered nothing to any request while that page was open. The
   web transport now queues all bytes of a frame at once and awaits them together (verified
   2026-12-05: Service page stays connected). Chrome needed no extra pacing in either mode.
+- **The live reading changes only about every 30 s.** Regs 15–16 are refreshed by the firmware
+  twice a minute, at about :10 and :40 on the logger's clock, whatever the logging interval
+  (verified 2026-12-05, not recording, logger warmed in the hand, polled every 2 s: same with
+  the interval at 1 s and at 2 min). Polling faster than that only shortens the delay before a
+  new value shows.
 - **Max 4 registers per write (function 16).** Longer frames are ignored by the firmware. The
   vendor app writes the 22-word name as 4+4+4+4+4+2; `ModbusClient` chunks automatically.
 - Do **not** try FT260 feature reports (`0xA0`/`0xA1`) — unsupported; this is a custom HID.
