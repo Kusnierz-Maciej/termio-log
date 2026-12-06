@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TermioLog</title>
 </head>
-<body>
+<body class="d-flex flex-column min-vh-100">
   <!-- Stock Bootstrap only: components and utility classes, no custom theme. -->
   <header class="sticky-top bg-body border-bottom">
     <nav class="navbar bg-body-tertiary">
@@ -16,6 +16,8 @@
           <button type="button" id="btn-demo" class="btn btn-outline-secondary btn-sm">Demo</button>
           <button type="button" id="btn-connect" class="btn btn-primary btn-sm"><i class="bi bi-usb-symbol"></i> Connect</button>
           <button type="button" id="btn-disconnect" class="btn btn-outline-secondary btn-sm d-none">Disconnect</button>
+          <!-- Theme: auto → light → dark; the icon and title are set by main.ts. -->
+          <button type="button" id="btn-theme" class="btn btn-outline-secondary btn-sm"><i class="bi bi-circle-half"></i></button>
           <a class="btn btn-link btn-sm text-body-secondary text-decoration-none" href="https://github.com/Kusnierz-Maciej/termio-log" target="_blank" rel="noopener" title="Source code and command-line tool on GitHub"><i class="bi bi-github"></i> GitHub</a>
         </div>
       </div>
@@ -31,13 +33,13 @@
     </div>
   </header>
 
-  <div class="container-fluid">
+  <div class="container-fluid flex-grow-1 d-flex flex-column">
     <div id="unsupported" class="alert alert-warning mt-3 d-none">
       <strong>This browser cannot talk to USB devices.</strong> WebHID works in desktop Chrome, Edge, Opera and
       Brave, not in Safari or Firefox. You can still try <strong>Demo</strong> mode and open saved CSV files.
     </div>
 
-    <div class="row">
+    <div class="row flex-grow-1">
       <div class="col-md-3 col-xl-2 py-3 border-end">
         <nav id="pages-nav" class="nav nav-pills flex-row flex-md-column gap-1"></nav>
       </div>
@@ -220,6 +222,7 @@
         <!-- ===== Recording ===== -->
         <section id="page-recording" class="d-none">
           <div class="card">
+            <div class="card-header">Recording</div>
             <div class="card-body">
               <dl class="row">
                 <dt class="col-sm-3 fw-normal text-body-secondary">Recording</dt><dd class="col-sm-9" id="rc-status">–</dd>

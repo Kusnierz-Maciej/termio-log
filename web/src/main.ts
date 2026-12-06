@@ -1,4 +1,4 @@
-// Entry point: stock Bootstrap styles, the light/dark theme following the system, the shell and
+// Entry point: stock Bootstrap styles, the auto/light/dark theme, the shell and
 // its pages, then reconnect to a logger the browser already has permission for.
 
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -25,13 +25,36 @@ if (__APP_VERSION__) {
   v.classList.remove('d-none');
 }
 
+// Theme: auto (follows the system), light or dark, chosen with the top-bar button and kept in
+// localStorage. Each click moves to the next choice.
+type ThemeChoice = 'auto' | 'light' | 'dark';
+const THEMES: Record<ThemeChoice, { icon: string; label: string }> = {
+  auto: { icon: 'bi-circle-half', label: 'Auto (follows the system)' },
+  light: { icon: 'bi-sun-fill', label: 'Light' },
+  dark: { icon: 'bi-moon-stars-fill', label: 'Dark' },
+};
+const ORDER: ThemeChoice[] = ['auto', 'light', 'dark'];
+const saved = localStorage.getItem('termiolog.theme');
+let theme: ThemeChoice = ORDER.includes(saved as ThemeChoice) ? (saved as ThemeChoice) : 'auto';
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
+const themeBtn = document.getElementById('btn-theme') as HTMLButtonElement;
 const applyTheme = () => {
-  document.documentElement.setAttribute('data-bs-theme', dark.matches ? 'dark' : 'light');
+  const effective = theme === 'auto' ? (dark.matches ? 'dark' : 'light') : theme;
+  document.documentElement.setAttribute('data-bs-theme', effective);
+  const next = ORDER[(ORDER.indexOf(theme) + 1) % ORDER.length];
+  themeBtn.innerHTML = `<i class="bi ${THEMES[theme].icon}"></i>`;
+  themeBtn.title = `Theme: ${THEMES[theme].label}. Click for ${THEMES[next].label.toLowerCase()}.`;
+  themeBtn.setAttribute('aria-label', themeBtn.title);
   applyThemeToAll();
 };
 applyTheme();
 dark.addEventListener('change', applyTheme);
+themeBtn.addEventListener('click', () => {
+  theme = ORDER[(ORDER.indexOf(theme) + 1) % ORDER.length];
+  if (theme === 'auto') localStorage.removeItem('termiolog.theme');
+  else localStorage.setItem('termiolog.theme', theme);
+  applyTheme();
+});
 
 const shell = new Shell();
 shell.register([
