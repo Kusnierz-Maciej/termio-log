@@ -84,6 +84,28 @@ stopped running on current computers. If you'd like to work together (support fo
 an official version, or anything else), I'd be glad to hear from you: please get in touch
 through [GitHub](https://github.com/Kusnierz-Maciej).
 
+## Termio software for Mac, Linux or the browser
+
+**Is there a Mac or Linux version of the Termio software?** Termoprodukt's programs for these
+loggers (*LogSoft*, *Program Termio, Termio+*, TempLogger) run only on Windows. TermioLog is an
+independent replacement that runs in Chrome, Edge, Opera or Brave on **macOS** (Intel and
+Apple Silicon), **Linux** and **Windows**, with nothing to install. For terminals and scripts
+there is also a [command-line tool](docs/cli.md).
+
+**Which loggers?** Termoprodukt USB temperature data loggers **Termio-1, Termio-2, Termio-15,
+Termio-31** and temperature + humidity loggers **Termioplus (Termio+)**, connected through their
+USB docking station. See [Other loggers](#other-loggers) for what has been tested.
+
+**Can I open the data in Excel?** Yes: download the samples and save them as CSV, with presets
+for Excel with a decimal comma or a decimal point.
+
+**Po polsku:** program do rejestratorów temperatury **Termio-1, Termio-2, Termio-15, Termio-31**
+i temperatury z wilgotnością **Termioplus (Termio+)** firmy Termoprodukt, na **Maca, Linuksa**
+i Windows, w przeglądarce (Chrome, Edge, Opera, Brave), bez instalacji. Zamiennik programów
+LogSoft i Program Termio, Termio+, które działają tylko w Windows: odczyt bieżącej temperatury
+i wilgotności, start i stop rejestracji, ustawienia i alarmy, pobieranie pomiarów i zapis do
+CSV (Excel). [Otwórz TermioLog](https://termio-log.kusnierz.pl).
+
 ## More
 
 - [Command-line guide](docs/cli.md)
