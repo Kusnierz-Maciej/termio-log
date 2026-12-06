@@ -106,42 +106,34 @@ dir=$(mktemp -d) && gh release download <tag> -p '*osx-arm64*' -D "$dir"
 
 ### 3. Transcribe the notes
 
-The workflow produces two sections: a raw `## Commits` list (`- <sha> <title>`)
-and a final `## Download` section (platform table + macOS note).
-**Only the commits part needs transcribing — leave `## Download` as-is.**
-
-Read the auto-generated notes and split off the download section:
+The workflow writes only a raw `## Commits` list (`- <sha> <title>`). There is no
+download section: GitHub lists the assets, and the README covers installing.
 
 ```bash
-body=$(gh release view <tag> --json body -q .body)
-download=$(printf '%s' "$body" | sed -n '/^## Download$/,$p')   # keep verbatim
+gh release view <tag> --json body -q .body
 ```
 
 Rewrite the commit bullets into a readable **## What's changed** section: group
 related commits, lead with user-facing features and fixes (new commands,
-options, device behaviour), drop pure CI/chore noise unless it matters to users,
-and phrase each bullet around user impact rather than implementation. Mention
-anything verified (or not) on real hardware when it matters. Then recombine
-with the untouched `## Download`:
+options, device behaviour, the web app), drop pure CI/chore noise unless it
+matters to users, and phrase each bullet around user impact rather than
+implementation. Mention anything verified (or not) on real hardware when it
+matters. The notes are that section alone:
 
 ```
 ## What's changed
 
 - <grouped, rewritten bullets>
-
-<the verbatim ## Download section from $download>
 ```
 
 **Show the user the polished "What's changed" bullets and wait for
-confirmation**, then update the release in place:
+confirmation**, then replace the notes in place:
 
 ```bash
-gh release edit <tag> --notes "$(cat <<EOF
+gh release edit <tag> --notes "$(cat <<'EOF'
 ## What's changed
 
 - <polished bullets>
-
-${download}
 EOF
 )"
 ```

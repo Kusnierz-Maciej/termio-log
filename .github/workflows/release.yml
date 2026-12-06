@@ -99,35 +99,14 @@ jobs:
 
           # Raw changelog: every commit since the previous tag as "- <sha> <title>".
           # These bullets are transcribed into a polished "## What's changed" section
-          # afterwards (see the create-release skill); the "## Download" section below is final.
+          # afterwards (see the create-release skill). No download section: GitHub lists the
+          # assets, and the README covers installing.
           prev=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || echo "")
           range=${prev:+$prev..}${TAG}
           {
             echo "## Commits"
             echo
             git log "$range" --no-merges --pretty='- %h %s'
-            echo
-            echo "## Download"
-            echo
-            echo "| Platform | File |"
-            echo "|---|---|"
-            echo "| macOS, Apple Silicon | \`termiolog-$TAG-osx-arm64.tar.gz\` |"
-            echo "| macOS, Intel | \`termiolog-$TAG-osx-x64.tar.gz\` |"
-            echo "| Linux x64 | \`termiolog-$TAG-linux-x64.tar.gz\` |"
-            echo "| Linux ARM64 (e.g. Raspberry Pi) | \`termiolog-$TAG-linux-arm64.tar.gz\` |"
-            echo "| Windows x64 | \`termiolog-$TAG-win-x64.zip\` |"
-            echo
-            echo "Self-contained: no .NET install needed. Each archive has the \`termiolog\` command-line tool."
-            echo
-            echo "Nothing to install at all: the web app at https://termio-log.kusnierz.pl talks to the"
-            echo "logger from desktop Chrome, Edge, Opera or Brave (WebHID), and is published from this tag."
-            echo
-            echo "**Apple Silicon Macs: connect the logger through a USB hub or dock**, not directly"
-            echo "and not through a plain USB-A to USB-C adapter, or replies lose bytes."
-            echo "\`termiolog test\` checks the connection."
-            echo
-            echo "Tested on macOS only. On macOS, if the downloaded binary is blocked, run"
-            echo "\`xattr -d com.apple.quarantine termiolog\` once."
           } > notes.md
 
           gh release create "$TAG" dist/* --title "$TAG" --notes-file notes.md --verify-tag
