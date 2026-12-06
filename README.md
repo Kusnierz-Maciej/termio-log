@@ -54,9 +54,9 @@ The page's **Service → Link test** tells you if the connection is good.
 
 ## Your data stays with you
 
-The page runs entirely in your browser and talks to the logger over USB directly. Nothing is
-sent anywhere: no account, no server, no tracking. Your preferences (such as CSV
-formats and the chart span) are kept in your browser only.
+The page runs entirely in your browser and talks to the logger over USB directly. Your readings,
+files and settings are never sent to or shared with anyone: no account, no server. Your
+preferences (such as CSV formats and the chart span) are kept in your browser only.
 
 ## Command-line tool
 
