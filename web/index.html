@@ -340,6 +340,18 @@
           </div>
         </div>
 
+        <div class="modal fade" id="dt-stats-modal" tabindex="-1" aria-labelledby="dt-stats-title" aria-hidden="true">
+          <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h2 class="modal-title h5" id="dt-stats-title">Data summary</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+              </div>
+              <div class="modal-body"><dl class="row mb-0" id="dt-stats"></dl></div>
+            </div>
+          </div>
+        </div>
+
         <div class="modal fade" id="dt-csv-modal" tabindex="-1" aria-labelledby="dt-csv-title" aria-hidden="true">
           <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
@@ -423,14 +435,15 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="dt-trim-zoom" disabled title="Keep only the range shown in the chart"><i class="bi bi-scissors"></i> Trim to selection</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="dt-trim-reset"><i class="bi bi-arrow-counterclockwise"></i> Undo trim</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" id="dt-zoom-reset" disabled><i class="bi bi-arrows-angle-expand"></i> Show all</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="dt-stats-open" disabled><i class="bi bi-card-list"></i> Data summary</button>
                 <div class="input-group input-group-sm ms-auto" style="width: 27rem">
                   <label class="input-group-text" for="dt-name">Measurement</label>
                   <input type="text" class="form-control" id="dt-name" placeholder="name">
                   <button type="button" class="btn btn-primary" id="dt-save" disabled><i class="bi bi-filetype-csv"></i> <span id="dt-save-label">Save CSV</span></button>
                   <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" id="dt-save-menu" data-bs-toggle="dropdown" aria-expanded="false" disabled><span class="visually-hidden">More ways to save</span></button>
                   <ul class="dropdown-menu dropdown-menu-end">
-                    <li><button type="button" class="dropdown-item" id="dt-save-default">Save CSV (default)</button></li>
-                    <li><button type="button" class="dropdown-item" id="dt-save-custom">Save CSV (custom)…</button></li>
+                    <li><button type="button" class="dropdown-item" id="dt-save-default">Default</button></li>
+                    <li><button type="button" class="dropdown-item" id="dt-save-custom">Custom…</button></li>
                   </ul>
                 </div>
               </div>

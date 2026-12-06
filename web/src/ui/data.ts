@@ -137,6 +137,7 @@ export class DataPage implements Page {
     });
 
     $('dt-zoom-reset').addEventListener('click', () => this.showAll());
+    $('dt-stats-open').addEventListener('click', () => Modal.getOrCreateInstance($('dt-stats-modal')).show());
     shell.showInData = async (loaded, label) => {
       if (this.shell.lastSamples && !(await this.confirmReplace())) return;
       this.showSamples(loaded, label);
@@ -434,12 +435,15 @@ export class DataPage implements Page {
     const all = loaded.samples.length;
     $<HTMLButtonElement>('dt-save').disabled = samples.length === 0;
     $<HTMLButtonElement>('dt-save-menu').disabled = samples.length === 0;
+    $<HTMLButtonElement>('dt-stats-open').disabled = samples.length === 0;
     show('dt-chart-wrap', samples.length > 0);
     show('dt-edit', all > 0);
     show('dt-table-wrap', samples.length > 0);
 
-    const from = this.fileName ? `${this.fileName}: ` : meta.loggerName ? `${meta.loggerName}: ` : '';
+    // Only when there is nothing to chart; the samples' summary is behind the Data summary button.
+    show('dt-summary', samples.length === 0);
     if (samples.length === 0) {
+      const from = this.fileName ? `${this.fileName}: ` : meta.loggerName ? `${meta.loggerName}: ` : '';
       setText('dt-summary', `${from}no samples stored.`, 'warning');
     } else {
       let lo = Infinity;
@@ -448,14 +452,21 @@ export class DataPage implements Page {
         lo = Math.min(lo, s.temperature);
         hi = Math.max(hi, s.temperature);
       }
-      setText(
-        'dt-summary',
-        `${from}${plural(samples.length, 'sample')}${samples.length < all ? ` (trimmed from ${all.toLocaleString('en')})` : ''}, ` +
-          `${formatDateTime(samples[0].timestamp, false)} to ${formatDateTime(samples[samples.length - 1].timestamp, false)}, ` +
-          spacing(samples) +
-          `${lo.toFixed(1)} to ${hi.toFixed(1)} °C`,
-        null,
-      );
+      // No-break space between date and time, so a wrap never splits them.
+      const at = (d: Date) => formatDateTime(d, false).replace(' ', '\u00a0');
+      // The interval only for a download: from a CSV file or Live, the gaps between samples need
+      // not be the logger's interval.
+      const fromDevice = loaded.source === 'download';
+      const gap = fromDevice ? spacing(samples) : 0;
+      showStats([
+        // From a CSV file, the file stands in for the logger.
+        loaded.source === 'file' ? (this.fileName ? ['File', this.fileName] : null) : meta.loggerName ? ['Logger', meta.loggerName] : null,
+        ['Samples', `${samples.length.toLocaleString('en')}${samples.length < all ? ` (trimmed from ${all.toLocaleString('en')})` : ''}`],
+        ['From', at(samples[0].timestamp)],
+        ['To', at(samples[samples.length - 1].timestamp)],
+        gap ? ['Interval', formatTimeSpan(gap)] : null,
+        ['Temperature', `${lo.toFixed(1)} to ${hi.toFixed(1)} °C`],
+      ]);
     }
 
     if (this.chart) {
@@ -667,7 +678,8 @@ function loadCsvFormat(key: string): CsvFormat | null {
 }
 
 /** "one every 00:02:00, " from the loaded samples' own spacing (the most common gap), or "". */
-function spacing(samples: { timestamp: Date }[]): string {
+/** The most common gap between samples, in seconds; 0 when there is none. */
+function spacing(samples: { timestamp: Date }[]): number {
   const counts = new Map<number, number>();
   for (let i = 1; i < samples.length; i++) {
     const gap = Math.round((samples[i].timestamp.getTime() - samples[i - 1].timestamp.getTime()) / 1000);
@@ -676,5 +688,16 @@ function spacing(samples: { timestamp: Date }[]): string {
   let best = 0;
   let most = 0;
   for (const [gap, n] of counts) if (n > most) [best, most] = [gap, n];
-  return best ? `one every ${formatTimeSpan(best)}, ` : '';
+  return best;
+}
+
+/** The Data summary dialog: one labelled line each, skipping nulls. */
+function showStats(rows: ([string, string] | null)[]) {
+  $('dt-stats').replaceChildren(
+    ...rows.filter((r): r is [string, string] => r !== null).flatMap(([label, value]) => {
+      const dt = Object.assign(document.createElement('dt'), { className: 'col-sm-4 fw-normal text-body-secondary', textContent: label });
+      const dd = Object.assign(document.createElement('dd'), { className: 'col-sm-8 mb-1', textContent: value });
+      return [dt, dd];
+    }),
+  );
 }

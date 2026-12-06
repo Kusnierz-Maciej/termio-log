@@ -105,7 +105,8 @@ export function describeWindow(min: number, max: number): string {
   const h = Math.floor(seconds / 3600) % 24;
   const d = Math.floor(seconds / 86400);
   const length = [d && `${d} d`, h && `${h} h`, m && `${m} min`, s && `${s} s`].filter(Boolean).join(' ') || '0 s';
-  return `${length} shown: ${dateText(a)} ${time(a)} to ${dateText(b) === dateText(a) ? '' : `${dateText(b)} `}${time(b)}`;
+  // No-break space between date and time, so a wrap never splits them.
+  return `${length} shown: ${dateText(a)}\u00a0${time(a)} to ${dateText(b) === dateText(a) ? '' : `${dateText(b)}\u00a0`}${time(b)}`;
 }
 
 /** Widen a value axis around its middle to at least `span`. */
