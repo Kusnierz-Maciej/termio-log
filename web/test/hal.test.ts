@@ -189,7 +189,7 @@ describe('calibration and thresholds', () => {
     const mock = mockUnit();
     const d = await connect(mock);
     await expect(d.setThresholds({ tempMin: 5, tempMax: 1, humMin: null, humMax: null })).rejects.toBeInstanceOf(RangeError);
-    await expect(d.setThresholds({ tempMin: -100, tempMax: 1, humMin: null, humMax: null })).rejects.toBeInstanceOf(RangeError);
+    await expect(d.setThresholds({ tempMin: -100.1, tempMax: 1, humMin: null, humMax: null })).rejects.toBeInstanceOf(RangeError);
     mock.registers[Reg.State] = Reg.StateLogging;
     await expect(d.setThresholds({ tempMin: 1, tempMax: 5, humMin: null, humMax: null })).rejects.toBeInstanceOf(RefusedError);
   });

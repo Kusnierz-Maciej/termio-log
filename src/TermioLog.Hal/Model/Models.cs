@@ -45,10 +45,14 @@ public readonly record struct LiveReading(float Temperature, float? Humidity, us
 public readonly record struct Thresholds(
     float TempMin, float TempMax, float? HumMin, float? HumMax);
 
-/// <summary>Alarm threshold limits, as enforced by the vendor app's edit dialogs.</summary>
+/// <summary>
+/// Alarm threshold limits: the widest measuring range of any model (TERMIO 1 / 2: −100 … 300 °C,
+/// docs/devices.md). Wider than the vendor app's edit dialogs (−99 … 200 °C), which clamp a
+/// stored value outside them when opened; the encoding carries ±399.9.
+/// </summary>
 public static class ThresholdLimits
 {
-    public const float TempMin = -99f, TempMax = 200f;
+    public const float TempMin = -100f, TempMax = 300f;
     public const float HumMin = 0f, HumMax = 100f;
 }
 

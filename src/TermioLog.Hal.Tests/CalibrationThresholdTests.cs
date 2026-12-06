@@ -182,13 +182,22 @@ public class CalibrationThresholdTests
 
     [Theory]
     [InlineData(10f, 5f)]       // min above max
-    [InlineData(-100f, 5f)]     // below vendor range
-    [InlineData(0f, 200.1f)]    // above vendor range
+    [InlineData(-100.1f, 5f)]   // below the widest model range
+    [InlineData(0f, 300.1f)]    // above the widest model range
     public async Task Invalid_temperature_thresholds_are_rejected(float min, float max)
     {
         var device = new LoggerDevice(new ModbusClient(new MockTransport()));
         await Assert.ThrowsAnyAsync<ArgumentException>(
             () => device.SetThresholdsAsync(new Thresholds(min, max, null, null)));
+    }
+
+    [Fact]
+    public async Task Thresholds_at_the_widest_model_range_round_trip()
+    {
+        // TERMIO 1 / 2 measure −100 … 300 °C (docs/devices.md), beyond the vendor app's −99 … 200.
+        var device = new LoggerDevice(new ModbusClient(new MockTransport()));
+        await device.SetThresholdsAsync(new Thresholds(ThresholdLimits.TempMin, ThresholdLimits.TempMax, null, null));
+        Assert.Equal(new Thresholds(-100f, 300f, null, null), await device.ReadThresholdsAsync());
     }
 
     // ---- latched alarm flags (reg 0 high byte), mapping verified on hardware ----

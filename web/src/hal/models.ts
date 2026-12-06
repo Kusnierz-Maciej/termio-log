@@ -50,8 +50,12 @@ export interface Thresholds {
   humMax: number | null;
 }
 
-/** Threshold limits, as enforced by the vendor app's edit dialogs. */
-export const ThresholdLimits = { TempMin: -99, TempMax: 200, HumMin: 0, HumMax: 100 } as const;
+/**
+ * Threshold limits: the widest measuring range of any model (TERMIO 1 / 2: −100 … 300 °C,
+ * docs/devices.md). Wider than the vendor app's edit dialogs (−99 … 200 °C), which clamp a
+ * stored value outside them when opened; the encoding carries ±399.9.
+ */
+export const ThresholdLimits = { TempMin: -100, TempMax: 300, HumMin: 0, HumMax: 100 } as const;
 
 /**
  * Calibration offsets (°C / %RH). On read, null = not set (or no humidity sensor); on write,
