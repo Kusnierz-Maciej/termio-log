@@ -134,6 +134,12 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       CSV writes a Humidity column only for humidity models and reads both kinds. Capacity of
       humidity models: 16000 samples (datasheet: 32,000 readings = 16,000 pairs). **Not yet
       tried on a humidity logger**; its real device type is unknown (the demo uses `0x0210`).
+- [x] **CLI: humidity and CSV layouts** (after v0.7.0): hidden `--mock-humidity` (a simulated
+      TERMIOPLUS, like the web demo); `live` shows the humidity alarm range. `download` takes the
+      web app's CSV presets (`--preset iso|excel-comma|excel-dot`) and custom settings
+      (`--separator`, `--decimal`, `--timestamps`, `--bom`, `--info-lines`). The default now matches
+      the web app: no `#` info lines (before, the CLI always wrote them). The CLI's CSV reader
+      reads every layout and the web app's Note column, like the web reader.
 
 ### Next
 - [x] Released **v0.3.0** (2026-12-06): first release with the web app, last with the TUI.

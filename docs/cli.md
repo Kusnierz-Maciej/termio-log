@@ -53,11 +53,18 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 | `calibrate get` / `calibrate save` | Read or write the calibration corrections (service setting) |
 | `alarms get` / `alarms reset` | Show or clear the latched alarm arrows (↑ / ↓) |
 | `capacity` | Show free capacity and when the recording will end |
-| `download --out <file.csv>` | Download all stored samples to CSV |
+| `download --out <file.csv>` | Download all stored samples to CSV (layout: see [CSV files](#csv-files)) |
 
 Global options: `--device <name>` sets the HID product name (default `Logger`),
-`--mock` uses a simulated device, so you can try the tool without a logger (not shown in `--help`).
+`--mock` uses a simulated temperature-only device, so you can try the tool without a logger, and
+`--mock-humidity` a simulated temperature + humidity one (TERMIOPLUS) (neither is shown in `--help`).
 Add `--help` to any command for its options.
+
+Humidity loggers (TERMIOPLUS) are supported in theory, as in the vendor app (not yet tried on
+one): `info` says `Humidity yes`, `live` shows humidity with its alarm range,
+`thresholds set --hum-min/--hum-max` and `calibrate save --hum` set its thresholds and
+correction, `capacity` counts 16,000 samples (from the datasheet), and `download` adds a
+Humidity column. On a temperature-only logger the humidity options are refused.
 
 A new recording replaces the samples stored on the logger. There is no separate erase: the
 firmware has no command for it, so starting a new recording is how old data goes away.
@@ -67,6 +74,25 @@ without a terminal to ask on, these commands refuse rather than guess.
 
 Output uses colours, tables, a progress bar for `download` and a live view for `live --watch`.
 When the output goes to a file or another program it is plain text.
+
+## CSV files
+
+`download` writes the same files as the web app's **Save CSV**, and the web app's Data page opens
+them. By default, as in the web app, it is a plain table: comma between columns, decimal point,
+ISO timestamps (`2026-12-05T01:00:00`), the column header first. A Humidity column is there
+only for humidity loggers.
+
+| Option | What it sets |
+|---|---|
+| `--preset iso\|excel-comma\|excel-dot` | The web app's presets. `excel-comma`: `;` between columns, `21,5`, `2026-12-05 01:00:00`, byte-order mark (Excel with a decimal comma, e.g. Polish or German). `excel-dot`: the same with `,` and `21.5` (e.g. English). `iso`: the default. |
+| `--separator comma\|semicolon\|tab` | Column separator |
+| `--decimal point\|comma` | Decimal separator (must differ from the column separator) |
+| `--timestamps Iso\|Spreadsheet` | `2026-12-05T01:00:00` or `2026-12-05 01:00:00` |
+| `--bom true\|false` | UTF-8 byte-order mark, so Excel reads `°` correctly |
+| `--info-lines` | `# Logger/Serial/Revision/Start/Interval` lines before the column header, so the file reads back with the logger's details (the web app's *Info lines* option) |
+
+The separate options apply over the preset. Up to v0.7.0 the CLI always wrote the info lines;
+add `--info-lines` for those files.
 
 ## Examples
 
@@ -96,6 +122,14 @@ termiolog start --at "2026-12-24 08:00:00"
 
 # save everything recorded to CSV
 termiolog download --out readings.csv
+
+# ... for Excel with a decimal comma, or with the logger's details on top
+termiolog download --out readings.csv --preset excel-comma
+termiolog download --out readings.csv --info-lines
+
+# try the humidity commands without a humidity logger
+termiolog live --mock-humidity
+termiolog thresholds set --hum-min 30 --hum-max 65 --mock-humidity
 ```
 
 `termiolog` above is the release binary. To build it yourself, see

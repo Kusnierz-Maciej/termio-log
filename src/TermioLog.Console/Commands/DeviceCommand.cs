@@ -13,17 +13,26 @@ internal static class DeviceCommand
     public static readonly Option<bool> MockOption =
         new("--mock") { Description = "Use an in-memory simulated device instead of real hardware.", Recursive = true, Hidden = true };
 
+    /// <summary>Like <c>--mock</c>, with a simulated temperature + humidity logger (TERMIOPLUS).</summary>
+    public static readonly Option<bool> MockHumidityOption =
+        new("--mock-humidity") { Description = "Use an in-memory simulated temperature + humidity device.", Recursive = true, Hidden = true };
+
+    /// <summary>The device the options choose: <c>--mock-humidity</c>, <c>--mock</c>, or the real logger.</summary>
+    public static DeviceSource Source(ParseResult parse) =>
+        parse.GetValue(MockHumidityOption) ? DeviceSource.MockHumidity
+        : parse.GetValue(MockOption) ? DeviceSource.Mock
+        : DeviceSource.Hardware;
+
     public static readonly Option<string> DeviceOption =
         new("--device") { Description = "HID product name of the logger.", DefaultValueFactory = _ => "Logger", Recursive = true };
 
     /// <summary>Open the device, run <paramref name="body"/>, dispose; maps errors to exit codes.</summary>
     public static async Task<int> Run(ParseResult parse, CancellationToken ct, Func<ILoggerDevice, Task> body)
     {
-        bool mock = parse.GetValue(MockOption);
         string product = parse.GetValue(DeviceOption)!;
         try
         {
-            await using var device = await DeviceConnection.OpenAsync(mock, product, ct);
+            await using var device = await DeviceConnection.OpenAsync(Source(parse), product, ct);
             await body(device);
             return 0;
         }

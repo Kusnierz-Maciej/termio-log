@@ -9,6 +9,7 @@ internal static class Program
     {
         var root = new RootCommand("TermioLog — control a Termoprodukt Logger datalogger.");
         root.Add(DeviceCommand.MockOption);
+        root.Add(DeviceCommand.MockHumidityOption);
         root.Add(DeviceCommand.DeviceOption);
 
         root.Add(TestCommand.Create());

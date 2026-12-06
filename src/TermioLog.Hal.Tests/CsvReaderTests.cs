@@ -12,7 +12,7 @@ public class CsvReaderTests
     private static async Task<CsvSampleReader.Result> RoundTrip(ExportMetadata meta, IReadOnlyList<Sample> samples)
     {
         using var stream = new MemoryStream();
-        await new CsvSampleExporter().ExportAsync(meta, samples, stream);
+        await new CsvSampleExporter(CsvFormat.WithInfoLines).ExportAsync(meta, samples, stream);
         stream.Position = 0;
         return await CsvSampleReader.ReadAsync(stream);
     }
@@ -42,7 +42,7 @@ public class CsvReaderTests
         // The logger's shortest interval is one second: no fractional digits in the file.
         var meta = new ExportMetadata("L", "S", 1, Start, TimeSpan.FromMinutes(1), false);
         using var stream = new MemoryStream();
-        await new CsvSampleExporter().ExportAsync(meta, [new Sample(1, Start, 21.5f, null)], stream);
+        await new CsvSampleExporter(CsvFormat.WithInfoLines).ExportAsync(meta, [new Sample(1, Start, 21.5f, null)], stream);
         var text = Encoding.UTF8.GetString(stream.ToArray());
         Assert.Contains("# Start: 2026-12-04T09:00:00\n", text.Replace("\r", ""));
         Assert.Contains("1,2026-12-04T09:00:00,21.5", text);
@@ -101,7 +101,7 @@ public class CsvReaderTests
     {
         var meta = new ExportMetadata("L", "1", 286, Start, TimeSpan.FromMinutes(1), false);
         using var stream = new MemoryStream();
-        await new CsvSampleExporter().ExportAsync(meta, [], stream);
+        await new CsvSampleExporter(CsvFormat.WithInfoLines).ExportAsync(meta, [], stream);
         string text = Encoding.UTF8.GetString(stream.ToArray());
         Assert.Contains("# Revision: 1:30" + Environment.NewLine, text);
         Assert.DoesNotContain("Firmware", text);
@@ -112,5 +112,90 @@ public class CsvReaderTests
     {
         var result = Read("# Logger: L\n# Firmware: 286\nIndex,Timestamp,Temperature\n1,2026-12-04T09:00:00,21.5\n");
         Assert.Equal(286, result.Metadata.FirmwareVersion);
+    }
+
+    private static async Task<string> Write(ExportMetadata meta, IReadOnlyList<Sample> samples, CsvFormat format)
+    {
+        using var stream = new MemoryStream();
+        await new CsvSampleExporter(format).ExportAsync(meta, samples, stream);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static readonly Sample[] HumSamples =
+    [
+        new(1, new DateTime(2026, 12, 5, 1, 0, 0), 4.2f, 55f),
+        new(2, new DateTime(2026, 12, 5, 1, 1, 0), -0.5f, 54.9f),
+    ];
+
+    [Fact]
+    public async Task Excel_comma_preset_matches_the_web_app()
+    {
+        // Same line as web/test/app.test.ts: semicolons, comma decimals, plain timestamps, BOM.
+        var meta = new ExportMetadata("L", "S", 286, HumSamples[0].Timestamp, TimeSpan.FromMinutes(1), true);
+        var text = await Write(meta, HumSamples, CsvFormat.Presets["excel-comma"]);
+        Assert.StartsWith("\uFEFFIndex;Timestamp;Temperature;Humidity", text);
+        Assert.Contains("2;2026-12-05 01:01:00;-0,5;54,9", text);
+    }
+
+    public static TheoryData<string, bool, bool> Formats()
+    {
+        var data = new TheoryData<string, bool, bool>();
+        foreach (var name in CsvFormat.Presets.Keys)
+            foreach (bool humidity in new[] { false, true })
+                foreach (bool info in new[] { false, true })
+                    data.Add(name, humidity, info);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public async Task Every_preset_reads_back_unchanged(string preset, bool humidity, bool infoLines)
+    {
+        var format = CsvFormat.Presets[preset] with { InfoLines = infoLines };
+        var samples = HumSamples.Select(s => humidity ? s : s with { Humidity = null }).ToList();
+        var meta = new ExportMetadata("Fridge; left", "000012341903", 286, samples[0].Timestamp, TimeSpan.FromMinutes(1), humidity);
+
+        var text = await Write(meta, samples, format);
+        var back = Read(text);
+
+        Assert.Equal(samples, back.Samples);
+        Assert.Equal(humidity, back.Metadata.HasHumidity);
+        // Only a humidity logger's file has a Humidity column.
+        Assert.Equal(humidity, text.Contains("Humidity"));
+        if (infoLines) Assert.Equal(meta, back.Metadata);
+    }
+
+    [Fact]
+    public void Tab_separated_custom_format_reads_back()
+    {
+        var back = Read("Index\tTimestamp\tTemperature\tHumidity\n1\t2026-12-05T01:00:00\t4,2\t55,0\n");
+        Assert.Equal(new Sample(1, new DateTime(2026, 12, 5, 1, 0, 0), 4.2f, 55f), back.Samples[0]);
+    }
+
+    [Fact]
+    public void A_web_app_file_with_notes_reads_back_ignoring_the_notes()
+    {
+        var back = Read("\uFEFF# Measurement: Fridge 2\nIndex;Timestamp;Temperature;Humidity;Note\n"
+            + "1;2026-12-05 01:00:00;4,2;55,0;\n2;2026-12-05 01:01:00;-0,5;54,9;\"door; open\"\n");
+        Assert.True(back.Metadata.HasHumidity);
+        Assert.Equal(HumSamples, back.Samples);
+    }
+
+    [Fact]
+    public async Task By_default_a_plain_table_like_the_web_app()
+    {
+        // No # info lines unless asked for: the column header comes first.
+        var meta = new ExportMetadata("L", "S", 286, Start, TimeSpan.FromMinutes(1), false);
+        using var stream = new MemoryStream();
+        await new CsvSampleExporter().ExportAsync(meta, [new Sample(1, Start, 21.5f, null)], stream);
+        var lines = Encoding.UTF8.GetString(stream.ToArray()).Replace("\r", "").Split('\n');
+        Assert.Equal(["Index,Timestamp,Temperature", "1,2026-12-04T09:00:00,21.5"], lines[..2]);
+    }
+
+    [Fact]
+    public async Task Same_column_and_decimal_separator_is_refused()
+    {
+        var meta = new ExportMetadata("L", "S", 1, null, TimeSpan.FromMinutes(1), false);
+        await Assert.ThrowsAsync<ArgumentException>(() => Write(meta, [], CsvFormat.Default with { Decimal = ',' }));
     }
 }

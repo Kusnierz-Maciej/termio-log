@@ -94,6 +94,27 @@ public static class Codec
         return negative != 0 ? -value : value;
     }
 
+    /// <summary>
+    /// A temperature + humidity double word (live reading, thresholds, stored samples):
+    /// temperature from word 0 shifted right by one, humidity from bits 4..16 of the pair.
+    /// </summary>
+    public static (float Temp, float Hum) DecodeTempHumPair(ushort w0, ushort w1)
+    {
+        float temp = DecodeTempHum(w0 >> 1);
+        uint combined = MakeLong(w0, w1);
+        float hum = DecodeTempHum((int)((combined >> 4) & 0x1FFF));
+        return (temp, hum);
+    }
+
+    /// <summary>Inverse of <see cref="DecodeTempHumPair"/>.</summary>
+    public static ushort[] EncodeTempHumPair(float temp, float hum)
+    {
+        ushort t = EncodeTempHum((decimal)temp);
+        uint h = EncodeTempHum((decimal)Math.Abs(hum));
+        uint packed = (uint)(t << 17) | ((h & 0x1FFF) << 4);
+        return [packed.HiWord(), packed.LoWord()];
+    }
+
     /// <summary>Inverse of <see cref="DecodeTempHum"/> — pack a value into the 16-bit field.</summary>
     public static ushort EncodeTempHum(decimal value)
     {

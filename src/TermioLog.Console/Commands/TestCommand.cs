@@ -33,9 +33,10 @@ internal static class TestCommand
             return 1;
         }
 
-        bool mock = parse.GetValue(DeviceCommand.MockOption);
         string product = parse.GetValue(DeviceCommand.DeviceOption)!;
-        using var transport = DeviceConnection.CreateTransport(mock);
+        var source = DeviceCommand.Source(parse);
+        bool mock = source != DeviceSource.Hardware;
+        using var transport = DeviceConnection.CreateTransport(source);
 
         try
         {

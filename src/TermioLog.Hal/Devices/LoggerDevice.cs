@@ -308,21 +308,9 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     protected static TimeSpan DecodeInterval(ushort[] w) =>
         TimeSpan.FromSeconds(Codec.MakeLong(w[0], w[1]) >> 8);
 
-    protected static (float Temp, float Hum) DecodeTempHumPair(ushort w0, ushort w1)
-    {
-        float temp = Codec.DecodeTempHum(w0 >> 1);
-        uint combined = Codec.MakeLong(w0, w1);
-        float hum = Codec.DecodeTempHum((int)((combined >> 4) & 0x1FFF));
-        return (temp, hum);
-    }
+    protected static (float Temp, float Hum) DecodeTempHumPair(ushort w0, ushort w1) => Codec.DecodeTempHumPair(w0, w1);
 
-    protected static ushort[] EncodeTempHumPair(float temp, float hum)
-    {
-        ushort t = Codec.EncodeTempHum((decimal)temp);
-        uint h = Codec.EncodeTempHum((decimal)Math.Abs(hum));
-        uint packed = (uint)(t << 17) | ((h & 0x1FFF) << 4);
-        return [packed.HiWord(), packed.LoWord()];
-    }
+    protected static ushort[] EncodeTempHumPair(float temp, float hum) => Codec.EncodeTempHumPair(temp, hum);
 
     protected static string DecodeName(ushort[] words)
     {
