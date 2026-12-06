@@ -87,10 +87,11 @@ function timeTickLabel(this: { min: number; max: number }, value: number | strin
 
 /**
  * A fixed width for the value axes, so the plot area does not shift when the labels change
- * length (9.5 → 10.0, or a minus sign). Room for "-99.9"; the unit is drawn above the axis.
+ * length (9.5 → 10.0, or a minus sign). Room for "-100.0" (TERMIO 1 / 2 probes go from −100 to
+ * 270 °C, see docs/devices.md); the unit is drawn above the axis.
  */
 const fixedWidth = (scale: { width: number }) => {
-  scale.width = 44;
+  scale.width = 52;
 };
 
 /** "10 min shown: 2026-12-05 21:20:00 to 21:30:00" (the end's date only when it differs). */

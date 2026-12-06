@@ -48,7 +48,8 @@ export class LivePage implements Page {
 
   /** Zoomed by dragging: the axis stays where the zoom put it until Reset zoom. */
   private zoomed = false;
-  private showThresholds = localStorage.getItem('termiolog.thresholds') !== 'off';
+  /** Off by default: on a wide axis (e.g. 120 °C with 0–10 °C alarms) the two threshold labels overlap. */
+  private showThresholds = localStorage.getItem('termiolog.thresholds') === 'on';
   /** Series shown on humidity models (a temperature-only chart always shows temperature). */
   private showTemp = localStorage.getItem('termiolog.liveTemp') !== 'off';
   private showHum = localStorage.getItem('termiolog.liveHum') !== 'off';

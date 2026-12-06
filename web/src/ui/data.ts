@@ -523,7 +523,7 @@ export class DataPage implements Page {
       .map(
         (s) =>
           `<tr><td class="text-end">${s.index}</td><td>${formatDateTime(s.timestamp)}</td><td class="text-end">${s.temperature.toFixed(1)} °C</td>` +
-          (meta.hasHumidity ? `<td class="text-end">${(s.humidity ?? 0).toFixed(1)} %</td>` : '') +
+          (meta.hasHumidity ? `<td class="text-end">${(s.humidity ?? 0).toFixed(1)} %RH</td>` : '') +
           `<td>${esc(notes.get(s.index) ?? '')}</td></tr>`,
       )
       .join('');
