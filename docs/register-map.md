@@ -135,6 +135,10 @@ Verified on hardware 2026-12-04 (mirrors the vendor `LogsManager`):
    failed batch must not be resent blindly (it may have been served with the reply lost):
    re-seek `readIndex = samplesSoFar + 1` and read again (= vendor "resume").
 5. Stop once `samplesSoFar >= writeIndex`; drop extra records in the last batch.
+   **Partial download** (web app): the same seek to any `readIndex = N` starts the stream at
+   sample N, and stopping early leaves the rest unread. The time range maps to positions with the
+   timestamp rule below. Starting mid-way is the resume's seek, verified on hardware 2026-12-04;
+   a fresh seek straight to N is not separately checked on hardware yet.
 6. Record = 2 words: `temp = Decode(w0 >> 1)`, `hum = Decode((MakeLong(w0, w1) >> 4) & 0x1FFF)`.
    Timestamp = start time (regs 5–8) + interval × (index − 1), as the vendor app does.
    The logger stores only the readings, and keeps no copy of the interval or start a recording was

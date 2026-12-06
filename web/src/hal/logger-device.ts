@@ -7,10 +7,12 @@ import {
   type CaptureEstimate,
   type Calibration,
   type DeviceInfo,
+  type DownloadPlan,
   type DownloadProgress,
   type LiveReading,
   type LoggingConfig,
   type Sample,
+  type SampleRange,
   type Thresholds,
   MemoryFullPolicy,
   StartMode,
@@ -223,16 +225,29 @@ export class LoggerDevice {
     return C.decodePackedIndex(await this.modbus.readHoldingRegisters(Reg.WriteIndex, 2));
   }
 
-  /**
-   * Stream all stored samples, as the vendor app does: set readIndex = 1, then read reg 144 with
-   * count 0 until done. On a failed batch, re-seek to the next missing sample instead of resending.
-   * Timestamps: start time (regs 5–8) + interval × position.
-   */
-  async *download(onProgress?: (p: DownloadProgress) => void, signal?: AbortSignal): AsyncGenerator<Sample> {
+  /** Stored count, and the start time (regs 5–8) and interval that time a download. */
+  async readDownloadPlan(): Promise<DownloadPlan> {
     const total = await this.readStoredSampleCount();
     const config = await this.readLoggingConfig();
     const start = C.decodeDateTime(await this.modbus.readHoldingRegisters(Reg.StartTime, 4));
-    await this.writePackedIndex(Reg.ReadIndex, 1);
+    return { total, start, intervalSeconds: config.intervalSeconds };
+  }
+
+  /**
+   * Stream the stored samples, as the vendor app does: set readIndex = 1, then read reg 144 with
+   * count 0 until done. On a failed batch, re-seek to the next missing sample instead of resending.
+   * Timestamps: start time (regs 5–8) + interval × position.
+   *
+   * With a range, only those samples: readIndex starts at range.first (the same seek as the
+   * resume) and the stream stops after range.last. Indexes and times stay those of the full
+   * download. Progress counts the range.
+   */
+  async *download(onProgress?: (p: DownloadProgress) => void, signal?: AbortSignal, range?: SampleRange): AsyncGenerator<Sample> {
+    const { total: stored, start, intervalSeconds } = await this.readDownloadPlan();
+    const first = Math.max(1, range?.first ?? 1);
+    const last = Math.min(stored, range?.last ?? stored);
+    const total = Math.max(0, last - first + 1);
+    await this.writePackedIndex(Reg.ReadIndex, first);
 
     let got = 0;
     let failures = 0;
@@ -244,16 +259,17 @@ export class LoggerDevice {
         failures = 0;
       } catch (e) {
         if (!(e instanceof ModbusError) || ++failures > MaxBatchFailures) throw e;
-        await this.writePackedIndex(Reg.ReadIndex, got + 1);
+        await this.writePackedIndex(Reg.ReadIndex, first + got);
         continue;
       }
       if (words.length < 2) break; // nothing more to give
 
       for (let w = 0; w + 1 < words.length && got < total; w += 2) {
         const { temp, hum } = C.decodeTempHumPair(words[w], words[w + 1]);
+        const index = first + got;
         yield {
-          index: got + 1,
-          timestamp: new Date(start.getTime() + config.intervalSeconds * 1000 * got),
+          index,
+          timestamp: new Date(start.getTime() + intervalSeconds * 1000 * (index - 1)),
           temperature: temp,
           humidity: this.hasHumidity ? hum : null,
         };

@@ -22,7 +22,7 @@ Works in desktop **Chrome, Edge, Opera or Brave**. To look around without a logg
 - **Start and stop recordings**: start now, at a set time, or with the logger's button; choose
   how often it saves a sample and what happens when its memory is full. It tells you how long a
   recording can run.
-- **Download the recorded samples**, look at them on a chart, zoom in, add notes, trim the start
+- **Download the recorded samples** (all, or only a time range), look at them on a chart, zoom in, add notes, trim the start
   and end, and **save as CSV** for Excel or other tools (presets for Excel with a decimal comma
   or point). Open saved CSV files again later, with or without the logger.
 - **Set the logger up**: its name, clock (from your computer), alarm thresholds, and save a

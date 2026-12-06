@@ -120,6 +120,9 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       default; Excel presets and custom formats; reads them back).
 - [x] Recording asks before changing the interval while samples are stored (the logger keeps no
       copy of a recording's interval).
+- [x] Data: **Partial download** (menu on the download button): choose From/To; shows the stored
+      count, first/last sample time and interval from the current settings, and the samples in
+      range. Seeks readIndex to the first one and stops after the last. Not yet tried on hardware.
 
 ### Next
 - [x] Released **v0.3.0** (2026-12-06): first release with the web app, last with the TUI.

@@ -6,7 +6,7 @@ import { linkVerdict, runLinkTest } from '../src/hal/link-test';
 import { LoggerDevice, RefusedError, createLoggerDevice, maxSamplesFor } from '../src/hal/logger-device';
 import { MockTransport } from '../src/hal/mock-transport';
 import { ModbusClient, ModbusError } from '../src/hal/modbus';
-import { MemoryFullPolicy, StartMode, isContinuous, isLogging, wentAboveMax, wentBelowMin } from '../src/hal/models';
+import { MemoryFullPolicy, StartMode, isContinuous, isLogging, rangeForTimes, sampleTime, wentAboveMax, wentBelowMin } from '../src/hal/models';
 import { Reg } from '../src/hal/reg';
 import { naive } from '../src/hal/time';
 import type { HidTransport } from '../src/hal/transport';
@@ -241,11 +241,67 @@ describe('download', () => {
     expect(samples.map((s) => s.index)).toEqual(Array.from({ length: 150 }, (_, i) => i + 1));
   });
 
+  it('downloads only a range: seeks to its first sample, keeps the full download\'s indexes and times', async () => {
+    const mock = withRecords(200);
+    const d = await connect(mock);
+    const progress: number[] = [];
+    const out = [];
+    for await (const s of d.download((p) => progress.push(p.total), undefined, { first: 70, last: 140 })) out.push(s);
+    expect(out.map((s) => s.index)).toEqual(Array.from({ length: 71 }, (_, i) => i + 70));
+    expect(out[0].temperature).toBeCloseTo(6.9, 5);
+    expect(out[0].timestamp).toEqual(naive(2026, 12, 1, 1, 9));
+    expect(progress.every((t) => t === 71)).toBe(true);
+  });
+
+  it('a range recovers a lost batch by re-seeking within it', async () => {
+    const mock = withRecords(200);
+    const d = await connect(mock);
+    mock.dropNextStreamReplies = 1;
+    const out = [];
+    for await (const s of d.download(undefined, undefined, { first: 100, last: 200 })) out.push(s);
+    expect(out.map((s) => s.index)).toEqual(Array.from({ length: 101 }, (_, i) => i + 100));
+  });
+
+  it('a range past the stored samples is cut to them', async () => {
+    const out = [];
+    for await (const s of (await connect(withRecords(50))).download(undefined, undefined, { first: 40, last: 999 })) out.push(s);
+    expect(out.map((s) => s.index)).toEqual(Array.from({ length: 11 }, (_, i) => i + 40));
+  });
+
+  it('reads the plan from the current settings', async () => {
+    const plan = await (await connect(withRecords(50))).readDownloadPlan();
+    expect(plan).toEqual({ total: 50, start: naive(2026, 12, 1), intervalSeconds: 60 });
+  });
+
   it('gives up after repeated batch failures', async () => {
     const mock = withRecords(150);
     const d = await connect(mock);
     mock.dropNextStreamReplies = 10;
     await expect(all(d)).rejects.toBeInstanceOf(ModbusError);
+  });
+});
+
+describe('download range by time', () => {
+  const plan = { total: 100, start: naive(2026, 12, 1), intervalSeconds: 60 };
+
+  it('takes the samples timed within From and To, inclusive', () => {
+    expect(rangeForTimes(plan, naive(2026, 12, 1, 0, 10), naive(2026, 12, 1, 0, 20))).toEqual({ first: 11, last: 21 });
+  });
+
+  it('rounds inward between samples', () => {
+    expect(rangeForTimes(plan, naive(2026, 12, 1, 0, 10, 1), naive(2026, 12, 1, 0, 20, 59))).toEqual({ first: 12, last: 21 });
+  });
+
+  it('clamps to the stored samples', () => {
+    expect(rangeForTimes(plan, naive(2026, 11, 30), naive(2026, 12, 2))).toEqual({ first: 1, last: 100 });
+    expect(sampleTime(plan, 100)).toEqual(naive(2026, 12, 1, 1, 39));
+  });
+
+  it('is null when no sample is in range, To is before From, or nothing is stored', () => {
+    expect(rangeForTimes(plan, naive(2026, 12, 1, 0, 10, 1), naive(2026, 12, 1, 0, 10, 59))).toBeNull();
+    expect(rangeForTimes(plan, naive(2026, 12, 1, 0, 20), naive(2026, 12, 1, 0, 10))).toBeNull();
+    expect(rangeForTimes(plan, naive(2026, 12, 2), naive(2026, 12, 3))).toBeNull();
+    expect(rangeForTimes({ ...plan, total: 0 }, naive(2026, 11, 30), naive(2026, 12, 2))).toBeNull();
   });
 });
 

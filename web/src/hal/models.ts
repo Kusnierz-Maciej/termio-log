@@ -102,3 +102,34 @@ export interface DownloadProgress {
   read: number;
   total: number;
 }
+
+/** Stored samples by position, 1-based and inclusive (the logger's readIndex). */
+export interface SampleRange {
+  first: number;
+  last: number;
+}
+
+/**
+ * What a download would give, from the logger's current settings: the stored count, and the time
+ * of sample 1 and the spacing. These need not be the recording's (the logger keeps no copy).
+ */
+export interface DownloadPlan {
+  total: number;
+  start: Date;
+  intervalSeconds: number;
+}
+
+/** Time of the stored sample at a 1-based position. */
+export const sampleTime = (p: DownloadPlan, index: number) => new Date(p.start.getTime() + p.intervalSeconds * 1000 * (index - 1));
+
+/**
+ * The stored samples timed within [from, to] (inclusive), or null when none are. Times are the
+ * plan's: start + interval × (index − 1).
+ */
+export function rangeForTimes(p: DownloadPlan, from: Date, to: Date): SampleRange | null {
+  if (p.total < 1 || p.intervalSeconds <= 0 || to < from) return null;
+  const step = p.intervalSeconds * 1000;
+  const first = Math.max(1, Math.ceil((from.getTime() - p.start.getTime()) / step) + 1);
+  const last = Math.min(p.total, Math.floor((to.getTime() - p.start.getTime()) / step) + 1);
+  return first <= last ? { first, last } : null;
+}

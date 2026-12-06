@@ -5,8 +5,8 @@
 import { Dropdown, Modal } from 'bootstrap';
 import type { Chart } from 'chart.js';
 import { type CsvFormat, CsvPresets, DefaultCsvFormat, isValidFormat, presetOf, readCsv, writeCsv } from '../app/csv';
-import type { Sample } from '../hal/models';
-import { formatDateTime, formatDuration, formatTimeSpan } from '../hal/time';
+import { type DownloadPlan, type Sample, type SampleRange, rangeForTimes, sampleTime } from '../hal/models';
+import { formatDateTime, formatDuration, formatTimeSpan, parseNaive, toInputValue } from '../hal/time';
 import { createOverview, createTimeChart, destroyChart, setAnnotations, type Overview, type Point } from './charts';
 import { askWithInput, toast } from './dialogs';
 import { $, plural, saveFile, setText, show } from './dom';
@@ -38,10 +38,15 @@ export class DataPage implements Page {
   constructor(private readonly shell: Shell) {
     // Download runs in a dialog with its progress, so the samples card stays at the top.
     const opener = $<HTMLButtonElement>('dt-download-open');
-    opener.addEventListener('click', () =>
+    const menu = $<HTMLButtonElement>('dt-download-menu');
+    new Dropdown(menu);
+    const start = (partial: boolean) =>
       void shell.act(opener, async () => {
         if (this.shell.lastSamples && !(await this.confirmReplace())) return;
+        menu.disabled = true;
         show('dt-progress-wrap', false);
+        show('dt-range', false);
+        show('dt-range-go', false);
         setText('dt-cancel', 'Cancel');
         setText('dt-stored', 'Reading the logger…', 'secondary');
         // Wait until it is fully open: Bootstrap ignores hide() during the opening animation, so a
@@ -49,12 +54,26 @@ export class DataPage implements Page {
         const opened = new Promise((r) => $('dt-dl-modal').addEventListener('shown.bs.modal', r, { once: true }));
         this.modal.show();
         await opened;
+        if (partial) {
+          // Partial: choose the range first; the readIndex then starts there.
+          const range = await this.pickRange();
+          if (range) await this.download(range);
+        }
         // Downloading only reads, and Cancel stops it, so it starts straight away.
-        if ((await this.readStored()) > 0) await this.download();
+        else if ((await this.readStored()) > 0) await this.download();
         else setText('dt-cancel', 'Close');
-      }).then(() => this.connectionChanged(shell.isConnected)), // busy() re-enables the button
-    );
-    $('dt-cancel').addEventListener('click', () => (this.abort ? this.abort.abort() : this.modal.hide()));
+      }).then(() => this.connectionChanged(shell.isConnected)); // busy() re-enables the button
+    opener.addEventListener('click', () => start(false));
+    $('dt-download-partial').addEventListener('click', () => start(true));
+    $('dt-cancel').addEventListener('click', () => {
+      if (this.abort) this.abort.abort();
+      else {
+        this.rangeChosen?.(null);
+        this.modal.hide();
+      }
+    });
+    $('dt-range-go').addEventListener('click', () => this.rangeChosen?.(this.range));
+    for (const id of ['dt-range-from', 'dt-range-to']) $(id).addEventListener('input', () => this.showRange());
     const trim = $<HTMLButtonElement>('dt-trim-zoom');
     trim.addEventListener('click', () => this.trimToShown());
     // Save CSV: the main button saves in the last used way (default or the custom format); the
@@ -135,6 +154,7 @@ export class DataPage implements Page {
   /** Download needs the logger; opening and saving CSV files do not. */
   connectionChanged(connected: boolean) {
     $<HTMLButtonElement>('dt-download-open').disabled = !connected;
+    $<HTMLButtonElement>('dt-download-menu').disabled = !connected;
     $('dt-download-wrap').title = connected ? '' : 'Connect the logger to download from it.';
     if (!this.shell.lastSamples)
       setText(
@@ -159,12 +179,82 @@ export class DataPage implements Page {
     return stored;
   }
 
+  /** Partial download: the logger's timing, the chosen range, and the resolver of pickRange(). */
+  private plan: DownloadPlan | null = null;
+  private range: SampleRange | null = null;
+  private rangeChosen: ((r: SampleRange | null) => void) | null = null;
+
+  /**
+   * The partial download dialog's first step: show the stored count and the times they get from
+   * the logger's current settings, and let the user choose From and To. Null when cancelled or
+   * nothing is stored.
+   */
+  private async pickRange(): Promise<SampleRange | null> {
+    const plan = await this.shell.session.run((d) => d.readDownloadPlan());
+    if (plan.total < 1) {
+      setText('dt-stored', 'No samples stored on the logger.', null);
+      setText('dt-cancel', 'Close');
+      return null;
+    }
+    this.plan = plan;
+    const end = sampleTime(plan, plan.total);
+    setText('dt-stored', 'Choose the time range to download.', null);
+    setText('dt-range-total', plan.total.toLocaleString('en'));
+    setText('dt-range-start', formatDateTime(plan.start));
+    setText('dt-range-interval', formatDuration(plan.intervalSeconds));
+    setText('dt-range-end', formatDateTime(end));
+    for (const id of ['dt-range-from', 'dt-range-to']) {
+      const input = $<HTMLInputElement>(id);
+      input.min = toInputValue(plan.start);
+      input.max = toInputValue(end);
+    }
+    $<HTMLInputElement>('dt-range-from').value = toInputValue(plan.start);
+    $<HTMLInputElement>('dt-range-to').value = toInputValue(end);
+    this.showRange();
+    show('dt-range', true);
+    show('dt-range-go', true);
+    try {
+      return await new Promise<SampleRange | null>((r) => (this.rangeChosen = r));
+    } finally {
+      this.rangeChosen = null;
+      show('dt-range', false);
+      show('dt-range-go', false);
+    }
+  }
+
+  /** The range the From and To fields give, with its count and times. */
+  private showRange() {
+    const plan = this.plan;
+    if (!plan) return;
+    const from = parseNaive($<HTMLInputElement>('dt-range-from').value);
+    const to = parseNaive($<HTMLInputElement>('dt-range-to').value);
+    // Like a range selector: From can't go past To, nor To before From (the pickers grey out the rest).
+    const first = toInputValue(plan.start);
+    const last = toInputValue(sampleTime(plan, plan.total));
+    $<HTMLInputElement>('dt-range-from').max = to ? toInputValue(to) : last;
+    $<HTMLInputElement>('dt-range-to').min = from ? toInputValue(from) : first;
+    this.range = from && to ? rangeForTimes(plan, from, to) : null;
+    const r = this.range;
+    $<HTMLButtonElement>('dt-range-go').disabled = !r;
+    if (!from || !to) setText('dt-range-count', 'Enter both times.', 'danger');
+    else if (!r) setText('dt-range-count', to < from ? 'To is before From.' : 'No samples in this range.', 'danger');
+    else
+      setText(
+        'dt-range-count',
+        `${plural(r.last - r.first + 1, 'sample')} (no. ${r.first.toLocaleString('en')}–${r.last.toLocaleString('en')}): ` +
+          `${formatDateTime(sampleTime(plan, r.first))} to ${formatDateTime(sampleTime(plan, r.last))}`,
+        null,
+      );
+  }
+
   /** Trim and notes live only in this page until saved as CSV. */
   isDirty() {
     return false;
   }
 
-  private async download() {
+  private async download(range?: SampleRange) {
+    if (range) setText('dt-stored', `Downloading ${plural(range.last - range.first + 1, 'sample')}`, null);
+    setText('dt-cancel', 'Cancel');
     this.abort = new AbortController();
     const signal = this.abort.signal;
     show('dt-progress-wrap', true);
@@ -187,7 +277,7 @@ export class DataPage implements Page {
             left = p.read < p.total ? ` · about ${formatDuration(Math.max(1, Math.round(seconds)))} left` : '';
           }
           setText('dt-progress-text', `${p.read.toLocaleString('en')} / ${p.total.toLocaleString('en')}${left}`);
-        }, signal))
+        }, signal, range))
           samples.push(s);
         const config = await d.readLoggingConfig();
         const info = d.info;
