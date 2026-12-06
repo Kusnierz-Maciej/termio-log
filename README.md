@@ -4,7 +4,8 @@ Read and set up a **Termoprodukt "Logger"** USB temperature datalogger from a Ma
 computer, in your browser, with nothing to install. The manufacturer's own software
 (TempLogger) runs only on Windows; TermioLog does the same jobs anywhere.
 
-## [**→ Open TermioLog**](https://termio-log.kusnierz.pl)
+## [**→ Open TermioLog**](https://termio-log.kusnierz.pl)  
+[→ No Device? -> Demo Mode](https://termio-log.kusnierz.pl/?demo)
 
 Works in desktop **Chrome, Edge, Opera or Brave**. To look around without a logger, open the
 [**demo with a simulated logger**](https://termio-log.kusnierz.pl/?demo) (temperature and humidity;
