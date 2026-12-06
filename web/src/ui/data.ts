@@ -18,6 +18,7 @@ export class DataPage implements Page {
   readonly title = 'Data';
   readonly icon = 'graph-up';
   readonly worksDisconnected = true;
+  readonly worksWithoutLogger = true;
   private chart: Chart | null = null;
   private abort: AbortController | null = null;
   private fileName: string | undefined;
@@ -51,7 +52,7 @@ export class DataPage implements Page {
         // Downloading only reads, and Cancel stops it, so it starts straight away.
         if ((await this.readStored()) > 0) await this.download();
         else setText('dt-cancel', 'Close');
-      }),
+      }).then(() => this.connectionChanged(shell.isConnected)), // busy() re-enables the button
     );
     $('dt-cancel').addEventListener('click', () => (this.abort ? this.abort.abort() : this.modal.hide()));
     const trim = $<HTMLButtonElement>('dt-trim-zoom');
@@ -128,12 +129,25 @@ export class DataPage implements Page {
   }
 
   shown() {
-    $<HTMLButtonElement>('dt-download-open').disabled = !this.shell.isConnected;
+    this.connectionChanged(this.shell.isConnected);
+  }
+
+  /** Download needs the logger; opening and saving CSV files do not. */
+  connectionChanged(connected: boolean) {
+    $<HTMLButtonElement>('dt-download-open').disabled = !connected;
+    $('dt-download-wrap').title = connected ? '' : 'Connect the logger to download from it.';
+    if (!this.shell.lastSamples)
+      setText(
+        'dt-summary',
+        connected
+          ? 'Download from the logger, or open a saved CSV file (you can also drop it here).'
+          : 'Open a saved CSV file (you can also drop it here). To download from the logger, connect it first.',
+      );
   }
 
   /** Called when the page is shown connected. */
   async load() {
-    $<HTMLButtonElement>('dt-download-open').disabled = false;
+    this.connectionChanged(true);
   }
 
   /** The download dialog's first step: how many samples there are to download. */

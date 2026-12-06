@@ -215,6 +215,7 @@ export class Shell {
     show('status', s.isConnected);
 
     this.updateVisibility();
+    if (s.isConnected !== this.wasConnected) this.current?.connectionChanged?.(s.isConnected);
     if (s.isConnected && !this.wasConnected) {
       this.startPolling();
       void this.guard(this.refreshStatus());
@@ -234,7 +235,8 @@ export class Shell {
   private updateVisibility() {
     const s = this.session;
     const page = this.current;
-    const visible = !!page && (s.isConnected || (!!page.worksDisconnected && s.mode !== 'none'));
+    const visible =
+      !!page && (s.isConnected || !!page.worksWithoutLogger || (!!page.worksDisconnected && s.mode !== 'none'));
     for (const p of this.pages) show(`page-${p.id}`, visible && p === page);
     show('not-connected', !visible);
     show('nc-error', !!s.lastError);

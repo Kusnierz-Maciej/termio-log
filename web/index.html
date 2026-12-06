@@ -51,7 +51,8 @@
               <h2 class="h5 card-title">Connect the logger</h2>
               <p>Plug in the Termoprodukt Logger, then choose <strong>Connect</strong> and pick <em>Logger</em> in the
                 browser's list. The browser remembers it, so next time it connects by itself.</p>
-              <p class="mb-2">No logger at hand? <strong>Demo</strong> runs on a simulated one; nothing is written anywhere.</p>
+              <p class="mb-2">To look at readings saved earlier, <strong>Open a saved CSV</strong> needs no logger.
+                To try the page without one, <strong>Demo</strong> runs on a simulated logger; nothing is written anywhere.</p>
               <ul class="small text-body-secondary mb-3">
                 <li>On Apple Silicon Macs, connect the logger through a USB hub or dock; with an adapter it loses
                   bytes and every command fails. <em>Service → Link test</em> checks this.</li>
@@ -59,7 +60,8 @@
               </ul>
               <div class="d-flex gap-2">
                 <button type="button" class="btn btn-primary" data-action="connect"><i class="bi bi-usb-symbol"></i> Connect</button>
-                <button type="button" class="btn btn-outline-secondary" data-action="demo">Demo</button>
+                <a class="btn btn-outline-primary" href="#data"><i class="bi bi-folder2-open"></i> Open a saved CSV</a>
+                <button type="button" class="btn btn-outline-secondary ms-auto" data-action="demo">Demo</button>
                 <button type="button" class="btn btn-outline-secondary d-none" id="nc-retry">Try again</button>
               </div>
             </div>
@@ -385,7 +387,8 @@
           <div class="card" id="dt-drop">
             <div class="card-header d-flex flex-wrap gap-2 align-items-center">
               <span>Samples<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom" data-bs-html="true" data-bs-content="Drag across the chart to zoom in. The small chart under it shows the whole recording: drag its box to move it and its edges to resize; double-click it, or &lt;em&gt;Show all&lt;/em&gt;, to see everything. Click the chart to add a note at that time, or to trim the start or end there; &lt;em&gt;Trim to selection&lt;/em&gt; keeps just the range shown. Save CSV keeps the trimmed range, with the notes in a &lt;em&gt;Note&lt;/em&gt; column." aria-label="About the samples"><i class="bi bi-info-circle"></i></button></span>
-              <button type="button" class="btn btn-sm btn-primary" id="dt-download-open"><i class="bi bi-download"></i> Download from logger</button>
+              <!-- The wrapper shows why while the button is disabled (a disabled button gets no hover). -->
+              <span class="d-inline-block" id="dt-download-wrap"><button type="button" class="btn btn-sm btn-primary" id="dt-download-open"><i class="bi bi-download"></i> Download from logger</button></span>
               <label class="btn btn-sm btn-outline-secondary mb-0"><i class="bi bi-folder2-open"></i> Open CSV…<input type="file" accept=".csv,text/csv" class="d-none" id="dt-open"></label>
               <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="dt-trim-zoom" disabled title="Keep only the range shown in the chart"><i class="bi bi-scissors"></i> Trim to selection</button>
               <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="dt-trim-reset"><i class="bi bi-arrow-counterclockwise"></i> Undo trim</button>

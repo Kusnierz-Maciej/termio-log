@@ -24,7 +24,7 @@ Works in desktop **Chrome, Edge, Opera or Brave**. To look around without a logg
   recording can run.
 - **Download the recorded samples**, look at them on a chart, zoom in, add notes, trim the start
   and end, and **save as CSV** for Excel or other tools (presets for Excel with a decimal comma
-  or point). Open saved CSV files again later.
+  or point). Open saved CSV files again later, with or without the logger.
 - **Set the logger up**: its name, clock (from your computer), alarm thresholds, and save a
   backup of its settings.
 - **Service**: calibration (with a preview of the new value) and a link test.
