@@ -66,6 +66,11 @@ Linux that does the same as the page. Download it from
 
 ## Other loggers
 
+Termoprodukt makes two families of these USB loggers:
+
+- **TERMIO** (e.g. Termio-1, -2, -15, -31) measures temperature only. **Tested** (TERMIO 15).
+- **TERMIOPLUS** measures temperature and relative humidity. **Not tested yet.**
+
 Have a Termoprodukt logger that does not work, or a model nobody has tried? Please
 [open an issue](https://github.com/Kusnierz-Maciej/termio-log/issues) with the model and what you
 see, and we can work out together whether and how it can be supported.
