@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CliCsvFormat, CsvFormatError, CsvPresets, presetOf, readCsv, writeCsv, type ExportMetadata } from '../src/app/csv';
+import { CliCsvFormat, CsvFormatError, CsvPresets, measurementFromFileName, presetOf, readCsv, writeCsv, type ExportMetadata } from '../src/app/csv';
 import type { Sample } from '../src/hal/models';
 import { formatDuration, formatTimeSpan, naive, parseNaive, parseTimeSpan } from '../src/hal/time';
 
@@ -148,6 +148,19 @@ describe('CSV', () => {
   it('a file without the column header is rejected', () => {
     expect(() => readCsv('# Logger: x\n1,2,3\n')).toThrow(CsvFormatError);
   });
+});
+
+describe('measurement from a file name', () => {
+  it.each([
+    ['Fridge 2-20261205-0900-20261206-1800.csv', 'Fridge 2'],
+    ['Lodówka-2-20261205.csv', 'Lodówka-2'],
+    ['x-20261205', 'x'],
+  ])('%s → %s', (file, name) => expect(measurementFromFileName(file)).toBe(name));
+
+  it.each(['export.csv', '-20261205.csv', 'Fridge-2026120.csv', 'Fridge-202612051.csv', 'Fridge-20261305.csv'])(
+    '%s has none',
+    (file) => expect(measurementFromFileName(file)).toBeNull(),
+  );
 });
 
 describe('time', () => {

@@ -4,7 +4,7 @@
 
 import { Dropdown, Modal } from 'bootstrap';
 import type { Chart } from 'chart.js';
-import { type CsvFormat, CsvPresets, DefaultCsvFormat, isValidFormat, presetOf, readCsv, writeCsv } from '../app/csv';
+import { type CsvFormat, CsvPresets, DefaultCsvFormat, isValidFormat, measurementFromFileName, presetOf, readCsv, writeCsv } from '../app/csv';
 import { type DownloadPlan, type Sample, type SampleRange, rangeForTimes, sampleTime } from '../hal/models';
 import { formatDateTime, formatDuration, formatTimeSpan, parseNaive, toInputValue } from '../hal/time';
 import { createOverview, createTimeChart, destroyChart, setAnnotations, type Overview, type Point } from './charts';
@@ -342,7 +342,11 @@ export class DataPage implements Page {
   private showSamples(loaded: LoadedSamples, fileName?: string) {
     this.shell.lastSamples = loaded;
     this.fileName = fileName;
-    this.nameInput.value = loaded.meta.measurement || loaded.meta.loggerName;
+    // Empty by default: Save names the file after the logger then, so the placeholder shows it.
+    // A CSV file gives its measurement, or the name its file was saved under.
+    const fromFile = loaded.source === 'file';
+    this.nameInput.value = loaded.meta.measurement || (fromFile && fileName && measurementFromFileName(fileName)) || '';
+    this.nameInput.placeholder = fromFile || !loaded.meta.loggerName ? 'name' : loaded.meta.loggerName;
     this.saved = true;
     const n = loaded.samples.length;
     this.overview?.destroy();

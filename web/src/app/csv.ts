@@ -221,3 +221,14 @@ export function parseRevision(text: string): number | null {
   const [hi, lo] = [Number(m[1]), Number(m[2])];
   return hi > 255 || lo > 255 ? null : (hi << 8) | lo;
 }
+
+/**
+ * The measurement name in a file name the Data page saved: the text before "-" and a date
+ * (yyyyMMdd), as in "Fridge 2-20261205-0900-20261206-1800.csv" → "Fridge 2". Null otherwise.
+ */
+export function measurementFromFileName(fileName: string): string | null {
+  const m = /^(.+?)-(\d{4})(\d{2})(\d{2})(?!\d)/.exec(fileName);
+  if (!m) return null;
+  const [month, day] = [Number(m[3]), Number(m[4])];
+  return month >= 1 && month <= 12 && day >= 1 && day <= 31 ? m[1].trim() || null : null;
+}
