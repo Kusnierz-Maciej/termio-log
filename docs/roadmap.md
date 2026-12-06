@@ -162,5 +162,13 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
   9/10) for humidity too, or only for temperature. There is one ↑/↓ pair for the whole logger,
   so even then the page cannot tell which value crossed. Check on a TERMIOPLUS.
 
+- **Interval shorter than the sampling period** (`devices.md`): short intervals record on the
+  TERMIO 15. Its manual gives 30 s sampling, which is the live-value refresh when not recording;
+  during a recording it refreshes more often, but how often is unknown. Test with a fast-changing temperature (e.g. move
+  the logger between a warm and a cold place) and a 1–5 s interval: does every sample change, or
+  do runs of identical values show the 30 s refresh? Only then decide on a hint in the UI.
+- **Other models' device types** (TERMIO 1 / 2, TERMIOPLUS, TERMIOPLUS-E): needed before limits
+  per model (ranges, capacity, fastest interval) replace the one envelope in `devices.md`.
+
 ## Explicitly out of scope (now)
 - PDF export (CSV only), firmware update, a desktop GUI (the web app covers it).
