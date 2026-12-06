@@ -80,7 +80,7 @@ export function writeCsv(
   const lines: string[] = [];
   if (format.infoLines) {
     if (meta.measurement) lines.push(`# Measurement: ${meta.measurement.replace(/[\r\n]+/g, ' ')}`);
-    lines.push(`# Logger: ${meta.loggerName}`, `# Serial: ${meta.serialNumber}`, `# Firmware: ${meta.firmwareVersion}`);
+    lines.push(`# Logger: ${meta.loggerName}`, `# Serial: ${meta.serialNumber}`, `# Revision: ${formatRevision(meta.firmwareVersion)}`);
     if (meta.start) lines.push(`# Start: ${time(meta.start)}`);
     lines.push(`# Interval: ${formatTimeSpan(meta.intervalSeconds)}`);
   }
@@ -156,6 +156,8 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       if (key === 'Logger') name = value;
       else if (key === 'Measurement') measurement = value;
       else if (key === 'Serial') serial = value;
+      else if (key === 'Revision') firmware = parseRevision(value) ?? 0;
+      // Files written before v0.4.2: reg 22 as a plain number (286 = "1:30").
       else if (key === 'Firmware') firmware = Number.parseInt(value, 10) || 0;
       else if (key === 'Start') start = parseNaive(value);
       else if (key === 'Interval') interval = parseTimeSpan(value) ?? 0;
@@ -207,4 +209,15 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
     samples,
     notes,
   };
+}
+
+/** Reg 22 as the vendor app shows it: high byte, colon, low byte (286 → "1:30"). */
+export const formatRevision = (v: number) => `${v >> 8}:${v & 0xff}`;
+
+/** "1:30" → 286, or null when it is not two bytes separated by a colon. */
+export function parseRevision(text: string): number | null {
+  const m = /^\s*(\d{1,3})\s*:\s*(\d{1,3})\s*$/.exec(text);
+  if (!m) return null;
+  const [hi, lo] = [Number(m[1]), Number(m[2])];
+  return hi > 255 || lo > 255 ? null : (hi << 8) | lo;
 }

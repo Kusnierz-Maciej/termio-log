@@ -1,6 +1,7 @@
 // Name, clock and identity, plus a settings backup. The name is an edit (Apply); the clock
 // buttons act straight away.
 
+import { formatRevision } from '../app/csv';
 import { NameBytes, nameByteCount } from '../hal/codec';
 import type { LoggerDevice } from '../hal/logger-device';
 import { Reg } from '../hal/reg';
@@ -59,7 +60,7 @@ export class DevicePage implements Page {
     setText('dv-serial', info.serialNumber);
     // As the vendor app shows them: model 0x0310 as "0310", reg 22 = 286 (0x011E) as "1:30".
     setText('dv-type', info.deviceType.toString(16).toUpperCase().padStart(4, '0'));
-    setText('dv-firmware', `${info.firmwareVersion >> 8}:${info.firmwareVersion & 0xff}`);
+    setText('dv-firmware', formatRevision(info.firmwareVersion));
     setText('dv-produced', info.productionDate ? formatDate(info.productionDate) : '–');
     setText('dv-activated', info.isActivated ? (info.activationDate ? formatDate(info.activationDate) : 'yes') : 'no');
     setText('dv-sensors', info.hasHumidity ? 'temperature and humidity' : 'temperature only');

@@ -95,4 +95,22 @@ public class CsvReaderTests
         Assert.Equal("L", result.Metadata.LoggerName);
         Assert.Equal([21.5f], result.Samples.Select(s => s.Temperature));
     }
+
+    [Fact]
+    public async Task The_revision_is_written_as_the_vendor_app_shows_it()
+    {
+        var meta = new ExportMetadata("L", "1", 286, Start, TimeSpan.FromMinutes(1), false);
+        using var stream = new MemoryStream();
+        await new CsvSampleExporter().ExportAsync(meta, [], stream);
+        string text = Encoding.UTF8.GetString(stream.ToArray());
+        Assert.Contains("# Revision: 1:30" + Environment.NewLine, text);
+        Assert.DoesNotContain("Firmware", text);
+    }
+
+    [Fact]
+    public void Older_files_with_a_firmware_number_still_read_the_revision()
+    {
+        var result = Read("# Logger: L\n# Firmware: 286\nIndex,Timestamp,Temperature\n1,2026-12-04T09:00:00,21.5\n");
+        Assert.Equal(286, result.Metadata.FirmwareVersion);
+    }
 }

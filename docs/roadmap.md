@@ -127,7 +127,8 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] Released **v0.4.0** (2026-12-06): first without the TUI.
 - [x] CLI `info` shows the model as `0310` and the hardware revision as `1:30`, like the web
       app and the vendor app (was `0x0310` and firmware `286`); Activated shows the date or
-      `no`. Verified on hardware (2026-12-06). CSV files keep `# Firmware: 286`.
+      `no`. Verified on hardware (2026-12-06). CSV files write `# Revision: 1:30` (after v0.4.1;
+      older `# Firmware: 286` files still read).
 
 ## Known unknowns (need real hardware / vendor)
 - **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.

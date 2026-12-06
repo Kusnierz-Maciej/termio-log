@@ -29,7 +29,7 @@ public sealed class CsvSampleExporter : ISampleExporter
         // Header comments (prefixed with #) carry provenance without breaking CSV parsers that skip them.
         await writer.WriteLineAsync($"# Logger: {metadata.LoggerName}").ConfigureAwait(false);
         await writer.WriteLineAsync($"# Serial: {metadata.SerialNumber}").ConfigureAwait(false);
-        await writer.WriteLineAsync($"# Firmware: {metadata.FirmwareVersion}").ConfigureAwait(false);
+        await writer.WriteLineAsync($"# Revision: {HardwareRevision.Format(metadata.FirmwareVersion)}").ConfigureAwait(false);
         if (metadata.Start is { } start)
             await writer.WriteLineAsync($"# Start: {start.ToString(TimestampFormat, CultureInfo.InvariantCulture)}").ConfigureAwait(false);
         await writer.WriteLineAsync($"# Interval: {metadata.Interval}").ConfigureAwait(false);

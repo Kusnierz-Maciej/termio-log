@@ -29,7 +29,7 @@ describe('CSV', () => {
     expect(text.split('\r\n').slice(0, 7)).toEqual([
       '# Logger: Fridge, left',
       '# Serial: 000012341903',
-      '# Firmware: 286',
+      '# Revision: 1:30',
       '# Start: 2026-12-05T01:00:00',
       '# Interval: 00:01:00',
       'Index,Timestamp,Temperature,Humidity',
@@ -41,6 +41,12 @@ describe('CSV', () => {
     const back = readCsv(writeCsv(meta, samples, new Map(), CliCsvFormat));
     expect(back.meta).toEqual(meta);
     expect(back.samples).toEqual(samples);
+  });
+
+  it('older files with "# Firmware: 286" still read the revision', () => {
+    const old = writeCsv(meta, samples, new Map(), CliCsvFormat).replace('# Revision: 1:30', '# Firmware: 286');
+    expect(old).toContain('# Firmware: 286');
+    expect(readCsv(old).meta.firmwareVersion).toBe(286);
   });
 
   it('a plain file reads back its samples; start and interval come from the samples', () => {

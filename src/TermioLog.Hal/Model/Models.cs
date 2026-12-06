@@ -87,7 +87,26 @@ public readonly record struct DeviceInfo(
     /// The hardware revision as the vendor app shows it: high byte, colon, low byte of reg 22
     /// (286 = 0x011E → "1:30").
     /// </summary>
-    public string HardwareRevision => $"{FirmwareVersion >> 8}:{FirmwareVersion & 0xFF}";
+    public string HardwareRevision => global::TermioLog.Hal.Model.HardwareRevision.Format(FirmwareVersion);
+}
+
+/// <summary>Reg 22 as the vendor app writes it: high byte, colon, low byte (286 → "1:30").</summary>
+public static class HardwareRevision
+{
+    public static string Format(ushort value) => $"{value >> 8}:{value & 0xFF}";
+
+    /// <summary>"1:30" → 286; false when the text is not two bytes separated by a colon.</summary>
+    public static bool TryParse(string text, out ushort value)
+    {
+        value = 0;
+        var parts = text.Split(':');
+        if (parts.Length != 2
+            || !byte.TryParse(parts[0].Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var hi)
+            || !byte.TryParse(parts[1].Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var lo))
+            return false;
+        value = (ushort)(hi << 8 | lo);
+        return true;
+    }
 }
 
 /// <summary>

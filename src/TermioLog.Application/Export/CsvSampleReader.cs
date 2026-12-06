@@ -37,6 +37,8 @@ public static class CsvSampleReader
                 {
                     case "Logger": name = value; break;
                     case "Serial": serial = value; break;
+                    case "Revision": HardwareRevision.TryParse(value, out firmware); break;
+                    // Files written before v0.4.2: reg 22 as a plain number (286 = "1:30").
                     case "Firmware": ushort.TryParse(value, CultureInfo.InvariantCulture, out firmware); break;
                     case "Start":
                         if (DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var s))
