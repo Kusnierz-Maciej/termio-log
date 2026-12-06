@@ -3,7 +3,7 @@
 import { isContinuous, StartMode } from '../hal/models';
 import { formatDateTime, formatDuration, formatTimeSpan, naiveNow } from '../hal/time';
 import * as actions from './actions';
-import { $, hum, modeText, setText, show, showAlarms, showClock, showBattery, showRecording, temp, tempTone } from './dom';
+import { $, modeText, setText, showAlarms, showClock, showBattery, showReading, showRecording } from './dom';
 import type { Page } from './page';
 import type { Shell } from './shell';
 
@@ -40,10 +40,7 @@ export class OverviewPage implements Page {
     });
     this.shell.thresholds = thresholds;
 
-    setText('ov-temp', temp(live.temperature), tempTone(live.temperature, thresholds));
-    setText('ov-thresholds', `Alarm below ${temp(thresholds.tempMin)} or above ${temp(thresholds.tempMax)}`);
-    document.querySelectorAll('.ov-hum-row').forEach((el) => show(el, live.humidity !== null));
-    if (live.humidity !== null) setText('ov-hum', hum(live.humidity));
+    showReading('ov', live, thresholds);
     showAlarms('ov-alarms', live);
     showBattery('ov-battery', live.batteryPercent);
 

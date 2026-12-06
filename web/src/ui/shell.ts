@@ -2,13 +2,15 @@
 // "not connected" panel, the unsaved-changes guard, and error reporting.
 
 import type { ExportMetadata } from '../app/csv';
+import { Dropdown } from 'bootstrap';
 import { CsvFormatError } from '../app/csv';
+import type { DemoModel } from '../app/demo';
 import { Session, errorText } from '../app/session';
 import { RefusedError } from '../hal/logger-device';
 import { isLogging, type Sample, type Thresholds } from '../hal/models';
 import { isWebHidSupported, requestLogger } from '../hal/webhid-transport';
 import { ask, error, toast } from './dialogs';
-import { $, busy, hum, plural, setText, show, showAlarms, showBattery, showRecording, temp, tempTone } from './dom';
+import { $, busy, hum, plural, setText, show, showAlarms, showBattery, showRecording, temp, tempTone, humTone } from './dom';
 import type { Page } from './page';
 
 /** Samples on the Data page: from a download or an opened CSV file. */
@@ -45,10 +47,12 @@ export class Shell {
 
   constructor() {
     $('btn-connect').addEventListener('click', () => void this.connect());
-    $('btn-demo').addEventListener('click', () => void this.demo());
+    // Demo: the button runs the temperature + humidity model; its menu picks either.
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-demo]'))
+      b.addEventListener('click', () => void this.demo(b.dataset.demo === 'temp' ? 'temp' : 'temp-hum'));
+    document.querySelectorAll('.demo-menu').forEach((b) => new Dropdown(b));
     $('btn-disconnect').addEventListener('click', () => void this.disconnect());
     document.querySelectorAll('[data-action="connect"]').forEach((b) => b.addEventListener('click', () => void this.connect()));
-    document.querySelectorAll('[data-action="demo"]').forEach((b) => b.addEventListener('click', () => void this.demo()));
     $('nc-retry').addEventListener('click', () => void this.guard(this.session.run(() => Promise.resolve())));
     this.session.addEventListener('state', () => this.onState());
     this.session.addEventListener('live', () => this.showLive());
@@ -168,7 +172,7 @@ export class Shell {
     if (!r) return;
     setText('st-temp', temp(r.temperature), tempTone(r.temperature, this.thresholds));
     show('st-hum-wrap', r.humidity !== null);
-    if (r.humidity !== null) setText('st-hum', hum(r.humidity));
+    if (r.humidity !== null) setText('st-hum', hum(r.humidity), humTone(r.humidity, this.thresholds));
     showAlarms('st-alarms', r);
     showBattery('st-battery', r.batteryPercent);
     showRecording('st-recording', isLogging(r));
@@ -184,9 +188,10 @@ export class Shell {
     }
   }
 
-  private async demo() {
-    await this.guard(this.session.useDemo());
-    toast('Demo mode: a simulated logger. Changes stay in this page.', 'secondary');
+  private async demo(model: DemoModel) {
+    await this.guard(this.session.useDemo(model));
+    const kind = model === 'temp' ? 'temperature only' : 'temperature and humidity';
+    toast(`Demo mode: a simulated logger (${kind}). Changes stay in this page.`, 'secondary');
   }
 
   private async disconnect() {
@@ -211,7 +216,7 @@ export class Shell {
     else setText('conn-text', 'Not connected', null);
     show('btn-disconnect', s.mode !== 'none');
     show('btn-connect', s.mode === 'none');
-    show('btn-demo', s.mode === 'none');
+    show('btn-demo-group', s.mode === 'none');
     show('status', s.isConnected);
 
     this.updateVisibility();

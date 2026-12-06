@@ -15,7 +15,15 @@
         <div class="d-flex gap-2">
           <button type="button" id="btn-connect" class="btn btn-primary btn-sm"><i class="bi bi-usb-symbol"></i> Connect</button>
           <button type="button" id="btn-disconnect" class="btn btn-outline-secondary btn-sm d-none">Disconnect</button>
-          <button type="button" id="btn-demo" class="btn btn-outline-secondary btn-sm">Demo</button>
+          <!-- Demo: the button runs the temperature + humidity model; the menu picks either. -->
+          <div class="btn-group" id="btn-demo-group">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-demo="temp-hum" title="Try the page on a simulated temperature and humidity logger">Demo</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle dropdown-toggle-split demo-menu" data-bs-toggle="dropdown" aria-expanded="false"><span class="visually-hidden">Choose the demo logger</span></button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><button type="button" class="dropdown-item" data-demo="temp-hum">Temperature &amp; humidity</button></li>
+              <li><button type="button" class="dropdown-item" data-demo="temp">Temperature only</button></li>
+            </ul>
+          </div>
           <!-- Theme: auto → light → dark; the icon and title are set by main.ts. -->
           <button type="button" id="btn-theme" class="btn btn-outline-secondary btn-sm"><i class="bi bi-circle-half"></i></button>
           <a class="btn btn-link btn-sm text-body-secondary text-decoration-none" href="https://github.com/Kusnierz-Maciej/termio-log" target="_blank" rel="noopener" title="Source code and command-line tool on GitHub"><i class="bi bi-github"></i> GitHub</a>
@@ -63,7 +71,14 @@
               <div class="d-flex gap-2">
                 <button type="button" class="btn btn-primary" data-action="connect"><i class="bi bi-usb-symbol"></i> Connect</button>
                 <a class="btn btn-outline-primary" href="#data"><i class="bi bi-folder2-open"></i> Open a saved CSV</a>
-                <button type="button" class="btn btn-outline-secondary ms-auto" data-action="demo">Demo</button>
+                <div class="btn-group ms-auto">
+                  <button type="button" class="btn btn-outline-secondary" data-demo="temp-hum">Demo</button>
+                  <button type="button" class="btn btn-outline-secondary dropdown-toggle dropdown-toggle-split demo-menu" data-bs-toggle="dropdown" aria-expanded="false"><span class="visually-hidden">Choose the demo logger</span></button>
+                  <ul class="dropdown-menu dropdown-menu-end">
+                    <li><button type="button" class="dropdown-item" data-demo="temp-hum">Temperature &amp; humidity</button></li>
+                    <li><button type="button" class="dropdown-item" data-demo="temp">Temperature only</button></li>
+                  </ul>
+                </div>
                 <button type="button" class="btn btn-outline-secondary d-none" id="nc-retry">Try again</button>
               </div>
             </div>
@@ -77,10 +92,18 @@
               <div class="card h-100">
                 <div class="card-header">Now</div>
                 <div class="card-body">
-                  <div class="font-monospace display-5" id="ov-temp">–</div>
-                  <div class="text-body-secondary mb-3" id="ov-thresholds"></div>
-                  <dl class="row mb-0">
-                    <dt class="col-sm-4 fw-normal text-body-secondary ov-hum-row">Humidity</dt><dd class="font-monospace col-sm-8 ov-hum-row" id="ov-hum">–</dd>
+                  <!-- The reading: temperature and (humidity models) humidity in two equal columns, each with its alarm range below. -->
+                  <div class="row g-2" id="ov-reading">
+                    <div class="col">
+                      <div class="font-monospace display-5 text-nowrap" id="ov-temp">–</div>
+                      <div class="small font-monospace text-body-secondary" id="ov-temp-range" title="Alarm thresholds (°C)">&nbsp;</div>
+                    </div>
+                    <div class="col d-none" id="ov-hum-col">
+                      <div class="font-monospace display-5 text-nowrap" id="ov-hum">–</div>
+                      <div class="small font-monospace text-body-secondary" id="ov-hum-range" title="Alarm thresholds (%RH)">&nbsp;</div>
+                    </div>
+                  </div>
+                  <dl class="row mt-3 mb-0">
                     <dt class="col-sm-4 fw-normal text-body-secondary">Alarms</dt><dd class="font-monospace col-sm-8" id="ov-alarms">–</dd>
                     <dt class="col-sm-4 fw-normal text-body-secondary">Battery</dt><dd class="font-monospace col-sm-8" id="ov-battery">–</dd>
                     <dt class="col-sm-4 fw-normal text-body-secondary">Clock</dt><dd class="font-monospace col-sm-8 mb-0" id="ov-clock">–</dd>
@@ -115,16 +138,27 @@
         <!-- ===== Live ===== -->
         <section id="page-live" class="d-none">
           <div class="row g-3">
-            <div class="col-lg-4">
+            <div class="col-xl-4">
               <div class="card h-100">
                 <div class="card-header">Reading<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-html="true" title="How the reading updates" data-bs-content="&lt;ul class=&quot;ps-3 mb-0&quot;&gt;&lt;li&gt;&lt;strong&gt;Not recording:&lt;/strong&gt; the logger measures every 30 s.&lt;/li&gt;&lt;li&gt;&lt;strong&gt;Recording:&lt;/strong&gt; it measures only when it saves a sample, once per interval.&lt;/li&gt;&lt;li&gt;The page reads the logger every second; a new point appears only after a new measurement.&lt;/li&gt;&lt;li&gt;&lt;em&gt;Updated&lt;/em&gt;: when that reading was measured.&lt;br&gt;&lt;em&gt;Next update&lt;/em&gt;: the logger&amp;#39;s countdown to the next one.&lt;/li&gt;&lt;/ul&gt;" aria-label="How the reading updates"><i class="bi bi-info-circle"></i></button></div>
                 <div class="card-body">
-                  <div class="font-monospace display-5" id="lv-temp">–</div>
-                  <div class="font-monospace fs-4 d-none" id="lv-hum">–</div>
+                  <!-- The reading: temperature and (humidity models) humidity in two equal columns, each with its alarm range below. -->
+                  <div class="row g-2" id="lv-reading">
+                    <div class="col">
+                      <div class="font-monospace display-5 text-nowrap" id="lv-temp">–</div>
+                      <div class="small font-monospace text-body-secondary" id="lv-temp-range" title="Alarm thresholds (°C)">&nbsp;</div>
+                    </div>
+                    <div class="col d-none" id="lv-hum-col">
+                      <div class="font-monospace display-5 text-nowrap" id="lv-hum">–</div>
+                      <div class="small font-monospace text-body-secondary" id="lv-hum-range" title="Alarm thresholds (%RH)">&nbsp;</div>
+                    </div>
+                  </div>
                   <dl class="row mt-3 mb-0">
                     <dt class="col-5 fw-normal text-body-secondary">Alarms</dt><dd class="font-monospace col-7" id="lv-alarms">–</dd>
                     <dt class="col-5 fw-normal text-body-secondary">Min</dt><dd class="font-monospace col-7" id="lv-min">–</dd>
                     <dt class="col-5 fw-normal text-body-secondary">Max</dt><dd class="font-monospace col-7" id="lv-max">–</dd>
+                    <dt class="col-5 fw-normal text-body-secondary lv-hum-field d-none">Humidity min</dt><dd class="font-monospace col-7 lv-hum-field d-none" id="lv-hmin-seen">–</dd>
+                    <dt class="col-5 fw-normal text-body-secondary lv-hum-field d-none">Humidity max</dt><dd class="font-monospace col-7 lv-hum-field d-none" id="lv-hmax-seen">–</dd>
                     <dt class="col-5 fw-normal text-body-secondary">Logged for</dt><dd class="font-monospace col-7" id="lv-for">–</dd>
                     <dt class="col-5 fw-normal text-body-secondary">Updated</dt><dd class="font-monospace col-7" id="lv-updated">–</dd>
                     <dt class="col-5 fw-normal text-body-secondary">Next update</dt><dd class="font-monospace col-7" id="lv-next">–</dd>
@@ -133,14 +167,10 @@
                 </div>
               </div>
             </div>
-            <div class="col-lg-8">
+            <div class="col-xl-8">
               <div class="card h-100">
                 <div class="card-header d-flex flex-wrap gap-2 align-items-center">
                   <span class="me-auto">Readings since this page opened<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom" data-bs-html="true" data-bs-content="&lt;ul class=&quot;ps-3 mb-0&quot;&gt;&lt;li&gt;Drag across the chart to zoom in.&lt;/li&gt;&lt;li&gt;The small chart below shows all readings: drag its box to look back, its edges to resize.&lt;/li&gt;&lt;li&gt;A box at the right end keeps following new readings.&lt;/li&gt;&lt;li&gt;Double-click it, or &lt;em&gt;Show all&lt;/em&gt;, to go back to the chosen span.&lt;/li&gt;&lt;/ul&gt;" aria-label="About the chart"><i class="bi bi-info-circle"></i></button></span>
-                  <div class="form-check form-switch mb-0">
-                    <input class="form-check-input" type="checkbox" role="switch" id="lv-thr" checked>
-                    <label class="form-check-label small" for="lv-thr">Thresholds</label>
-                  </div>
                   <select id="lv-span" class="form-select form-select-sm" style="width: auto" aria-label="Time span">
                     <option value="60">1 min</option>
                     <option value="300">5 min</option>
@@ -157,7 +187,15 @@
                   <button type="button" class="btn btn-sm btn-outline-secondary" id="lv-export" title="Open these readings on the Data page, to trim, add notes and save as CSV"><i class="bi bi-filetype-csv"></i> Open in Data</button>
                 </div>
                 <div class="card-body">
-                  <div class="font-monospace small text-body-secondary mb-1" id="lv-window">&nbsp;</div>
+                  <!-- What the chart shows: the series (humidity models only) and the threshold lines. -->
+                  <div class="d-flex flex-wrap align-items-center column-gap-3 mb-1">
+                    <div class="font-monospace small text-body-secondary me-auto" id="lv-window">&nbsp;</div>
+                    <div class="btn-group ms-auto" role="group" aria-label="What the chart shows">
+                      <input type="checkbox" class="btn-check lv-hum-field d-none" id="lv-show-temp" autocomplete="off" checked><label class="btn btn-sm btn-outline-secondary lv-hum-field d-none" for="lv-show-temp">Temperature</label>
+                      <input type="checkbox" class="btn-check lv-hum-field d-none" id="lv-show-hum" autocomplete="off" checked><label class="btn btn-sm btn-outline-secondary lv-hum-field d-none" for="lv-show-hum">Humidity</label>
+                      <input type="checkbox" class="btn-check" id="lv-thr" autocomplete="off" checked><label class="btn btn-sm btn-outline-secondary" for="lv-thr"><i class="bi bi-bell"></i> Thresholds</label>
+                    </div>
+                  </div>
                   <div class="position-relative" style="height: 260px"><canvas id="lv-chart"></canvas></div>
                   <div class="position-relative mt-1" style="height: 75px" title="All readings: drag the box to move, its edges to resize, double-click for everything"><canvas id="lv-overview"></canvas></div>
                   <div class="d-flex align-items-center gap-2 mt-2 d-none" id="lv-scroll-wrap">
@@ -169,51 +207,55 @@
               </div>
             </div>
           </div>
-          <div class="card mt-3">
-            <div class="card-header">Alarm thresholds<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-html="true" title="Alarm thresholds" data-bs-content="The logger raises an alarm when a reading goes below min or above max. Temperature &minus;99 to 200 &deg;C, humidity 0 to 100 %RH, in steps of 0.1. Apply writes them to the logger; while recording they are locked (as in the vendor app)." aria-label="About alarm thresholds"><i class="bi bi-info-circle"></i></button></div>
-            <div class="card-body">
-              <div class="row g-3 align-items-end">
-                <div class="col-sm-6 col-lg-3">
-                  <label class="form-label" for="lv-tmin">Temperature min</label>
-                  <div class="input-group">
-                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmin" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
-                    <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-tmin">
-                    <span class="input-group-text">°C</span>
-                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmin" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
+          <!-- As wide as the Reading panel above (min and max of each value on one line). -->
+          <div class="row g-3 mt-0">
+            <div class="col-xl-4">
+              <div class="card">
+                <div class="card-header">Alarm thresholds<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-html="true" title="Alarm thresholds" data-bs-content="The logger raises an alarm when a reading goes below min or above max. Temperature &minus;99 to 200 &deg;C, humidity 0 to 100 %RH, in steps of 0.1. Apply writes them to the logger; while recording they are locked (as in the vendor app)." aria-label="About alarm thresholds"><i class="bi bi-info-circle"></i></button></div>
+                <div class="card-body">
+                  <div class="row g-3 align-items-end">
+                    <div class="col-6">
+                      <label class="form-label" for="lv-tmin">Temperature min <span class="text-body-secondary">°C</span></label>
+                      <div class="input-group flex-nowrap">
+                        <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmin" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
+                        <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-tmin">
+                        <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmin" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
+                      </div>
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label" for="lv-tmax">Temperature max <span class="text-body-secondary">°C</span></label>
+                      <div class="input-group flex-nowrap">
+                        <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmax" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
+                        <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-tmax">
+                        <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmax" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
+                      </div>
+                    </div>
+                    </div>
+                  <!-- Humidity on a line of its own (humidity models only). -->
+                  <div class="row g-3 align-items-end mt-0 lv-hum-field d-none">
+                    <div class="col-6">
+                      <label class="form-label" for="lv-hmin">Humidity min <span class="text-body-secondary">%RH</span></label>
+                      <div class="input-group flex-nowrap">
+                        <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmin" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
+                        <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-hmin">
+                        <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmin" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
+                      </div>
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label" for="lv-hmax">Humidity max <span class="text-body-secondary">%RH</span></label>
+                      <div class="input-group flex-nowrap">
+                        <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmax" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
+                        <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-hmax">
+                        <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmax" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="form-text" id="lv-note"></div>
+                  <div class="d-flex gap-2 mt-3">
+                    <button type="button" class="btn btn-primary" id="lv-apply">Apply</button>
+                    <button type="button" class="btn btn-outline-secondary" id="lv-revert">Revert</button>
                   </div>
                 </div>
-                <div class="col-sm-6 col-lg-3">
-                  <label class="form-label" for="lv-tmax">Temperature max</label>
-                  <div class="input-group">
-                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmax" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
-                    <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-tmax">
-                    <span class="input-group-text">°C</span>
-                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-tmax" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
-                  </div>
-                </div>
-                <div class="col-sm-6 col-lg-3 lv-hum-field d-none">
-                  <label class="form-label" for="lv-hmin">Humidity min</label>
-                  <div class="input-group">
-                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmin" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
-                    <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-hmin">
-                    <span class="input-group-text">%RH</span>
-                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmin" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
-                  </div>
-                </div>
-                <div class="col-sm-6 col-lg-3 lv-hum-field d-none">
-                  <label class="form-label" for="lv-hmax">Humidity max</label>
-                  <div class="input-group">
-                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmax" data-step="-1" aria-label="0.1 lower"><i class="bi bi-dash-lg"></i></button>
-                    <input type="number" step="0.1" class="form-control text-end font-monospace" id="lv-hmax">
-                    <span class="input-group-text">%RH</span>
-                    <button type="button" class="btn btn-outline-secondary lv-step" data-for="lv-hmax" data-step="1" aria-label="0.1 higher"><i class="bi bi-plus-lg"></i></button>
-                  </div>
-                </div>
-              </div>
-              <div class="form-text" id="lv-note"></div>
-              <div class="d-flex gap-2 mt-3">
-                <button type="button" class="btn btn-primary" id="lv-apply">Apply</button>
-                <button type="button" class="btn btn-outline-secondary" id="lv-revert">Revert</button>
               </div>
             </div>
           </div>
@@ -449,7 +491,14 @@
               </div>
               <p id="dt-summary" class="text-body-secondary">Download from the logger, or open a saved CSV file (you can also drop it here).</p>
               <div class="d-none" id="dt-chart-wrap">
-                <div class="font-monospace small text-body-secondary mb-1" id="dt-window">&nbsp;</div>
+                <!-- What the chart shows: temperature and humidity switches, for files with both. -->
+                <div class="d-flex flex-wrap align-items-center column-gap-3 mb-1">
+                  <div class="font-monospace small text-body-secondary me-auto" id="dt-window">&nbsp;</div>
+                  <div class="btn-group ms-auto dt-hum-field d-none" role="group" aria-label="What the chart shows">
+                    <input type="checkbox" class="btn-check" id="dt-show-temp" autocomplete="off" checked><label class="btn btn-sm btn-outline-secondary" for="dt-show-temp">Temperature</label>
+                    <input type="checkbox" class="btn-check" id="dt-show-hum" autocomplete="off" checked><label class="btn btn-sm btn-outline-secondary" for="dt-show-hum">Humidity</label>
+                  </div>
+                </div>
                 <div class="position-relative" style="height: 360px"><canvas id="dt-chart"></canvas></div>
                 <div class="position-relative mt-1" style="height: 75px" title="Whole recording: drag the box to move, its edges to resize, double-click for everything"><canvas id="dt-overview"></canvas></div>
               </div>

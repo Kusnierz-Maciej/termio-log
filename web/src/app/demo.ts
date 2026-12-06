@@ -1,12 +1,27 @@
 // Demo mode: a MockTransport seeded with the real 29-register reply captured from the tested unit
 // (WebHID spike, 2026-12-05), a name, a serial and a day of samples. Changes stay in memory.
+//
+// Two models: temperature only (the tested unit, type 0x0310), or temperature + humidity. The
+// humidity model's device type is a stand-in: any 0x02xx means humidity (as in the vendor app);
+// the real TERMIOPLUS value is not known yet.
 
 import { encodeTempHum, encodeTempHumPair } from '../hal/codec';
 import { MockTransport } from '../hal/mock-transport';
 import { Reg } from '../hal/reg';
 
-export function createDemoTransport(): MockTransport {
+/** Which simulated logger Demo mode runs. */
+export type DemoModel = 'temp' | 'temp-hum';
+
+/** Device type (reg 17) of the simulated temperature + humidity logger: high byte 0x02. */
+export const DemoTempHumType = 0x0210;
+
+/** Humidity thresholds of the humidity demo (%RH). */
+const DemoHumMin = 30;
+const DemoHumMax = 70;
+
+export function createDemoTransport(model: DemoModel = 'temp-hum'): MockTransport {
   const mock = new MockTransport();
+  const humid = model === 'temp-hum';
   // Config block 1 (regs 0..28): stopped, scheduled start, overwrite, 60 s interval, ↑ latched,
   // thresholds 0..10 °C, type 0x0310, firmware 286, battery 100 %, produced 2019-03-13.
   mock.load(0,
@@ -18,11 +33,19 @@ export function createDemoTransport(): MockTransport {
   mock.load(Reg.SerialNumber, 0x0000, 0x1234, 0x1903);
   mock.load(Reg.ActivationDate, 0x0019, 0x0313);
   mock.load(Reg.TempCorrection, 0xffff, 0xffff);
-  // A day at one-minute steps: a fridge cycling around 4 °C, with one warm spell above 10 °C.
+  if (humid) {
+    mock.load(Reg.DeviceType, DemoTempHumType);
+    // Thresholds 0..10 °C and 30..70 %RH, packed as on the device.
+    mock.load(Reg.LowerThreshold, ...encodeTempHumPair(0, DemoHumMin));
+    mock.load(Reg.UpperThreshold, ...encodeTempHumPair(10, DemoHumMax));
+  }
+  // A day at one-minute steps: a fridge cycling around 4 °C, with one warm spell above 10 °C
+  // (the door left open: humidity rises with it, above the upper humidity threshold).
   for (let i = 0; i < 1440; i++) {
     const base = 4 + 1.5 * Math.sin(i / 25) + 0.3 * Math.sin(i / 3.7);
-    const warm = i > 900 && i < 960 ? 7 * Math.sin(((i - 900) / 60) * Math.PI) : 0;
-    const [w0, w1] = encodeTempHumPair(Math.round((base + warm) * 10) / 10, 0);
+    const spell = i > 900 && i < 960 ? Math.sin(((i - 900) / 60) * Math.PI) : 0;
+    const rh = humid ? 55 + 6 * Math.sin(i / 40) + 1.5 * Math.sin(i / 5.3) + 25 * spell : 0;
+    const [w0, w1] = encodeTempHumPair(Math.round((base + 7 * spell) * 10) / 10, Math.round(rh * 10) / 10);
     mock.logRecords.push([w0, w1]);
   }
   mock.syncWriteIndexToRecords();
@@ -60,7 +83,10 @@ export function tickDemo(mock: MockTransport) {
     measuredAt = now - (30 - left);
   }
   const temp = Math.round((4.5 + 1.2 * Math.sin(measuredAt / 300) + 0.2 * Math.sin(measuredAt / 40)) * 10) / 10;
-  r[Reg.LiveTempHum] = (encodeTempHum(temp) << 1) & 0xffff;
+  if (r[Reg.DeviceType] >> 8 === 0x02) {
+    const rh = Math.round((55 + 5 * Math.sin(measuredAt / 420) + 0.8 * Math.sin(measuredAt / 55)) * 10) / 10;
+    r.set(encodeTempHumPair(temp, rh), Reg.LiveTempHum);
+  } else r[Reg.LiveTempHum] = (encodeTempHum(temp) << 1) & 0xffff;
 
   let state = (r[Reg.State] & 0xff00) | (r[Reg.StartModeBit0] & 1) | (r[Reg.StartModeBit1] & 2) | (logging ? 4 : 0) | (r[Reg.WrapAround] ? 8 : 0);
   if (logging && !wasLogging) {

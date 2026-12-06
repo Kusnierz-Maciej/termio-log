@@ -7,7 +7,8 @@ computer, in your browser, with nothing to install. The manufacturer's own softw
 ## [**→ Open TermioLog**](https://termio-log.kusnierz.pl)
 
 Works in desktop **Chrome, Edge, Opera or Brave**. To look around without a logger, open the
-[**demo with a simulated logger**](https://termio-log.kusnierz.pl/?demo).
+[**demo with a simulated logger**](https://termio-log.kusnierz.pl/?demo) (temperature and humidity;
+the Demo menu also has a temperature-only logger).
 
 > [!NOTE]
 > **Tested with one logger only:** the older **TERMIO 15** with a single button, connected through
@@ -17,8 +18,8 @@ Works in desktop **Chrome, Edge, Opera or Brave**. To look around without a logg
 
 ## What you can do
 
-- **See the temperature now**, with a chart that grows as the logger measures, and the alarm
-  thresholds (min/max).
+- **See the temperature now** (and humidity on TERMIOPLUS), with a chart that grows as the
+  logger measures, and the alarm thresholds (min/max).
 - **Start and stop recordings**: start now, at a set time, or with the logger's button; choose
   how often it saves a sample and what happens when its memory is full. It tells you how long a
   recording can run.
@@ -69,7 +70,8 @@ Linux that does the same as the page. Download it from
 Termoprodukt makes two families of these USB loggers:
 
 - **TERMIO** (e.g. Termio-1, -2, -15, -31) measures temperature only. **Tested** (TERMIO 15).
-- **TERMIOPLUS** measures temperature and relative humidity. **Not tested yet.**
+- **TERMIOPLUS** measures temperature and relative humidity. **Not tested yet**: humidity is
+  supported in theory (as the vendor app does it) and can be tried in the demo.
 
 Have a Termoprodukt logger that does not work, or a model nobody has tried? Please
 [open an issue](https://github.com/Kusnierz-Maciej/termio-log/issues) with the model and what you

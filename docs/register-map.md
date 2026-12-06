@@ -21,6 +21,16 @@ relying on a write.
 | 17     | Device type              | word | vendor shows it as `"X4"` hex; **high byte `0x02` (`0x02xx`) = temp + humidity**, anything else = temp-only (only use in vendor app besides display/file header). **Verified on hardware: this unit reads `0x0310` → temp-only** |
 | 18–19  | Lower threshold (temp/hum) | double word, temp+hum packed (like live reading) | alarm min |
 | 20–21  | Upper threshold (temp/hum) | double word, temp+hum packed | alarm max |
+
+**Humidity thresholds** (checked in the decompiled vendor app, 2026-12-06): they exist.
+`CParMinHum` / `CParMaxHum` are the humidity field of regs 18–19 / 20–21 ("Wilgotność. Dolny /
+Górny próg"); a write rewrites the whole double word, keeping the temperature threshold
+(`CParTempHumBase.WriteToPLC(fTemp, fNewHum)`). Like the temperature ones they are enabled only on
+humidity models (`GM.bIsHum`) and locked while recording, and they go into the saved file's
+header (`LoggerFile.fAlarmMinHum/MaxHum`). The edit dialogs allow 0–100 %RH for the upper and
+(apparently a vendor slip) −500–500 for the lower; we use 0–100 for both. The vendor chart draws
+no threshold lines for either series. Unknown: whether the firmware's ↑/↓ arrows (reg 0 bits 9/10)
+also latch on humidity.
 | 22     | Firmware version         | word | factory / display |
 | 23     | Battery status / log counter base | word | `CParBatteryStatus` & `CParLogCounter` both read @23. **Battery % = high byte** (verified: 0x6400 = 100 % on device display) |
 | 25–27  | Production date          | BCD bytes: year = `MakeWord(r25.Lo, r26.Hi)` (4 digits), month = r26.Lo, day = r27.Hi | ✅ `Codec.DecodeProductionDate`; this unit = 2019-03-13. **Note:** r25.Hi changed `0x03` → `0x13` after several record start/stops on 2026-12-04 — not part of the date; meaning unknown |

@@ -139,6 +139,33 @@ describe('CSV', () => {
     expect(back.notes.get(1)).toBe('start');
   });
 
+  it('a temperature-only logger writes no Humidity column, in any format', () => {
+    for (const format of [...Object.values(CsvPresets), CliCsvFormat]) {
+      const text = writeCsv({ ...meta, hasHumidity: false }, samples.map((s) => ({ ...s, humidity: null })), new Map(), format);
+      expect(text).not.toContain('Humidity');
+      const header = text.split('\r\n').find((l) => /Index/.test(l))!;
+      expect(header.replace(/^\uFEFF/, '').split(format.separator)).toEqual(['Index', 'Timestamp', 'Temperature']);
+    }
+  });
+
+  it('reads temperature-only and temperature + humidity files in every format', () => {
+    const tempOnly = samples.map((s) => ({ ...s, humidity: null }));
+    for (const format of [...Object.values(CsvPresets), CliCsvFormat]) {
+      const withHum = readCsv(writeCsv(meta, samples, new Map(), format));
+      expect(withHum.meta.hasHumidity).toBe(true);
+      expect(withHum.samples).toEqual(samples);
+      const without = readCsv(writeCsv({ ...meta, hasHumidity: false }, tempOnly, new Map(), format));
+      expect(without.meta.hasHumidity).toBe(false);
+      expect(without.samples).toEqual(tempOnly);
+    }
+  });
+
+  it('a humidity file with notes keeps both columns apart', () => {
+    const back = readCsv(writeCsv(meta, samples, new Map([[2, 'door, open']])));
+    expect(back.samples[1].humidity).toBe(54.9);
+    expect(back.notes.get(2)).toBe('door, open');
+  });
+
   it('older files with fractional seconds still read back', () => {
     const back = readCsv('# Start: 2026-12-05T01:00:00.0000000\nIndex,Timestamp,Temperature\n1,2026-12-05T01:00:00.0000000,4.2\n');
     expect(back.meta.start).toEqual(naive(2026, 12, 5, 1));

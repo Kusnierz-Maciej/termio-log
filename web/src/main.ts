@@ -66,9 +66,11 @@ shell.register([
   new ServicePage(shell),
 ]);
 void shell.navigate(location.hash.slice(1) || 'overview');
-// ?demo starts Demo mode (a link for trying the page without a logger); otherwise reopen a
-// logger the browser already has permission for.
-if (new URLSearchParams(location.search).has('demo')) void shell.guard(shell.session.useDemo());
+// ?demo starts Demo mode (a link for trying the page without a logger): temperature + humidity,
+// or ?demo=temp for the temperature-only model. Otherwise reopen a logger the browser already has
+// permission for.
+const demo = new URLSearchParams(location.search).get('demo');
+if (demo !== null) void shell.guard(shell.session.useDemo(demo === 'temp' ? 'temp' : 'temp-hum'));
 else void shell.guard(shell.session.resumeKnown());
 
 // The ⓘ buttons next to panel titles: help in a popover, closed by clicking elsewhere.

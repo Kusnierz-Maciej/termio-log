@@ -1,5 +1,6 @@
 // The live reading (a chart point per measurement the logger makes), a chart of the readings
 // since the page opened, and the alarm thresholds (locked while recording, as in the vendor app).
+// Humidity models show humidity too: in the reading, as a second line, and with its thresholds.
 //
 // Chart span: a fixed span (1 min, 10 min, 1 h) always spans edge to edge and ends now, so with
 // less data the line fills in from the right; Dynamic runs from the first reading to now.
@@ -9,9 +10,9 @@ import { type LiveReading, type Sample, type Thresholds, ThresholdLimits, isLogg
 import { formatDuration, formatTime, formatTimeSpan, naiveNow, toNaive } from '../hal/time';
 import { type CountdownState, nextMeasurement } from '../app/measurement';
 import * as actions from './actions';
-import { createOverview, createTimeChart, destroyChart, setThresholdLines, type Overview, type Point } from './charts';
+import { createOverview, createTimeChart, destroyChart, setSeriesShown, setThresholdLines, type Overview, type Point } from './charts';
 import { toast } from './dialogs';
-import { $, hum, setText, show, showAlarms, temp, tempTone } from './dom';
+import { $, hum, setText, show, showAlarms, showReading, temp } from './dom';
 import type { Page } from './page';
 import type { Shell } from './shell';
 
@@ -28,6 +29,8 @@ export class LivePage implements Page {
   private locked = false;
   private seenMin: number | null = null;
   private seenMax: number | null = null;
+  private seenHumMin: number | null = null;
+  private seenHumMax: number | null = null;
   private seenSince = Date.now();
   /** The logger's recording interval, for its countdown to the next saved sample. */
   private intervalSeconds = 60;
@@ -46,6 +49,9 @@ export class LivePage implements Page {
   /** Zoomed by dragging: the axis stays where the zoom put it until Reset zoom. */
   private zoomed = false;
   private showThresholds = localStorage.getItem('termiolog.thresholds') !== 'off';
+  /** Series shown on humidity models (a temperature-only chart always shows temperature). */
+  private showTemp = localStorage.getItem('termiolog.liveTemp') !== 'off';
+  private showHum = localStorage.getItem('termiolog.liveHum') !== 'off';
 
   constructor(private readonly shell: Shell) {
     const span = $<HTMLSelectElement>('lv-span');
@@ -61,12 +67,28 @@ export class LivePage implements Page {
     thr.addEventListener('change', () => {
       this.showThresholds = thr.checked;
       localStorage.setItem('termiolog.thresholds', thr.checked ? 'on' : 'off');
-      if (this.chart) setThresholdLines(this.chart, this.showThresholds ? this.loaded : null);
+      this.applyChartView();
     });
+    // Temperature and Humidity: at least one stays on (turning off the last turns the other on).
+    const showTemp = $<HTMLInputElement>('lv-show-temp');
+    const showHum = $<HTMLInputElement>('lv-show-hum');
+    if (!this.showTemp && !this.showHum) this.showTemp = true;
+    showTemp.checked = this.showTemp;
+    showHum.checked = this.showHum;
+    const series = (changed: HTMLInputElement, other: HTMLInputElement) => () => {
+      if (!changed.checked && !other.checked) other.checked = true;
+      this.showTemp = showTemp.checked;
+      this.showHum = showHum.checked;
+      localStorage.setItem('termiolog.liveTemp', this.showTemp ? 'on' : 'off');
+      localStorage.setItem('termiolog.liveHum', this.showHum ? 'on' : 'off');
+      this.applyChartView();
+    };
+    showTemp.addEventListener('change', series(showTemp, showHum));
+    showHum.addEventListener('change', series(showHum, showTemp));
     $('lv-zoom-reset').addEventListener('click', () => this.resetZoom());
     $('lv-clear').addEventListener('click', () => {
       this.resetSeries();
-      for (const id of ['lv-min', 'lv-max', 'lv-for', 'lv-updated']) setText(id, '–');
+      for (const id of ['lv-min', 'lv-max', 'lv-hmin-seen', 'lv-hmax-seen', 'lv-for', 'lv-updated']) setText(id, '–');
     });
     $('lv-export').addEventListener('click', () => this.openInData());
     const reset = $<HTMLButtonElement>('lv-reset');
@@ -160,7 +182,8 @@ export class LivePage implements Page {
     this.hasHumidity = hasHum;
     this.locked = config.isLogging;
     document.querySelectorAll('.lv-hum-field').forEach((el) => show(el, hasHum));
-    show('lv-hum', hasHum);
+    // Alone in its button group (temperature only), Thresholds keeps both rounded ends.
+    document.querySelector('label[for="lv-thr"]')!.classList.toggle('rounded-1', !hasHum);
     for (const i of this.inputs) i.disabled = this.locked;
     ($('lv-apply') as HTMLButtonElement).disabled = this.locked;
     // The ranges are in the ⓘ popover; only the lock needs saying here.
@@ -198,13 +221,18 @@ export class LivePage implements Page {
   }
 
   private showLive(r: LiveReading, measuredAt: number | null) {
-    setText('lv-temp', temp(r.temperature), tempTone(r.temperature, this.loaded));
-    if (r.humidity !== null) setText('lv-hum', hum(r.humidity));
+    showReading('lv', r, this.loaded);
     showAlarms('lv-alarms', r);
     this.seenMin = Math.min(this.seenMin ?? r.temperature, r.temperature);
     this.seenMax = Math.max(this.seenMax ?? r.temperature, r.temperature);
     setText('lv-min', temp(this.seenMin));
     setText('lv-max', temp(this.seenMax));
+    if (r.humidity !== null) {
+      this.seenHumMin = Math.min(this.seenHumMin ?? r.humidity, r.humidity);
+      this.seenHumMax = Math.max(this.seenHumMax ?? r.humidity, r.humidity);
+      setText('lv-hmin-seen', hum(this.seenHumMin));
+      setText('lv-hmax-seen', hum(this.seenHumMax));
+    }
     if (measuredAt === null) {
       this.updateAxis();
       return;
@@ -302,7 +330,8 @@ export class LivePage implements Page {
       const chart = this.chart;
       this.overview?.destroy();
       this.overview = createOverview($<HTMLCanvasElement>('lv-overview'), {
-        points: () => this.points(),
+        // The series shown: humidity when temperature is switched off.
+        points: () => this.points(this.hasHumidity && !this.showTemp ? 1 : 0),
         extent: () => {
           const first = this.points()[0]?.x;
           if (first === undefined) return null;
@@ -330,8 +359,17 @@ export class LivePage implements Page {
         reset: () => this.resetZoom(),
       });
     }
-    setThresholdLines(this.chart, this.showThresholds ? this.loaded : null);
+    this.applyChartView();
     return this.chart;
+  }
+
+  /** The switches above the chart: which series it shows, and the threshold lines of those. */
+  private applyChartView() {
+    const chart = this.chart;
+    if (!chart) return;
+    setSeriesShown(chart, this.hasHumidity ? { temp: this.showTemp, hum: this.showHum } : { temp: true, hum: false });
+    setThresholdLines(chart, this.showThresholds ? this.loaded : null);
+    this.overview?.sync();
   }
 
   private resettingZoom = false;
@@ -362,6 +400,7 @@ export class LivePage implements Page {
 
   private resetSeries() {
     this.seenMin = this.seenMax = null;
+    this.seenHumMin = this.seenHumMax = null;
     this.seenSince = Date.now();
     this.countdown = null;
     this.chart?.data.datasets.forEach((d) => (d.data = []));

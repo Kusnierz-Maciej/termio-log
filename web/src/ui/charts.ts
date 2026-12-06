@@ -157,7 +157,9 @@ export function createTimeChart(
           : {}),
       },
       plugins: {
-        legend: { display: opts.humidity },
+        // Only with two series, to tell their colours apart; the switches above the chart show
+        // and hide them, so a click on the legend does nothing.
+        legend: { display: opts.humidity, onClick: () => {} },
         decimation: { enabled: opts.decimate ?? false, algorithm: 'lttb', samples: 1000 },
         annotation: { annotations: {} },
         windowText: { target: opts.window },
@@ -182,35 +184,79 @@ export function destroyChart(chart: Chart | null) {
   chart.destroy();
 }
 
-/** A note shown on the chart at a sample. */
+/** A note shown on the chart at a sample: on the temperature line, or on humidity when only that is shown. */
 export interface Marker {
   x: number;
   y: number;
+  hum?: number | null;
   label: string;
 }
 
-/** Dashed lines at the alarm thresholds (none when null), and note markers. */
+/** Which series a chart shows: temperature (dataset 0, axis y) and humidity (dataset 1, axis y1). */
+export interface SeriesShown {
+  temp: boolean;
+  hum: boolean;
+}
+
+/** Shown series of a chart; humidity only when the chart has it. */
+export const seriesShown = (chart: Chart): SeriesShown => ({
+  temp: chart.isDatasetVisible(0),
+  hum: chart.data.datasets.length > 1 && chart.isDatasetVisible(1),
+});
+
+/**
+ * Show or hide the temperature and humidity lines with their axes. Call setAnnotations after, so
+ * threshold lines and notes follow the series shown.
+ */
+export function setSeriesShown(chart: Chart, shown: SeriesShown) {
+  const hasHum = chart.data.datasets.length > 1;
+  chart.setDatasetVisibility(0, shown.temp);
+  chart.options.scales!.y!.display = shown.temp;
+  if (hasHum) {
+    chart.setDatasetVisibility(1, shown.hum);
+    chart.options.scales!.y1!.display = shown.hum;
+  }
+  chart.update('none');
+}
+
+/**
+ * Dashed lines at the alarm thresholds (none when null) of each series shown — humidity ones on
+ * the %RH axis — and note markers.
+ */
 export function setAnnotations(chart: Chart, t: Thresholds | null, markers: readonly Marker[] = []) {
   const danger = css('--bs-danger');
   const warning = css('--bs-warning');
   const text = css('--bs-body-color');
-  const line = (value: number, label: string) => ({
+  const shown = seriesShown(chart);
+  const line = (value: number, label: string, scale: 'y' | 'y1') => ({
     type: 'line' as const,
     yMin: value,
     yMax: value,
-    yScaleID: 'y',
+    yScaleID: scale,
     borderColor: danger,
     borderWidth: 1,
-    borderDash: [6, 4],
-    label: { display: true, content: label, position: 'start' as const, backgroundColor: 'transparent', color: danger, font: { size: 11 }, yAdjust: -8 },
+    borderDash: scale === 'y' ? [6, 4] : [2, 3],
+    label: {
+      display: true, content: label, position: scale === 'y' ? ('start' as const) : ('end' as const),
+      backgroundColor: 'transparent', color: danger, font: { size: 11 }, yAdjust: -8,
+    },
   });
-  const annotations: Record<string, object> = t
-    ? { max: line(t.tempMax, `max ${t.tempMax.toFixed(1)}`), min: line(t.tempMin, `min ${t.tempMin.toFixed(1)}`) }
-    : {};
+  const annotations: Record<string, object> = {};
+  if (t && shown.temp) {
+    annotations.max = line(t.tempMax, `max ${t.tempMax.toFixed(1)} °C`, 'y');
+    annotations.min = line(t.tempMin, `min ${t.tempMin.toFixed(1)} °C`, 'y');
+  }
+  if (t && shown.hum && t.humMin !== null && t.humMax !== null) {
+    annotations.humMax = line(t.humMax, `max ${t.humMax.toFixed(1)} %RH`, 'y1');
+    annotations.humMin = line(t.humMin, `min ${t.humMin.toFixed(1)} %RH`, 'y1');
+  }
   markers.forEach((m, i) => {
-    annotations[`m${i}`] = { type: 'point', xValue: m.x, yValue: m.y, yScaleID: 'y', radius: 5, backgroundColor: warning, borderColor: text, borderWidth: 1 };
+    // On the temperature line; on humidity when only that is shown.
+    const onHum = !shown.temp && shown.hum && m.hum !== null && m.hum !== undefined;
+    const at = { xValue: m.x, yValue: onHum ? m.hum! : m.y, yScaleID: onHum ? 'y1' : 'y' };
+    annotations[`m${i}`] = { type: 'point', ...at, radius: 5, backgroundColor: warning, borderColor: text, borderWidth: 1 };
     annotations[`l${i}`] = {
-      type: 'label', xValue: m.x, yValue: m.y, yScaleID: 'y', yAdjust: -18, content: m.label,
+      type: 'label', ...at, yAdjust: -18, content: m.label,
       color: text, backgroundColor: css('--bs-body-bg'), borderColor: warning, borderWidth: 1, borderRadius: 4, padding: 3, font: { size: 11 },
     };
   });

@@ -10,7 +10,7 @@ import type { MockTransport } from '../hal/mock-transport';
 import type { HidTransport } from '../hal/transport';
 import { WebHidTransport, isLogger, isWebHidSupported, knownLoggers } from '../hal/webhid-transport';
 import { runLinkTest, type LinkTestStep } from '../hal/link-test';
-import { createDemoTransport, tickDemo } from './demo';
+import { type DemoModel, createDemoTransport, tickDemo } from './demo';
 
 export type SessionMode = 'none' | 'device' | 'demo';
 
@@ -84,10 +84,11 @@ export class Session extends EventTarget {
     await this.run(() => Promise.resolve());
   }
 
-  async useDemo(): Promise<void> {
+  /** Demo mode on a simulated logger: temperature + humidity unless told otherwise. */
+  async useDemo(model: DemoModel = 'temp-hum'): Promise<void> {
     await this.disconnect();
     this.mode = 'demo';
-    this.demo = createDemoTransport();
+    this.demo = createDemoTransport(model);
     await this.run(() => Promise.resolve());
   }
 

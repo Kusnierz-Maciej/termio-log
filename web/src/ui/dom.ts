@@ -139,6 +139,46 @@ export function tempTone(v: number, t: Thresholds | null): Tone {
   return v > t.tempMax ? 'danger' : v < t.tempMin ? 'primary' : 'success';
 }
 
+/**
+ * The big reading of Overview and Live (ids `<prefix>-temp`, `-hum`, `-temp-range`, `-hum-range`,
+ * `-hum-col`): temperature, and humidity beside it in a column of the same width and size. The
+ * unit is smaller than the number, so both fit side by side; below each, its alarm range.
+ */
+export function showReading(prefix: string, r: LiveReading, t: Thresholds | null) {
+  const both = r.humidity !== null;
+  show(`${prefix}-hum-col`, both);
+  const value = (id: string, v: number, unit: string, tone: Tone) => {
+    const el = $(id);
+    el.replaceChildren(v.toFixed(1), Object.assign(document.createElement('span'), { className: 'fs-4 ms-1', textContent: unit }));
+    // Same size for both: a little smaller when there are two, so they fit side by side.
+    el.classList.toggle('display-5', !both);
+    el.classList.toggle('display-6', both);
+    el.classList.remove(...Tones);
+    if (tone) el.classList.add(tone === 'secondary' ? 'text-body-secondary' : `text-${tone}`);
+  };
+  const range = (lo: number | null | undefined, hi: number | null | undefined) =>
+    lo === null || lo === undefined || hi === null || hi === undefined ? '\u00a0' : `${lo.toFixed(1)} – ${hi.toFixed(1)}`;
+  value(`${prefix}-temp`, r.temperature, '°C', tempTone(r.temperature, t));
+  setRange(`${prefix}-temp-range`, range(t?.tempMin, t?.tempMax));
+  if (both) {
+    value(`${prefix}-hum`, r.humidity!, '%RH', humTone(r.humidity!, t));
+    setRange(`${prefix}-hum-range`, range(t?.humMin, t?.humMax));
+  }
+}
+
+/** An alarm range under a reading: a bell, then min – max. */
+function setRange(id: string, text: string) {
+  const el = $(id);
+  if (text === '\u00a0') el.textContent = text;
+  else el.replaceChildren(Object.assign(document.createElement('i'), { className: 'bi bi-bell me-1' }), text);
+}
+
+/** Humidity against its alarm thresholds, coloured like temperature; none without them. */
+export function humTone(v: number, t: Thresholds | null): Tone {
+  if (!t || t.humMin === null || t.humMax === null) return null;
+  return v > t.humMax ? 'danger' : v < t.humMin ? 'primary' : 'success';
+}
+
 export const batteryTone = (p: number): Tone => (p < 20 ? 'danger' : p < 50 ? 'warning' : 'success');
 
 export function alarmsText(r: LiveReading): string {

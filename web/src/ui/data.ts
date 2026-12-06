@@ -1,13 +1,14 @@
 // Download the stored samples (in a dialog with a progress bar), or open a saved CSV file (button or drop);
 // then chart, trim the start and end, add notes at points in time, look through the table, and
-// save as CSV.
+// save as CSV. Samples with humidity (from a humidity model) chart it too; switches above the
+// chart show and hide each series. No threshold lines: the logger keeps only the current ones.
 
 import { Dropdown, Modal } from 'bootstrap';
 import type { Chart } from 'chart.js';
 import { type CsvFormat, CsvPresets, DefaultCsvFormat, isValidFormat, measurementFromFileName, presetOf, readCsv, writeCsv } from '../app/csv';
 import { type DownloadPlan, type Sample, type SampleRange, rangeForTimes, sampleTime } from '../hal/models';
 import { formatDateTime, formatDuration, formatTimeSpan, parseNaive, toInputValue } from '../hal/time';
-import { createOverview, createTimeChart, destroyChart, setAnnotations, type Overview, type Point } from './charts';
+import { createOverview, createTimeChart, destroyChart, setAnnotations, setSeriesShown, type Overview, type Point } from './charts';
 import { askWithInput, toast } from './dialogs';
 import { $, plural, saveFile, setText, show } from './dom';
 import type { Page } from './page';
@@ -27,8 +28,11 @@ export class DataPage implements Page {
   private to = 0;
   private readonly nameInput = $<HTMLInputElement>('dt-name');
   private overview: Overview | null = null;
-  /** Temperature points of the trimmed range, for the overview. */
+  /** Points of the trimmed range, for the overview: of the series shown (temperature first). */
   private points: Point[] = [];
+  /** Series shown when the samples have humidity; remembered by the browser. */
+  private showTemp = localStorage.getItem('termiolog.dataTemp') !== 'off';
+  private showHum = localStorage.getItem('termiolog.dataHum') !== 'off';
   private readonly modal = Modal.getOrCreateInstance($('dt-dl-modal'));
   private readonly csvModal = Modal.getOrCreateInstance($('dt-csv-modal'));
   /** How the main Save CSV button saves; remembered by the browser. */
@@ -137,6 +141,22 @@ export class DataPage implements Page {
     });
 
     $('dt-zoom-reset').addEventListener('click', () => this.showAll());
+    // Temperature and Humidity: at least one stays on (turning off the last turns the other on).
+    const showTemp = $<HTMLInputElement>('dt-show-temp');
+    const showHum = $<HTMLInputElement>('dt-show-hum');
+    if (!this.showTemp && !this.showHum) this.showTemp = true;
+    showTemp.checked = this.showTemp;
+    showHum.checked = this.showHum;
+    const series = (changed: HTMLInputElement, other: HTMLInputElement) => () => {
+      if (!changed.checked && !other.checked) other.checked = true;
+      this.showTemp = showTemp.checked;
+      this.showHum = showHum.checked;
+      localStorage.setItem('termiolog.dataTemp', this.showTemp ? 'on' : 'off');
+      localStorage.setItem('termiolog.dataHum', this.showHum ? 'on' : 'off');
+      this.render();
+    };
+    showTemp.addEventListener('change', series(showTemp, showHum));
+    showHum.addEventListener('change', series(showHum, showTemp));
     $('dt-stats-open').addEventListener('click', () => Modal.getOrCreateInstance($('dt-stats-modal')).show());
     shell.showInData = async (loaded, label) => {
       if (this.shell.lastSamples && !(await this.confirmReplace())) return;
@@ -448,9 +468,15 @@ export class DataPage implements Page {
     } else {
       let lo = Infinity;
       let hi = -Infinity;
+      let hLo = Infinity;
+      let hHi = -Infinity;
       for (const s of samples) {
         lo = Math.min(lo, s.temperature);
         hi = Math.max(hi, s.temperature);
+        if (s.humidity !== null) {
+          hLo = Math.min(hLo, s.humidity);
+          hHi = Math.max(hHi, s.humidity);
+        }
       }
       // No-break space between date and time, so a wrap never splits them.
       const at = (d: Date) => formatDateTime(d, false).replace(' ', '\u00a0');
@@ -466,17 +492,26 @@ export class DataPage implements Page {
         ['To', at(samples[samples.length - 1].timestamp)],
         gap ? ['Interval', formatTimeSpan(gap)] : null,
         ['Temperature', `${lo.toFixed(1)} to ${hi.toFixed(1)} °C`],
+        meta.hasHumidity && hLo <= hHi ? ['Humidity', `${hLo.toFixed(1)} to ${hHi.toFixed(1)} %RH`] : null,
       ]);
     }
 
+    document.querySelectorAll('.dt-hum-field').forEach((el) => show(el, meta.hasHumidity));
     if (this.chart) {
-      this.points = samples.map((s): Point => ({ x: s.timestamp.getTime(), y: s.temperature }));
-      this.chart.data.datasets[0].data = [...this.points];
-      if (meta.hasHumidity)
-        this.chart.data.datasets[1].data = samples.map((s): Point => ({ x: s.timestamp.getTime(), y: s.humidity ?? 0 }));
+      const temps = samples.map((s): Point => ({ x: s.timestamp.getTime(), y: s.temperature }));
+      this.chart.data.datasets[0].data = temps;
+      let hums: Point[] = [];
+      if (meta.hasHumidity) {
+        hums = samples.map((s): Point => ({ x: s.timestamp.getTime(), y: s.humidity ?? 0 }));
+        this.chart.data.datasets[1].data = hums;
+      }
+      const shown = meta.hasHumidity ? { temp: this.showTemp, hum: this.showHum } : { temp: true, hum: false };
+      setSeriesShown(this.chart, shown);
+      // The overview draws the series shown (its own copy: decimation rewrites what it draws).
+      this.points = shown.temp ? [...temps] : [...hums];
       const markers = samples
         .filter((s) => notes.has(s.index))
-        .map((s) => ({ x: s.timestamp.getTime(), y: s.temperature, label: notes.get(s.index)! }));
+        .map((s) => ({ x: s.timestamp.getTime(), y: s.temperature, hum: s.humidity, label: notes.get(s.index)! }));
       setAnnotations(this.chart, null, markers); // no thresholds: see download()
       this.overview?.sync();
     }
@@ -562,7 +597,7 @@ export class DataPage implements Page {
 
   private async editNote(s: Sample) {
     const notes = this.shell.lastSamples!.notes;
-    const r = await askWithInput(formatDateTime(s.timestamp), `Sample #${s.index}: ${s.temperature.toFixed(1)} °C`, { label: 'Note', value: notes.get(s.index) ?? '' }, [
+    const r = await askWithInput(formatDateTime(s.timestamp), `Sample #${s.index}: ${s.temperature.toFixed(1)} °C${s.humidity !== null ? `, ${s.humidity.toFixed(1)} %RH` : ''}`, { label: 'Note', value: notes.get(s.index) ?? '' }, [
       { label: 'Save note' },
       { label: 'Cancel', cls: 'btn-outline-secondary' },
     ]);

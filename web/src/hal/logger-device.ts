@@ -25,7 +25,14 @@ export const DefaultMaxSamples = 32000;
 const CapacityByType: Record<number, number> = {
   0x0310: 32000, // temp-only unit, confirmed by the owner (2026-12-04)
 };
-export const maxSamplesFor = (deviceType: number) => CapacityByType[deviceType] ?? DefaultMaxSamples;
+/**
+ * Temperature + humidity models (0x02xx): 16000 samples. Each stored sample is one temperature +
+ * humidity pair, and the TERMIOPLUS datasheet gives "32,000 readings (16,000 temp + 16,000
+ * humidity)". From the datasheet only; not yet checked on such a logger.
+ */
+export const TempHumMaxSamples = 16000;
+export const maxSamplesFor = (deviceType: number) =>
+  CapacityByType[deviceType] ?? (deviceType >> 8 === 0x02 ? TempHumMaxSamples : DefaultMaxSamples);
 
 /** Consecutive failed download batches tolerated (each followed by a re-seek). */
 const MaxBatchFailures = 3;

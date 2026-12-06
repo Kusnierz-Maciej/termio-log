@@ -123,6 +123,17 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] Data: **Partial download** (menu on the download button): choose From/To; shows the stored
       count, first/last sample time and interval from the current settings, and the samples in
       range. Seeks readIndex to the first one and stops after the last. Not yet tried on hardware.
+- [x] **Humidity (TERMIOPLUS) in theory** (2026-12-06, branch `humidity-support`): Demo runs a
+      temperature + humidity logger by default (the Demo menu picks *Temperature only*; `?demo=temp`).
+      Overview and Live show temperature and humidity side by side at the same size, each with
+      its alarm range below; Live adds humidity's seen min/max and its threshold lines (dotted, on
+      the %RH axis). A button group above the chart toggles Temperature / Humidity (humidity
+      models only) and Thresholds; Data has the Temperature / Humidity buttons for files with
+      humidity (no thresholds). Threshold settings: as wide as the Reading panel, temperature and
+      humidity on separate lines.
+      CSV writes a Humidity column only for humidity models and reads both kinds. Capacity of
+      humidity models: 16000 samples (datasheet: 32,000 readings = 16,000 pairs). **Not yet
+      tried on a humidity logger**; its real device type is unknown (the demo uses `0x0210`).
 
 ### Next
 - [x] Released **v0.3.0** (2026-12-06): first release with the web app, last with the TUI.
@@ -136,9 +147,14 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 ## Known unknowns (need real hardware / vendor)
 - **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.
 - **Device-type → capacity** for other models — `DeviceCapacity` knows only `0x0310` = 32000
-  (this unit, confirmed by the owner); unknown types fall back to 32000. The vendor app has no
+  (this unit, confirmed by the owner); humidity models (`0x02xx`) get 16000 from the TERMIOPLUS
+  datasheet (unconfirmed); other unknown types fall back to 32000. The vendor app has no
   per-type capacity table, so new models need hardware/datasheet.
   (Humidity presence is done: high byte `0x02` of reg 17 → `LoggerDeviceTempHum`, as in the vendor app.)
+- **Humidity alarms**: the vendor app reads and writes humidity thresholds (regs 18–21, see
+  register-map.md), but nothing says whether the firmware latches the ↑/↓ arrows (reg 0 bits
+  9/10) for humidity too, or only for temperature. There is one ↑/↓ pair for the whole logger,
+  so even then the page cannot tell which value crossed. Check on a TERMIOPLUS.
 
 ## Explicitly out of scope (now)
 - PDF export (CSV only), firmware update, a desktop GUI (the web app covers it).

@@ -10,6 +10,7 @@ import { MemoryFullPolicy, StartMode, isContinuous, isLogging, rangeForTimes, sa
 import { Reg } from '../src/hal/reg';
 import { naive } from '../src/hal/time';
 import type { HidTransport } from '../src/hal/transport';
+import { createDemoTransport, tickDemo } from '../src/app/demo';
 
 function mockUnit(deviceType = 0x0310) {
   const mock = new MockTransport();
@@ -138,6 +139,9 @@ describe('device', () => {
     expect(c.remainingSamples).toBe(31900);
     expect(c.estimatedEnd).toEqual(new Date(naive(2026, 1, 1).getTime() + 32000 * 60_000));
     expect(maxSamplesFor(0x9999)).toBe(32000);
+    // Temperature + humidity models (0x02xx): 16000 pairs, from the TERMIOPLUS datasheet.
+    expect(maxSamplesFor(0x0210)).toBe(16000);
+    expect(maxSamplesFor(0x0200)).toBe(16000);
     const o = d.estimateCapture({ startMode: StartMode.Button, scheduledStart: null, intervalSeconds: 60, memoryFull: MemoryFullPolicy.Overwrite, isLogging: false }, 0);
     expect(isContinuous(o)).toBe(true);
     expect(o.estimatedEnd).toBeNull();
@@ -353,3 +357,40 @@ class TruncatingTransport implements HidTransport {
     return b;
   }
 }
+
+describe('demo loggers', () => {
+  it('Demo defaults to temperature + humidity: type 0x02xx, humidity live, in thresholds and samples', async () => {
+    const mock = createDemoTransport();
+    tickDemo(mock);
+    const d = await connect(mock);
+    expect(d.info.hasHumidity).toBe(true);
+    expect(d.info.deviceType >> 8).toBe(0x02);
+    const live = await d.readLive();
+    expect(live.humidity).toBeGreaterThan(40);
+    expect(live.humidity).toBeLessThan(70);
+    expect(await d.readThresholds()).toEqual({ tempMin: 0, tempMax: 10, humMin: 30, humMax: 70 });
+    const samples = [];
+    for await (const s of d.download()) samples.push(s);
+    expect(samples).toHaveLength(1440);
+    expect(samples.every((s) => s.humidity !== null && s.humidity >= 0 && s.humidity <= 100)).toBe(true);
+    // The warm spell (door open) takes humidity above its upper threshold.
+    expect(Math.max(...samples.map((s) => s.humidity!))).toBeGreaterThan(70);
+  });
+
+  it('the temperature-only demo is the tested unit: type 0x0310, no humidity anywhere', async () => {
+    const mock = createDemoTransport('temp');
+    tickDemo(mock);
+    const d = await connect(mock);
+    expect(d.info.deviceType).toBe(0x0310);
+    expect(d.info.hasHumidity).toBe(false);
+    expect((await d.readLive()).humidity).toBeNull();
+    expect(await d.readThresholds()).toEqual({ tempMin: 0, tempMax: 10, humMin: null, humMax: null });
+    for await (const s of d.download()) expect(s.humidity).toBeNull();
+  });
+
+  it('humidity thresholds of the demo are written and read back', async () => {
+    const d = await connect(createDemoTransport());
+    await d.setThresholds({ tempMin: -2, tempMax: 8, humMin: 35.5, humMax: 65 });
+    expect(await d.readThresholds()).toEqual({ tempMin: -2, tempMax: 8, humMin: 35.5, humMax: 65 });
+  });
+});
