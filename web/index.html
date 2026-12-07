@@ -591,7 +591,9 @@
 
         <!-- ===== Service ===== -->
         <section id="page-service" class="d-none">
-          <div class="card mb-3" id="sv-cal-card">
+          <div class="row g-3 mb-3">
+          <div class="col-12 col-xl-7">
+          <div class="card h-100" id="sv-cal-card">
             <div class="card-header">Calibration<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom" data-bs-html="true" data-bs-content="Offsets go from −10 to 10; leave a box empty to keep its value. The reading already includes the current offset, so “with the new offset” swaps it for the new one." aria-label="About calibration"><i class="bi bi-info-circle"></i></button></div>
             <div class="card-body">
               <div class="alert alert-warning">Service setting, normally set once at production. Write down the current values
@@ -600,30 +602,30 @@
               <div id="sv-cal-on">
                 <div class="row g-2 align-items-end mb-2">
                   <div class="col-12 small text-body-secondary">Temperature: offset now <span id="sv-cur-temp">–</span></div>
-                  <div class="col-sm-4 col-lg-3">
+                  <div class="col-sm-4">
                     <label class="form-label small mb-1" for="sv-now-temp">Reading now (°C)</label>
                     <input type="text" class="font-monospace form-control" id="sv-now-temp" readonly tabindex="-1">
                   </div>
-                  <div class="col-sm-4 col-lg-3">
+                  <div class="col-sm-4">
                     <label class="form-label small mb-1" for="sv-new-temp">New offset (°C)</label>
                     <input type="number" step="0.1" min="-10" max="10" class="form-control" id="sv-new-temp" placeholder="keep">
                   </div>
-                  <div class="col-sm-4 col-lg-3">
+                  <div class="col-sm-4">
                     <label class="form-label small mb-1" for="sv-with-temp">With the new offset (°C)</label>
                     <input type="text" class="font-monospace form-control" id="sv-with-temp" readonly tabindex="-1">
                   </div>
                 </div>
                 <div class="row g-2 align-items-end mb-2 sv-hum">
                   <div class="col-12 small text-body-secondary">Humidity: offset now <span id="sv-cur-hum">–</span></div>
-                  <div class="col-sm-4 col-lg-3">
+                  <div class="col-sm-4">
                     <label class="form-label small mb-1" for="sv-now-hum">Reading now (%RH)</label>
                     <input type="text" class="font-monospace form-control" id="sv-now-hum" readonly tabindex="-1">
                   </div>
-                  <div class="col-sm-4 col-lg-3">
+                  <div class="col-sm-4">
                     <label class="form-label small mb-1" for="sv-new-hum">New offset (%RH)</label>
                     <input type="number" step="0.1" min="-10" max="10" class="form-control" id="sv-new-hum" placeholder="keep">
                   </div>
-                  <div class="col-sm-4 col-lg-3">
+                  <div class="col-sm-4">
                     <label class="form-label small mb-1" for="sv-with-hum">With the new offset (%RH)</label>
                     <input type="text" class="font-monospace form-control" id="sv-with-hum" readonly tabindex="-1">
                   </div>
@@ -639,8 +641,10 @@
               </div>
             </div>
           </div>
+          </div>
 
-          <div class="card mb-3">
+          <div class="col-12 col-xl-5">
+          <div class="card h-100">
             <div class="card-header">Link test<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom" data-bs-html="true" data-bs-content="Checks the USB link with read-only requests of two reply sizes, without retries, and suggests a fix." aria-label="About the link test"><i class="bi bi-info-circle"></i></button></div>
             <div class="card-body">
               <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -659,6 +663,35 @@
                 </table>
               </div>
             </div>
+          </div>
+          </div>
+
+          </div>
+
+          <div class="row g-3 mb-3">
+          <div class="col-12">
+          <div class="card">
+            <div class="card-header">Diagnostics<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom" data-bs-html="true" data-bs-content="Reads every register the logger answers, a short link test and up to 100 stored samples, raw and decoded. Nothing is written except the download pointer, which is moved to read the samples and then put back. Works on any HID device: for other devices the samples are skipped, so nothing is written at all." aria-label="About diagnostics"><i class="bi bi-info-circle"></i></button></div>
+            <div class="card-body">
+              <p class="small text-body-secondary">For a logger we do not support, or one that misbehaves: saves all the data it lets us read to a file you can send us. Takes about a minute.</p>
+              <div class="input-group mb-2">
+                <span class="input-group-text">Device</span>
+                <button type="button" class="btn btn-outline-secondary text-start" id="sv-dg-change" title="Choose the device (any USB device)">Select…</button>
+              </div>
+              <div class="input-group mb-2">
+                <label class="input-group-text" for="sv-dg-model">Model</label>
+                <input type="text" class="form-control" id="sv-dg-model" placeholder="optional: full name from the label or box, e.g. TERMIOPLUS-E">
+              </div>
+              <label class="form-label small mb-1" for="sv-dg-issue">Issue (optional)</label>
+              <textarea class="form-control mb-3" id="sv-dg-issue" rows="2" placeholder="what is wrong, e.g. the display shows 21.4 °C, this page 42.8 °C"></textarea>
+              <button type="button" class="btn btn-outline-primary" id="sv-dg-save"><i class="bi bi-filetype-json"></i> Save diagnostics data…</button>
+              <div class="mt-3 d-none" id="sv-dg-progress-wrap">
+                <div class="progress" role="progressbar" aria-label="Diagnostics progress"><div class="progress-bar" id="sv-dg-bar" style="width: 0%"></div></div>
+                <div class="font-monospace small text-body-secondary mt-1" id="sv-dg-step"></div>
+              </div>
+            </div>
+          </div>
+          </div>
           </div>
 
           <div class="card">

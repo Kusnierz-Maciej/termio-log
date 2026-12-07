@@ -29,7 +29,9 @@ the Demo menu also has a temperature-only logger).
   or point). Open saved CSV files again later, with or without the logger.
 - **Set the logger up**: its name, clock (from your computer), alarm thresholds, and save a
   backup of its settings.
-- **Service**: calibration (with a preview of the new value) and a link test.
+- **Service**: calibration (with a preview of the new value), a link test, and **Save diagnostics
+  data**: a file with everything the logger lets us read, to send us when a logger is not
+  supported or misbehaves (works with no logger chosen too: pick any USB device).
 
 ## Getting started
 

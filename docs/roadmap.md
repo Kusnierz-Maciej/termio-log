@@ -141,6 +141,12 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       the web app: no `#` info lines (before, the CLI always wrote them). The CLI's CSV reader
       reads every layout and the web app's Note column, like the web reader.
 
+- [x] **Diagnostics dump** (Service → Diagnostics, after v0.9.0): link test, all known register
+      areas (twice for the changing ones), a probe sweep of 0–1023, termio-log's own reading, and
+      up to 100 samples (read index restored), raw words first, as JSON (`docs/diagnostics.md`).
+      Works with no logger chosen: picks any HID device; non-loggers get no writes. ~35–40 s.
+      Not yet tried on hardware. CLI `diag` documented for later.
+
 ### Next
 - [x] Released **v0.3.0** (2026-12-06): first release with the web app, last with the TUI.
 - [x] TUI removed from the code, the release workflow and the docs (2026-12-06).

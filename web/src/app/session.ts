@@ -130,16 +130,40 @@ export class Session extends EventTarget {
    * opens again on the next call.
    */
   runLinkTest(rounds: number, onAttempt?: (done: number, total: number) => void): Promise<LinkTestStep[]> {
+    return this.runRaw((t) => runLinkTest(t, rounds, onAttempt));
+  }
+
+  /**
+   * Run op on the raw transport, with nothing else talking to the device. With no `other`, or
+   * `other` being this session's device: the session's logger (or Demo), its connection closed
+   * for the call and opened again on the next one. Otherwise `other` (any HID device the user
+   * picked) is opened just for the call; the session's own connection stays as it is.
+   */
+  runRaw<T>(op: (t: HidTransport) => Promise<T>, other?: HIDDevice): Promise<T> {
     return this.enqueue(async () => {
+      if (other && other !== this.hid) {
+        const t = new WebHidTransport(other);
+        await t.open();
+        try {
+          return await op(t);
+        } finally {
+          await t.close().catch(() => {});
+        }
+      }
       this.drop(null);
       const transport = await this.openTransport();
       try {
-        return await runLinkTest(transport, rounds, onAttempt);
+        return await op(transport);
       } finally {
         if (this.mode === 'device') await (this.closing = transport.close().catch(() => {}));
         this.releaseTheLock();
       }
     });
+  }
+
+  /** The chosen logger, if any (not in Demo). */
+  get hidDevice(): HIDDevice | null {
+    return this.hid;
   }
 
   clearFrames() {

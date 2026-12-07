@@ -1,12 +1,16 @@
-// Calibration (the vendor app's hidden "Korekta" tab), the link test, and the protocol log.
+// Calibration (the vendor app's hidden "Korekta" tab), the link test, the diagnostics dump and the
+// protocol log. The page shows with no logger chosen too: the dump can then pick any HID device.
 
+import { buildDiagnosticsFile, describeHid, diagnosticsFileName, summaryText } from '../app/diagnostics-file';
 import type { LoggedFrame } from '../app/session';
+import { collectDiagnostics } from '../hal/diagnostics';
 import { CorrectionMax, CorrectionMin, encodeCorrection, encodeCorrectionNotSet } from '../hal/codec';
 import { linkVerdict, type LinkTestStep } from '../hal/link-test';
 import { toHex } from '../hal/modbus';
 import type { Calibration, LiveReading } from '../hal/models';
+import { isLogger, isWebHidSupported } from '../hal/webhid-transport';
 import { ask, toast } from './dialogs';
-import { $, setText, show } from './dom';
+import { $, fileStamp, saveFile, setText, show } from './dom';
 import type { Page } from './page';
 import type { Shell } from './shell';
 
@@ -15,6 +19,7 @@ export class ServicePage implements Page {
   readonly title = 'Service';
   readonly icon = 'tools';
   readonly worksDisconnected = true;
+  readonly worksWithoutLogger = true;
   private loaded: Calibration | null = null;
   private reading: LiveReading | null = null;
   private hasHumidity = false;
@@ -22,6 +27,8 @@ export class ServicePage implements Page {
   private readonly newHum = $<HTMLInputElement>('sv-new-hum');
   private readonly unset = $<HTMLInputElement>('sv-unset');
   private logScheduled = false;
+  /** A device picked with Change… for the diagnostics dump; null = the session's logger. */
+  private dumpDevice: HIDDevice | null = null;
 
   constructor(private readonly shell: Shell) {
     const btn = (id: string) => $<HTMLButtonElement>(id);
@@ -32,6 +39,13 @@ export class ServicePage implements Page {
     btn('sv-log-copy').addEventListener('click', () =>
       void navigator.clipboard.writeText(shell.session.frames.map(frameLine).join('\n')).then(() => toast('Protocol log copied.')),
     );
+    // act() puts the button's old label back when it ends, so show the picked device after it.
+    btn('sv-dg-change').addEventListener('click', () =>
+      void shell.act(btn('sv-dg-change'), () => this.pickDiagnosticsDevice()).then(() => this.showDiagnosticsDevice()),
+    );
+    btn('sv-dg-save').addEventListener('click', () =>
+      void shell.act(btn('sv-dg-save'), () => this.diagnostics()).then(() => this.showDiagnosticsDevice()),
+    );
     $('sv-log-pause').addEventListener('change', () => this.renderLog());
     for (const el of [this.newTemp, this.newHum, this.unset])
       el.addEventListener('input', () => {
@@ -39,11 +53,15 @@ export class ServicePage implements Page {
         this.showPreview();
       });
     shell.session.addEventListener('frames', () => this.scheduleLog());
-    shell.session.addEventListener('state', () => this.showCalibrationState());
+    shell.session.addEventListener('state', () => {
+      this.showCalibrationState();
+      this.showDiagnosticsDevice();
+    });
   }
 
   shown() {
     this.showCalibrationState();
+    this.showDiagnosticsDevice();
     this.renderLog();
   }
 
@@ -140,6 +158,84 @@ export class ServicePage implements Page {
     this.revert();
     await this.load();
     toast('Calibration written.', 'success');
+  }
+
+  private showDiagnosticsDevice() {
+    const s = this.shell.session;
+    const picked = this.dumpDevice;
+    const name =
+      picked && picked !== s.hidDevice
+        ? `${picked.productName || 'unnamed device'} (USB ${hex4(picked.vendorId)}:${hex4(picked.productId)})`
+        : s.mode === 'demo'
+          ? 'Demo logger'
+          : s.mode === 'device'
+            ? s.info
+              ? `${s.info.name || 'logger'} (serial ${s.info.serialNumber})`
+              : 'the chosen logger'
+            : null;
+    $('sv-dg-change').textContent = name ? `${name} · Change…` : 'Select…';
+  }
+
+  /** Change…: pick any HID device (the picker lists all of them) for the dump. */
+  private async pickDiagnosticsDevice(): Promise<HIDDevice | null> {
+    if (!isWebHidSupported()) throw new Error('This browser cannot talk to USB devices (WebHID): use Chrome or Edge.');
+    const [chosen] = await navigator.hid.requestDevice({ filters: [] });
+    if (chosen) {
+      this.dumpDevice = chosen;
+      this.showDiagnosticsDevice();
+    }
+    return chosen ?? null;
+  }
+
+  /**
+   * Collect the diagnostics dump and offer it as a file: from the device picked with Change…,
+   * else the session's logger (or Demo); with neither, ask for a device first. Only a TermioLog
+   * logger (by USB IDs) or Demo gets the samples read, the one step that writes.
+   */
+  private async diagnostics() {
+    const s = this.shell.session;
+    if (!this.dumpDevice && s.mode === 'none' && !(await this.pickDiagnosticsDevice())) return;
+    const other = this.dumpDevice && this.dumpDevice !== s.hidDevice ? this.dumpDevice : undefined;
+    const hid = other ?? s.hidDevice;
+    const isDemo = !other && s.mode === 'demo';
+    // The session's own logger is closed for the dump (also when picked again in the picker).
+    const reconnect = s.isConnected && (!other || other === s.hidDevice);
+
+    const wrap = $('sv-dg-progress-wrap');
+    const bar = $('sv-dg-bar');
+    show(wrap, true);
+    const onProgress = (done: number, total: number, step: string) => {
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      bar.style.width = `${pct}%`;
+      setText('sv-dg-step', `${step} (${done} / ${total})`);
+    };
+    let data;
+    try {
+      data = await s.runRaw((t) => collectDiagnostics(t, { allowWrites: isDemo || (!!hid && isLogger(hid)), onProgress }), other);
+    } finally {
+      show(wrap, false);
+      if (reconnect) await s.run(() => Promise.resolve()).catch(() => {});
+    }
+
+    const file = buildDiagnosticsFile(
+      data,
+      {
+        app: __APP_VERSION__ ? { version: __APP_VERSION__.version, commit: __APP_VERSION__.commit } : null,
+        userAgent: navigator.userAgent,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        source: isDemo ? 'demo' : 'device',
+        hid: hid ? describeHid(hid) : null,
+      },
+      { model: $<HTMLInputElement>('sv-dg-model').value, issue: $<HTMLTextAreaElement>('sv-dg-issue').value },
+    );
+    const answer = await ask(
+      'Diagnostics collected',
+      `${summaryText(file.summary, data.durationMs)}\n\nThe file includes the logger's name and serial number.`,
+      [{ label: 'Save file…', cls: 'btn-primary' }, { label: 'Discard', cls: 'btn-outline-secondary' }],
+    );
+    if (answer !== 0) return;
+    if (await saveFile(diagnosticsFileName(file, fileStamp()), JSON.stringify(file, null, 2), 'application/json', 'Diagnostics (JSON)'))
+      toast('Diagnostics saved.', 'success');
   }
 
   private async linkTest() {
