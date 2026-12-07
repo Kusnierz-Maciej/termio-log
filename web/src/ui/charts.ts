@@ -11,9 +11,11 @@ import {
   LineElement,
   LinearScale,
   PointElement,
+  type Scale,
   TimeScale,
   Tooltip,
 } from 'chart.js';
+import { toFont } from 'chart.js/helpers';
 import 'chartjs-adapter-luxon';
 import annotationPlugin from 'chartjs-plugin-annotation';
 import zoomPlugin from 'chartjs-plugin-zoom';
@@ -86,6 +88,43 @@ function timeTickLabel(this: { min: number; max: number }, value: number | strin
 }
 
 /**
+ * Steps to thin time ticks to, per tick unit (Chart.js makes one tick per unit). Each step divides
+ * a day, so ticks kept by alignTimeTicks land on round times that include every midnight.
+ */
+const tickSteps = [
+  { size: 1000, steps: [1, 2, 5, 10, 15, 30, 60] },
+  { size: 60_000, steps: [1, 2, 5, 10, 15, 30, 60] },
+  { size: 3_600_000, steps: [1, 2, 3, 4, 6, 12, 24] },
+];
+
+/**
+ * Thin the time ticks ourselves, before Chart.js's auto-skip does, so the ticks shown keep an even
+ * step lined up with midnight and 00:00 (with its date) is never skipped. Auto-skip counts from
+ * the first tick, so with only one midnight in view it would skip 00:00, or space the ticks
+ * unevenly around it. The room per tick is worked out the same way as in Chart.js: the widest
+ * label (the date line) plus autoSkipPadding. If the ticks still don't fit, auto-skip thins them
+ * further and keeps the major (midnight) ticks.
+ */
+function alignTimeTicks(scale: Scale) {
+  const ticks = scale.ticks;
+  if (ticks.length < 2) return;
+  const unit = tickSteps.find((u) => u.size === ticks[1].value - ticks[0].value);
+  if (!unit) return; // days or longer: labels are dates, nothing to keep aligned
+  const opts = (scale.options as unknown as { ticks: { font: unknown; autoSkipPadding?: number } }).ticks;
+  const { ctx } = scale;
+  ctx.save();
+  ctx.font = toFont(opts.font as Parameters<typeof toFont>[0]).string;
+  const widest = Math.max(ctx.measureText(dateText(new Date(ticks[0].value))).width, ctx.measureText('00:00:00').width);
+  ctx.restore();
+  const capacity = Math.max(2, Math.floor(scale.width / (widest + (opts.autoSkipPadding ?? 0))) + 1);
+  const step = unit.steps.find((s) => ticks.length / s <= capacity) ?? unit.steps[unit.steps.length - 1];
+  if (step === 1) return;
+  const every = step * unit.size;
+  const kept = ticks.filter((t) => t.value % every === 0);
+  if (kept.length >= 2) scale.ticks = kept;
+}
+
+/**
  * A fixed width for the value axes, so the plot area does not shift when the labels change
  * length (9.5 → 10.0, or a minus sign). Room for "-100.0" (TERMIO 1 / 2 probes go from −100 to
  * 270 °C, see docs/devices.md); the unit is drawn above the axis.
@@ -147,7 +186,8 @@ export function createTimeChart(
         x: {
           type: 'time',
           adapters: { date: { zone: 'UTC' } },
-          ticks: { maxRotation: 0, autoSkipPadding: 12, callback: timeTickLabel },
+          ticks: { maxRotation: 0, autoSkipPadding: 12, callback: timeTickLabel, major: { enabled: true } },
+          afterBuildTicks: alignTimeTicks,
           time: { minUnit: 'second', tooltipFormat: 'yyyy-MM-dd HH:mm:ss' },
         },
         // At least 1 °C tall, in tenths: steady readings otherwise give ticks like 5.510.
@@ -335,7 +375,8 @@ export function createOverview(canvas: HTMLCanvasElement, o: OverviewOptions): O
         x: {
           type: 'time',
           adapters: { date: { zone: 'UTC' } },
-          ticks: { maxRotation: 0, autoSkipPadding: 24, font: { size: 10 }, callback: timeTickLabel },
+          ticks: { maxRotation: 0, autoSkipPadding: 24, font: { size: 10 }, callback: timeTickLabel, major: { enabled: true } },
+          afterBuildTicks: alignTimeTicks,
         },
         y: { display: false, afterDataLimits: atLeast(1) },
       },
