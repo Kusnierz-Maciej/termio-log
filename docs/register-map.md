@@ -1,235 +1,308 @@
 # TermioLog HAL — Register Map
 
-Holding registers (function 3 to read, 6/16 to write). All addresses are **word** addresses,
-all words big-endian. Derived from the reference app's `CPar*` classes
-(`~/Downloads/TempLogger/TermoLogger/CPar*.cs`). Addresses marked ✅ were seen in the live
-29-register dump; others are from source and should be re-verified against hardware before
-relying on a write.
+Everything known about the logger's Modbus registers (its "memory" as seen over USB): what each
+address holds, how it is encoded, and how to read or change it. The wire protocol (HID framing,
+Modbus RTU, CRC) is in `protocol.md`. The addresses in code are `Reg.cs` and `web/src/hal/reg.ts`,
+which must match this file.
 
-## Config block 1 — read 29 regs from address 0 (`FF 03 0000 001D`)
+Sources: the decompiled vendor app (`~/Downloads/TempLogger/TermoLogger/CPar*.cs`,
+`LogsManager`, `Gl.cs`), a read-only scan of the whole address space, and tests on the real
+logger (TERMIO 15, serial `000033651903`, device type `0x0310`, firmware `0x011E`, temp-only).
 
-| Reg(s) | Name                     | Type / encoding | Notes |
-|--------|--------------------------|-----------------|-------|
-| 0      | Logger state / flags     | word; bits in **low byte**: bit0–1 start-mode, bit2 logging on, bit3 wrap-around. **High byte: latched alarm arrows** (verified 2026-12-04): bit 10 `0x0400` = ↑ went above max, bit 9 `0x0200` = ↓ went below min. Set when the live temperature is outside a threshold — also while **not** recording; checked periodically (re-latched ~1 min after a reset, not instantly). Stay set when the temperature comes back. Cleared by starting a new recording, or by writing reg 0 with the high byte cleared and the low byte unchanged (fn 16; verified, nothing else changed) — `alarms reset`. Vendor app never reads or clears them; we show them in `info`/`live`/`alarms get` | ✅ also the base for `StartLog`, `Logging`, `WrapArround` reads |
-| 1      | Clock: year              | `ushort` year | ✅ |
-| 1(+1)..4 | Clock: date & time     | reg1=year, reg2=`MakeWord(month, day)`, reg3=`MakeWord(hour, minute)`, reg4=`MakeWord(second, _)` | ✅ clock parameter spans regs **1–4** |
-| 5–8    | Recording start date/time | same layout as clock (year, mon/day, hr/min, sec) | start of registration |
-| 9–10   | **Logging interval** (write frequency) | double word; `seconds = uint32 >> 8`; encode `uint32 = totalSeconds << 8` (hi→reg9, lo→reg10) | ✅ resolved — see below |
-| 11–12  | Write index (records stored) | double word, packed (see `CWriteIndex`) | **total samples on the device** = fill level |
-| 13–14  | Read index (record to read) | double word, packed: see `CReadIndex` | set to `1` to start a full download |
-| 15–16  | Live temperature / humidity | double word; temp = `(word0 >> 1)` BCD-ish, hum = `(long >> 4) & 0x1FFF` | ✅ decode via `Decode_TempHum` |
-| 17     | Device type              | word | vendor shows it as `"X4"` hex; **high byte `0x02` (`0x02xx`) = temp + humidity**, anything else = temp-only (only use in vendor app besides display/file header). **Verified on hardware: this unit reads `0x0310` → temp-only** |
-| 18–19  | Lower threshold (temp/hum) | double word, temp+hum packed (like live reading) | alarm min |
-| 20–21  | Upper threshold (temp/hum) | double word, temp+hum packed | alarm max |
+Legend in the tables:
 
-**Humidity thresholds** (checked in the decompiled vendor app, 2026-12-06): they exist.
-`CParMinHum` / `CParMaxHum` are the humidity field of regs 18–19 / 20–21 ("Wilgotność. Dolny /
-Górny próg"); a write rewrites the whole double word, keeping the temperature threshold
-(`CParTempHumBase.WriteToPLC(fTemp, fNewHum)`). Like the temperature ones they are enabled only on
-humidity models (`GM.bIsHum`) and locked while recording, and they go into the saved file's
-header (`LoggerFile.fAlarmMinHum/MaxHum`). The edit dialogs allow 0–100 %RH for the upper and
-(apparently a vendor slip) −500–500 for the lower; we use 0–100 for both. The vendor chart draws
-no threshold lines for either series. Unknown: whether the firmware's ↑/↓ arrows (reg 0 bits 9/10)
-also latch on humidity.
-| 22     | Firmware version         | word | factory / display |
-| 23     | Battery status / log counter base | word | `CParBatteryStatus` & `CParLogCounter` both read @23. **Battery % = high byte** (verified: 0x6400 = 100 % on device display) |
-| 25–27  | Production date          | BCD bytes: year = `MakeWord(r25.Lo, r26.Hi)` (4 digits), month = r26.Lo, day = r27.Hi | ✅ `Codec.DecodeProductionDate`; this unit = 2019-03-13. **Note:** r25.Hi changed `0x03` → `0x13` after several record start/stops on 2026-12-04 — not part of the date; meaning unknown |
-| 28     | Activation status        | word; **`0x55AA` (21930) = NOT activated**, anything else = activated | ✅ (`AA 55` appears near end of dump) |
+- ✅ **verified** on hardware;
+- 📖 **vendor app**: taken from the decompiled source, not separately checked;
+- ❓ **guess**: seen in the scan, meaning not known.
 
-### Temp/Humidity packing (regs 15–16, 18–21)
+## Conventions
 
-Two 16-bit words form one 32-bit value (`MakeLong(word0, word1)`):
+- All addresses are **word** (16-bit register) addresses, decimal unless written `0x…`.
+- Words are big-endian. "Hi" / "Lo" = the high / low byte of a word.
+- A "double word" is two registers, the first one high: `u32 = (reg[n] << 16) | reg[n+1]`.
+- Functions: **3** read holding registers, **6** write one register, **16** write several.
+- **At most 4 registers per function-16 write**; longer frames are ignored by the firmware
+  (`ModbusClient` splits them).
+- The vendor app reads everything in two blocks: **0–28** (29 regs, `FF 03 0000 001D`) and
+  **256–345** (90 regs, `FF 03 0100 005A`), and re-reads block 1 every 2 s while connected.
 
-- **Temperature** = decode `(word0 >> 1)`.
-- **Humidity**    = decode `((long >> 4) & 0x1FFF)`.
-- `Decode_TempHum(int)`: nibble-packed BCD — `d0/10 + d1 + d2*10 + (top2bits)*100`, with a
-  sign bit; i.e. up to ±399.9 with one decimal. See `Gl.Decode_TempHum` /
-  `CParTempHumBase.SP_BCDToDecimal`.
+## Memory map
 
-## Config block 2 — read 90 regs from address 256 (`FF 03 0100 005A`)
+Result of the full scan (function 3 only, addresses 0–65535, 2026-12-04):
 
-| Reg(s)  | Name              | Type / encoding | Notes |
-|---------|-------------------|-----------------|-------|
-| 256–277 | Logger name       | 22 words = 44 bytes UTF-8 (`HiByte` then `LoByte` per word) | written in 4-word chunks (regs 256, 260, 264, 268, 272, +2) |
-| 280–282 | Serial number     | words | provenance |
-| 283–284 | Activation date   | BCD bytes: year = `r283.Lo + 0x2000` (two-digit year → 20yy), month = r284.Hi, day = r284.Lo | ✅ `Codec.DecodeActivationDate`; this unit = 2019-03-13 |
-| 289–290.Hi | Firmware copy of the write index | same packed value as regs 11–12 (seen `0028 CB..` → `0000 03..` after a new recording) | read-only, informational |
-| 295.Lo–299 | Firmware copy of thresholds | byte stream starting at reg 295's **low byte** = regs 18–21 (shifted by one byte). Updated by the firmware when thresholds are written (verified 2026-12-04: 1/9 °C → `00 20 00 00 01 20 00 00`, and back). Regs 290.Lo–295.Lo hold a copy of the logging config: start time (8 bytes = regs 5–8) and interval (3 bytes = regs 9–10 without the high byte). **It follows the current settings, not the recording** (verified 2026-12-05: a 1-min recording of 1,106 samples, interval then changed to 2 min → the copy reads 120 s; no register holds 60 s; repeated with a 13-s recording of 12 samples, then interval set to 1 min → the copy went `0D` → `3C` at once, `0D` nowhere in regs 0–28 or 256–345). So the logger does **not** keep the interval a recording was made with | read-only, informational |
-| 300     | Temp calibration offset  | word; value = `(Lo − 128) / 10` (signed tenths, +128 bias), Hi byte not part of it and **kept on write**; **Lo `0xFF` = not set** (erased; this unit reads `0xFFFF`). Vendor range ±10. **Verified 2026-12-04:** vendor app wrote −0.5 → we read `0xFF7B` = −0.5 (Hi kept). Vendor app shows an empty box for `0xFF`. `calibrate save --unset` writes Lo `0xFF` back | service — hidden "Korekta" tab (Ctrl+Shift+S); written with fn 16 |
-| 301     | Humidity calibration offset | word; same encoding as reg 300 | service; humidity models only |
+| Addresses | What | Used by the vendor app |
+|---|---|---|
+| 0–28 | Config block 1: state, clock, recording settings, indexes, live value, thresholds, device info | yes (read every 2 s) |
+| 29–56 | Status, timers, raw sensor values | no |
+| 80–83 | Control registers (write only, function 6); not in the readable areas | yes (write) |
+| 144 | Sample stream (special read, see "Downloading samples") | yes |
+| 256–345 | Config block 2: name, serial, activation date, firmware copies, calibration | yes |
+| 346–380 | Readable, `0xFFFF` (302–380 all read `0xFFFF`) | no |
+| 504–511 | Readable, `0xFFFF` | no |
+| 65520–65535 | Readable, all zeros (probably the address counter running past the end) | no |
+| everything else | No reply (timeout) | — |
 
-## Control registers (write single, function 6)
+The stored samples are not in this address space. They are only reachable through the stream at
+reg 144.
 
-| Reg | Name              | Write value | Effect |
-|-----|-------------------|-------------|--------|
-| 80  | Start-mode bit 0  | `startMode & 1` | part of start-on-button vs immediate |
-| 81  | Start-mode bit 1  | `startMode & 2` | " |
-| 82  | Logging on/off    | `1` = start logging now, `0` = stop now | start only works in start mode 1 (from computer) |
-| 83  | Wrap-around       | `1` = overwrite oldest when full, `0` = stop when full | |
+## Config block 1 — regs 0–28
 
-> Start mode (`CParStartLog`) is a 2-bit field (`& 3`); mapping in "Start mode" below.
+| Reg | Name | Encoding | Status | Notes |
+|---|---|---|---|---|
+| 0 | State / flags | Lo byte: bits 0–1 start mode, bit 2 (`0x0004`) recording, bit 3 wrap-around. Hi byte: latched alarm arrows: bit 9 (`0x0200`) ↓ went below min, bit 10 (`0x0400`) ↑ went above max | ✅ | Arrows: see "Alarm flags" below. Writable (fn 16) to clear the arrows |
+| 1 | Clock: year | `ushort` year (e.g. `0x07EA` = 2026) | ✅ | Clock spans regs 1–4, see "Date and time" |
+| 2 | Clock: month, day | Hi = month, Lo = day (binary, not BCD) | ✅ | |
+| 3 | Clock: hour, minute | Hi = hour, Lo = minute | ✅ | |
+| 4 | Clock: second | Hi = second, Lo = unknown | ✅ | termio-log writes Lo = 0 |
+| 5–8 | Recording start date/time | Same layout as regs 1–4 | ✅ | Start time of the recording; also the scheduled start in start mode 2. Sample timestamps are computed from it |
+| 9–10 | Logging interval | Double word, `seconds = u32 >> 8` (reg 10's Lo byte not used) | ✅ | 1 s … 2²⁴−1 s. Vendor UI allows up to 99 days |
+| 11–12 | Write index | Packed 24-bit index (see "Packed index") | ✅ | **Number of stored samples.** Reset to 0 when a new recording starts |
+| 13–14 | Read index | Packed 24-bit index; reg 14's Lo byte is kept on write | ✅ | Download pointer, 1-based. The logger advances it after each stream batch |
+| 15–16 | Live temperature / humidity | Temp/hum pair (see "Temperature and humidity") | ✅ | Updated only when the logger measures (see "Timers") |
+| 17 | Device type | word | ✅ | Hi byte `0x02` = temperature + humidity model, anything else temp-only. This unit `0x0310`. Also selects the memory size (`DeviceCapacity`) |
+| 18–19 | Lower threshold | Temp/hum pair | ✅ temp, 📖 hum | Temp min in the temperature field, humidity min in the humidity field |
+| 20–21 | Upper threshold | Temp/hum pair | ✅ temp, 📖 hum | Temp max and humidity max |
+| 22 | Firmware version | word | ✅ | This unit `0x011E` |
+| 23 | Battery | Hi byte = percent | ✅ | `0x6400` = 100 %, matches the display. The vendor app also reads a "log counter" (`CParLogCounter`) at this address; its meaning is unknown |
+| 24 | ? | `0x0033`, constant | ❓ | Packed BCD 3.3; maybe a supply voltage or low-battery limit (V). Not read by the vendor app |
+| 25 | Production date, part 1 | Hi = ?, Lo = BCD year (high two digits) | ✅ | Hi changed `0x03` → `0x13` after several start/stops (2026-12-04); not part of the date, meaning unknown |
+| 26 | Production date, part 2 | Hi = BCD year (low two digits), Lo = BCD month | ✅ | Year = BCD of `MakeWord(r25.Lo, r26.Hi)` |
+| 27 | Production date, part 3 | Hi = BCD day, Lo = ? | ✅ | This unit = 2019-03-13 (`Codec.DecodeProductionDate`) |
+| 28 | Activation status | `0x55AA` = **not** activated, anything else = activated | 📖 | This unit reads `0xAA55` (activated). The vendor app only reads it |
 
-## Writing the clock (set device time)
+### Alarm flags (reg 0, Hi byte)
+
+The ↑/↓ arrows on the display (verified 2026-12-04):
+
+- Set when the live temperature is outside a threshold, also while **not** recording. Checked
+  periodically: after a reset they come back about a minute later, not at once.
+- Stay set when the temperature comes back inside the limits.
+- Cleared by starting a new recording, or by writing reg 0 with the Hi byte cleared and the Lo
+  byte unchanged (function 16; nothing else changes) — `alarms reset`. termio-log refuses this
+  while recording.
+- The vendor app never reads or clears them; termio-log shows them in `info`, `live` and
+  `alarms get`.
+- Not known whether they also latch on humidity.
+
+## Status and timers — regs 29–56
+
+Found in the scan; none are read by the vendor app.
+
+| Reg | Seen | Status | Meaning |
+|---|---|---|---|
+| 36 (Hi byte) | `0x0A00` → `0x0100` while recording | ✅ | **Seconds to the next saved sample** (2026-12-05, 10-s interval): counts down 10 → 1, reloads to the interval, and the write index goes up by one in that second. Holds its last value when not recording. Not checked how intervals over 255 s are held. `Reg.SampleCountdown` (web) |
+| 37 (Hi byte) | `0x1E00` → `0x0100`, once a second | ✅ | **Seconds to the next measurement** when not recording (2026-12-05): counts down 30 → 1, reloads to 30, and regs 15–16 change in that second. Same at a 1-s and a 2-min interval; no register sets the 30. **Stops while recording** (held at `0x0E00`); then the logger measures only when it saves a sample. `Reg.MeasureCountdown` (web) |
+| 42, 43 | `0x0166` → `0x016B` → `0x0169` | ❓ | Always equal; follow the temperature (+5 counts for +0.3 °C): probably the raw sensor/ADC value. While recording they change at every saved sample |
+| 45 | `0x0030` → `0x0020` | ❓ | Changed at a measurement and then held (2026-12-05); constant on 2026-12-04 |
+| 46 | `0x0900` → `0x0880` → … → `0x0830` | ❓ | Fell steadily as the logger cooled from a hand: probably a temperature in another encoding |
+| 50 | `0x0033`, constant | ❓ | Same value as reg 24 |
+| 55 | `0x0037`, constant | ❓ | Packed BCD 3.7; maybe the battery voltage (a fresh 3.6 V lithium cell reads ~3.7 V). Watch for it falling over weeks |
+| 30, 31, 40, 47, 49, 51 | change between reads | ❓ | Do not follow the temperature; counters or timers |
+| 29, 32–35, 38, 39, 41, 44, 48, 52–54, 56 | constant | ❓ | Unknown |
+
+**The display's MIN/MAX cannot be read over USB.** With the display showing min 22.0 / max 22.5
+(later max 22.6 while live was 22.5), no register held those values as packed BCD, as the live
+encoding (`<< 1`), as binary tenths, or at any byte offset. The vendor app does not show them
+either; both apps show the min/max of the downloaded samples instead.
+
+## Control registers — regs 80–83
+
+Write only, function 6, one register per write. They do not answer reads; their current state is
+in reg 0's Lo byte.
+
+| Reg | Name | Write | Status | Effect |
+|---|---|---|---|---|
+| 80 | Start mode bit 0 | `mode & 1` | ✅ | Start mode is written as two single writes |
+| 81 | Start mode bit 1 | `mode & 2` | ✅ | |
+| 82 | Recording on/off | `1` = start now, `0` = stop now | ✅ | Start works only in start mode 1; in mode 0 the logger ignores it. `log start` switches to mode 1 first |
+| 83 | Wrap-around | `1` = overwrite oldest when full ("Rejestruj od początku"), `0` = stop when full ("Zakończ logowanie") | ✅ | |
+
+Start modes (reg 0 bits 0–1, `CParStartLog`), from the vendor UI labels:
+
+| Mode | Meaning |
+|---|---|
+| 0 | Start with the button on the logger — "Przyciskiem na loggerze" |
+| 1 | Start from the computer — "Bezpośrednio z komputera" (the vendor app shows Start only in this mode) |
+| 2 | Start at a set time — "O ustalonym czasie" (uses regs 5–8) |
+
+This unit was found in mode 2 (start 2025-08-31 09:00).
+
+## Sample stream — reg 144
+
+Not a normal register: **read reg 144 with register count 0** and the logger replies with a batch
+of stored samples starting at the read index (regs 13–14). See "Downloading samples".
+
+## Config block 2 — regs 256–345
+
+| Reg | Name | Encoding | Status | Notes |
+|---|---|---|---|---|
+| 256–277 | Logger name | 22 words = 44 bytes UTF-8, Hi byte first in each word, zero-padded | ✅ | Written in chunks of 4+4+4+4+4+2 words |
+| 278–279 | ? | constant | ❓ | |
+| 280–282 | Serial number | 3 words, shown as 12 hex digits (`X4` each) | ✅ | This unit `000033651903` |
+| 283 | Activation date, part 1 | Lo = BCD two-digit year (20yy) | ✅ | |
+| 284 | Activation date, part 2 | Hi = BCD month, Lo = BCD day | ✅ | This unit = 2019-03-13 (`Codec.DecodeActivationDate`) |
+| 285–288 | ? | constant | ❓ | |
+| 289–290 (Hi) | Copy of the write index | Same packed bytes as regs 11–12 | ✅ | Seen `0028 CB..` → `0000 03..` after a new recording. Read only |
+| 290 (Lo)–295 (Lo) | Copy of the recording settings | 8 bytes = regs 5–8 (start time), then 3 bytes = regs 9–10 without the top byte (interval) | ✅ | **Follows the current settings, not the recording** (see below). Read only |
+| 295 (Lo)–299 | Copy of the thresholds | 8 bytes = regs 18–21, shifted by one byte | ✅ | Updated by the firmware when thresholds are written (1/9 °C → `00 20 00 00 01 20 00 00`, and back). Read only |
+| 291–294 | (inside the copies above) | | | Listed as "constant" in the scan |
+| 300 | Temperature calibration offset | Lo byte: `(Lo − 128) / 10`; Lo `0xFF` = not set; Hi byte kept on write | ✅ | ±10 in 0.1 steps. Service feature (vendor "Korekta" tab, Ctrl+Shift+S). Written with fn 16 |
+| 301 | Humidity calibration offset | Same as reg 300 | 📖 | Humidity models only |
+| 302–345 | — | `0xFFFF` | ✅ | Empty |
+
+**The logger does not keep the interval a recording was made with** (verified 2026-12-05). A 1-min
+recording of 1,106 samples, then the interval changed to 2 min: the copy reads 120 s and no
+register holds 60 s. Repeated with a 13-s recording of 12 samples, then the interval set to 1 min:
+the copy went `0D` → `3C` at once, and `0D` was nowhere in regs 0–28 or 256–345.
+
+## Encodings
+
+### Date and time (regs 1–4, 5–8)
 
 ```
-reg1 = year
-reg2 = MakeWord(month, day)
-reg3 = MakeWord(hour, minute)
-reg4 = MakeWord(second, <preserve existing low byte>)
+reg[n]   = year
+reg[n+1] = MakeWord(month, day)
+reg[n+2] = MakeWord(hour, minute)
+reg[n+3] = MakeWord(second, ?)     // Lo byte unknown; termio-log writes 0
 ```
 
-Write regs 1–4 with function 16 (write multiple). To set the **recording start time**, write
-the same layout to regs 5–8.
+Binary values, not BCD. Write all four registers with function 16.
 
-## Writing the name (set device name)
+### Interval (regs 9–10)
 
-UTF-8 encode the string, pack two bytes per word (`MakeWord(high, low)`), into 22 words, pad
-with zeros, and write to regs 256.. in chunks (the reference writes 4 words at a time, final
-chunk 2 words).
+- Decode: `seconds = MakeLong(reg9, reg10) >> 8`.
+- Encode: `u32 = seconds << 8; reg9 = HiWord(u32); reg10 = LoWord(u32)`, function 16.
 
-## Logging interval (set recording interval) — RESOLVED
+### Packed index (regs 11–12, 13–14)
 
-Parameter `CWriteFrequency` at **regs 9–10** (double word):
+A 24-bit value in the top three bytes of the pair:
 
-- **Decode:** `seconds = uint32Value >> 8;  interval = TimeSpan.FromSeconds(seconds)`.
-- **Encode:** `uint32 = (uint)interval.TotalSeconds << 8;  reg9 = HiWord(uint32); reg10 = LoWord(uint32)`
-  then write regs 9–10 with function 16.
-- The UI edits it as days/hours/minutes/seconds (`FormTimeDuration`), max 99 days.
+```
+index = (reg[n].Hi << 16) | (reg[n].Lo << 8) | reg[n+1].Hi
+```
 
-## Start mode (regs 80/81) — RESOLVED
+To write: `reg[n] = MakeWord(index >> 16, (index >> 8) & 0xFF)`,
+`reg[n+1] = MakeWord(index & 0xFF, <current Lo byte of reg[n+1]>)` (read it first, like the vendor
+`CReadIndex.WriteToPLC`).
 
-2-bit field, written as two single-register writes: `reg80 = mode & 1`, `reg81 = mode & 2`.
-From the UI radio labels (`FormStartRegistration` / MainForm):
+### Temperature and humidity (regs 15–16, 18–21, stored samples)
 
-| mode | meaning |
-|------|---------|
-| 0    | **Start with the physical button on the logger** — "Przyciskiem na loggerze" (`radioButton0`) |
-| 1    | **Start directly from the computer** — "Bezpośrednio z komputera" (`radioButton1`; MainForm shows the Start button only in this mode) |
-| 2    | **Start at a scheduled time** — "O ustalonym czasie" (uses the start date/time at regs 5–8) |
+A pair of words → `u32 = MakeLong(w0, w1)`:
 
-> Corrected 2026-12-04 (the table previously had 0/1/2 as computer/scheduled/button). Verified
-> on hardware: in Button mode (0) the device ignores reg 82 = 1; `log start` therefore switches
-> to mode 1 first. This unit was found in mode 2 (scheduled, start 2025-08-31 09:00).
+- **Temperature** = `DecodeTempHum(w0 >> 1)` (the top 15 bits).
+- **Humidity** = `DecodeTempHum((u32 >> 4) & 0x1FFF)` (13 bits).
 
-## Wrap-around (reg 83) — RESOLVED
+`DecodeTempHum` (vendor `Gl.Decode_TempHum`) reads nibbles from the bottom:
+`d0 / 10 + d1 + d2 × 10 + (bits 12–13) × 100`, bit 14 = minus sign. One decimal, range ±399.9.
+Example: `0x0245` → 24.5. The encoder (`Codec.EncodeTempHumPair`) packs
+`(temp << 17) | ((hum & 0x1FFF) << 4)`.
 
-| value | UI label | meaning |
-|-------|----------|---------|
-| 1 | "Rejestruj od początku" | overwrite oldest when memory full (keep recording) |
-| 0 | "Zakończ logowanie" | stop logging when memory full |
+Thresholds use the same pair: the temperature threshold and the humidity threshold share one
+double word, so writing one rewrites both (the vendor `CParTempHumBase.WriteToPLC(fTemp, fNewHum)`
+keeps the other one). Vendor limits: temperature −99 … 200 °C (edit box only), humidity 0–100 %RH
+(upper) and −500 … 500 (lower, apparently a slip). termio-log uses −100 … 300 °C and 0–100 %RH.
+The vendor app enables humidity thresholds only on humidity models and locks all thresholds while
+recording.
 
-## Erasing data (remove data from device) — NOT A DISCRETE COMMAND
+### BCD dates (regs 25–27, 283–284)
 
-**There is no erase/clear/format command in the reference app** — no button, menu, or register
-write for it. The stored-record count (write index, regs 11–12) resets when a **new
-registration run is started/activated** on the device, and old data is overwritten according
-to the wrap-around setting. So "remove data" is achieved indirectly by:
+Packed BCD, one byte = two digits (`0x19` = 19). See the tables above for which byte is which.
 
-- starting a fresh logging run (which resets the write index / overwrites), and/or
-- wrap-around = overwrite-oldest.
+### Calibration offset (regs 300, 301)
 
-If a true one-shot erase is required, it would need a firmware command this app does not use —
-treat it as **unsupported / needs vendor confirmation** rather than guessing a destructive
-register write.
+`offset = (Lo − 128) / 10`. Lo `0xFF` (erased memory) = not set; the vendor app shows an empty box
+for it. Encode: `Lo = round(offset × 10 + 128)`, keep the Hi byte. Verified: the vendor app wrote
+−0.5 → `0xFF7B`. `calibrate save --unset` writes Lo `0xFF` back.
 
-## Downloading data (get data from device)
+### Battery (reg 23)
 
-Verified on hardware 2026-12-04 (mirrors the vendor `LogsManager`):
+`percent = reg23.Hi`.
 
-1. Read the stored count = write index (regs 11–12, packed) and the start time (regs 5–8).
-2. Write `readIndex (regs 13–14) = 1` (packed; keep reg 14's low byte as read).
-3. Repeatedly **read reg 144 with register count 0**. The device chooses the batch size:
-   **62 records (248 data bytes)** per reply on the tested unit, ~730 ms before the first byte
-   and ~1 s per batch in total (full 10443-sample memory ≈ 3 min; the vendor app is as slow).
-4. The device **advances readIndex by itself** after each batch (1 → 63 → 125 …). Therefore a
-   failed batch must not be resent blindly (it may have been served with the reply lost):
-   re-seek `readIndex = samplesSoFar + 1` and read again (= vendor "resume").
-5. Stop once `samplesSoFar >= writeIndex`; drop extra records in the last batch.
-   **Partial download** (web app): the same seek to any `readIndex = N` starts the stream at
-   sample N, and stopping early leaves the rest unread. The time range maps to positions with the
-   timestamp rule below. Starting mid-way is the resume's seek, verified on hardware 2026-12-04;
-   a fresh seek straight to N is not separately checked on hardware yet.
-6. Record = 2 words: `temp = Decode(w0 >> 1)`, `hum = Decode((MakeLong(w0, w1) >> 4) & 0x1FFF)`.
-   Timestamp = start time (regs 5–8) + interval × (index − 1), as the vendor app does.
-   The logger stores only the readings, and keeps no copy of the interval or start a recording was
-   made with (see regs 290–295). If either is changed after recording, the computed times are
-   wrong — in the vendor app too, which only locks these settings while recording.
+## Procedures
 
-## Erasing data (remove data from device) — NOT A DISCRETE COMMAND
+### Set the clock
 
-**There is no erase/clear/format command in the reference app** — no button, menu, or register
-write for it. The stored-record count (write index, regs 11–12) resets when a **new
-registration run is started/activated** on the device, and old data is overwritten according
-to the wrap-around setting. So "remove data" is achieved indirectly by:
+Write regs 1–4 (function 16) with the date/time layout above. To set the recording start time
+(start mode 2), write the same layout to regs 5–8.
 
-- starting a fresh logging run (which resets the write index / overwrites), and/or
-- wrap-around = overwrite-oldest.
+### Set the name
 
-If a true one-shot erase is required, it would need a firmware command this app does not use —
-treat it as **unsupported / needs vendor confirmation** rather than guessing a destructive
-register write.
+UTF-8 encode, pack two bytes per word (Hi first) into 22 words, zero-pad, write to regs 256–277
+in chunks of at most 4 words.
 
-## Downloading data (get data from device)
+### Start, stop, configure recording
 
-1. Read config blocks 1 & 2 (need name, type, serial, start time, interval, thresholds to
-   build the file header).
-2. `readIndex (regs 13–14) = 1` to rewind to the first record.
-3. Repeatedly issue **read regs from address 144** (`"Logs"` stream). Each response carries a
-   batch of log records; decode and append until `recordsRead >= totalRecords`
-   (total comes from the write/record index). Resume is supported by setting readIndex to
-   `lastRead + 1`.
-4. Record decoding: `LogsManager.DecodeLogs(ushort[])` turns the word stream into
-   timestamped temp/hum samples spaced by the logging interval from the start time.
+1. Interval: regs 9–10, function 16.
+2. Start mode: reg 80 = `mode & 1`, reg 81 = `mode & 2` (two function-6 writes).
+3. Wrap-around: reg 83.
+4. Start now: start mode 1, then reg 82 = 1. Stop: reg 82 = 0.
 
-## Erasing data (remove data from device)
+Starting a new recording resets the write index and clears the alarm arrows.
 
-Tied to the **activation** path (reg 28 magic `0x55AA`) and/or a reset — the reference UI
-performs erase as part of (re)activating a logging run, which resets the record index. Treat
-erase as: stop logging (reg 82 = 0), then perform the activation/reset sequence that zeroes
-the record count. **Verify this sequence carefully on hardware** before shipping it — it is
-the one destructive operation.
+### Downloading samples
 
-## Logging interval
+Verified on hardware 2026-12-04; mirrors the vendor `LogsManager`.
 
-Resolved above — regs 9–10, `seconds = uint32 >> 8`.
+1. Read the sample count = write index (regs 11–12) and the start time (regs 5–8).
+2. Write read index (regs 13–14) = 1, keeping reg 14's Lo byte.
+3. Repeatedly **read reg 144 with count 0**. The logger chooses the batch size: **62 samples
+   (248 data bytes)** per reply on the tested unit, ~730 ms to the first byte and ~1 s per batch
+   (a full memory of 10,443 samples ≈ 3 min; the vendor app is as slow).
+4. The logger **advances the read index itself** (1 → 63 → 125 …). So a failed batch must not be
+   resent blindly (it may have been served and the reply lost): seek read index =
+   samples so far + 1 and read again (the vendor "resume").
+5. Stop when samples so far ≥ write index; drop the extra samples of the last batch.
+6. Each sample = 2 words, decoded as a temperature/humidity pair.
+   Timestamp = start time + interval × (index − 1), as the vendor app does.
 
-## Full register scan (2026-12-04) — unmapped registers; display min/max not readable
+**Partial download** (web app): seeking to read index = N starts the stream at sample N, and
+stopping early leaves the rest unread. Starting mid-way is the resume's seek, verified on
+hardware; a fresh seek straight to N is not separately checked yet.
 
-A read-only scan (function 3 only) of addresses 0–65535 on the real logger (serial
-000033651903, temp-only, firmware 0x011E), four reads over ~10 minutes with the temperature
-moving 22.3 → 22.6 → 22.5 °C.
+Samples hold only the readings. Since the logger keeps no copy of the interval or start time a
+recording was made with, changing either after recording makes the computed times wrong (in the
+vendor app too, which only locks these settings while recording).
 
-**Readable areas:** 0–56, 256–380, 504–511, and 65520–65535. The last area reads all zeros
-(probably the address counter running past the end); everything else times out. The vendor app
-only reads 0–28, 256–345 and the sample stream.
+### Erasing data — no such command
 
-**The min/max on the logger's display cannot be read over USB.** With the display showing
-min 22.0 / max 22.5, and later max 22.6 while the live value was 22.5, no register held 22.0 or
-22.6 as packed BCD, as live-reading BCD (`<< 1`), as binary tenths, or at any byte offset. The
-vendor app never shows it either. The apps show the min/max of the downloaded samples instead.
+The vendor app has no erase/clear/format command, no button or register write for it. The write
+index resets when a new recording starts, and old data is overwritten as the wrap-around setting
+says. To "remove data", start a new recording. A true erase would need a firmware command the
+vendor app does not use: treat it as unsupported and do not guess a destructive write.
 
-Unmapped registers (none used by the vendor app; meanings are guesses):
+## Worked example: block 1 dump
 
-| Reg | Seen | Notes |
-|-----|------|-------|
-| 24 | `0x0033` constant | packed BCD 3.3; maybe a supply voltage or a low-battery limit (V). Unconfirmed |
-| 50 | `0x0033` constant | same value as reg 24 |
-| 55 | `0x0037` constant | packed BCD 3.7; maybe the battery voltage (a fresh 3.6 V lithium cell reads ~3.7 V). Unconfirmed: watch for it falling over weeks |
-| 42–43 | `0x0166` → `0x016B` → `0x0169` | always equal; follows the temperature (+5 counts for +0.3 °C): probably the raw sensor/ADC value. While recording at 10 s it changed at every saved sample (2026-12-05), so the logger also measures when it saves |
-| 46 | `0x0900` → `0x0880` → … → `0x0830` | fell steadily as the logger cooled from a hand (2026-12-05, recording at 10 s); probably a temperature in another encoding. Unconfirmed |
-| 37 (high byte) | `0x1E00` → `0x0100`, once a second | **seconds to the next measurement** (verified 2026-12-05): counts down 30 → 1, reloads to 30 (0x1E), and the live reading (regs 15–16) changes in that same second. This is why the live value only updates every 30 s; the 30 is the reload value, no register sets it. Same at a 1-s and a 2-min logging interval. **Stops while recording** (held at `0x0E00` at a 10-s interval): then the logger measures only at each saved sample (reg 36) |
-| 36 (high byte) | `0x0A00` → `0x0100` while recording | **seconds to the next saved sample** (verified 2026-12-05, recording at a 10-s interval): counts down 10 → 1, reloads to the interval, and the write index (regs 11–12) goes up by one in that second. Holds its last value when not recording. Not checked how intervals over 255 s are held (only the high byte moved) |
-| 45 | `0x0030` → `0x0020` | changed at a measurement and then held (2026-12-05); listed as constant on 2026-12-04. Unknown |
-| 30, 31, 40, 47, 49, 51 | change between reads | do not follow the temperature; counters or timers |
-| 29, 32–35, 38, 39, 41, 44, 48, 52–54, 56 | constant | unknown |
-| 278–279, 285–288, 291–294 | constant | unknown (block 2) |
-| 302–380, 504–511 | `0xFFFF` | empty |
+The verified reply to `FF 03 0000 001D` from `protocol.md` (2026-12-04), decoded:
 
-## Still-to-verify list
+| Reg | Raw | Decoded |
+|---|---|---|
+| 0 | `0602` | Lo `02`: start mode 2, not recording, no wrap. Hi `06`: both arrows (↑ and ↓) latched |
+| 1–4 | `07EA 0C04 1008 2400` | Clock 2026-12-04 16:08:36 |
+| 5–8 | `07E9 081F 0900 0000` | Start 2025-08-31 09:00:00 |
+| 9–10 | `0000 3C00` | `0x3C00 >> 8` = 60 s |
+| 11–12 | `0028 CB00` | Write index `0x0028CB` = 10,443 samples |
+| 13–14 | `0000 BB00` | Read index `0x0000BB` = 187 (left from an earlier read) |
+| 15–16 | `048A 0000` | `0x048A >> 1` = `0x0245` → 24.5 °C; humidity 0 (temp-only) |
+| 17 | `0310` | Device type, temp-only |
+| 18–19 | `0000 0000` | Lower threshold 0.0 °C |
+| 20–21 | `0200 0000` | `0x0200 >> 1` = `0x0100` → upper threshold 10.0 °C |
+| 22 | `011E` | Firmware |
+| 23 | `6400` | Battery 100 % |
+| 24 | `0033` | ? |
+| 25–27 | `0320 1903 1300` | Production date 2019-03-13 |
+| 28 | `AA55` | Not `0x55AA` → activated |
 
-- **Erase / reset**: no discrete erase command exists in the reference app (see above). If the
-  product genuinely needs standalone erase, confirm the firmware command with the vendor —
-  do not invent a destructive register write.
-- Precise semantics of the **activation** magic (`0x55AA` at reg 28) if an (re)activation flow
-  is ever added — the reference app only *reads* it as a status, never writes it.
-- Whether humidity is present (`GM.bIsHum`) — depends on model (per-production).
+## Open questions
+
+- Regs 24, 50, 55: voltages? Watch reg 55 over weeks.
+- Regs 42–46: raw sensor values; the encoding of reg 46.
+- Reg 23 as "log counter" in the vendor app; reg 25 Hi byte; the Lo bytes of regs 4, 10, 12, 14
+  and 27.
+- How reg 36 holds intervals over 255 s.
+- Device types (reg 17) and firmware of the other models (TERMIO 1 / 2, TERMIOPLUS, TERMIOPLUS-E;
+  see `devices.md`).
+- Humidity: thresholds and calibration on a real humidity model; whether the arrows latch on
+  humidity.
+- What clears the low-battery icon on the TERMIOPLUS after a battery change (the manual says
+  LogSoft does it; the register is not known).
+- Activation (reg 28 `0x55AA`): what writes it. The vendor app only reads it.
