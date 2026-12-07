@@ -1,10 +1,10 @@
 // Actions offered on more than one page (Overview, Live, Recording), with the CLI's safety rules:
 // a new recording replaces the stored samples, so ask first.
 
-import { type StartMode, StartMode as Mode } from '../hal/models';
+import { type LoggingConfig, type StartMode, StartMode as Mode } from '../hal/models';
 import { naiveNow } from '../hal/time';
 import { ask, info, toast } from './dialogs';
-import { modeText, plural } from './dom';
+import { $, modeText, plural } from './dom';
 import type { Shell } from './shell';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -27,17 +27,46 @@ export async function startNow(shell: Shell): Promise<boolean> {
   return true;
 }
 
+/**
+ * Stop recording, then switch the start mode to Button on the logger, so the next recording
+ * starts only when asked (not again from an old schedule or start mode).
+ */
 export async function stop(shell: Shell) {
   await shell.session.run((d) => d.stopLoggingNow());
   // The logger clears its recording flag a moment later; wait for it, as Start now does.
-  let stopped = false;
-  for (let i = 0; i < 6 && !stopped; i++) {
+  let config = await shell.session.run((d) => d.readLoggingConfig());
+  for (let i = 0; i < 6 && config.isLogging; i++) {
     await sleep(500);
-    stopped = !(await shell.session.run((d) => d.readLoggingConfig())).isLogging;
+    config = await shell.session.run((d) => d.readLoggingConfig());
   }
+  const stopped = !config.isLogging;
+  const switched = stopped && config.startMode !== Mode.Button;
+  if (switched) await shell.session.run((d) => d.setStart(Mode.Button));
   await shell.refreshStatus();
-  if (stopped) toast('Recording stopped.', 'success');
+  if (stopped) toast(`Recording stopped.${switched ? ' Start mode is now Button on the logger.' : ''}`, 'success');
   else toast('The logger did not report stopped after 3 s. Check again in a moment.', 'warning');
+}
+
+/** A scheduled start that is still ahead (not yet recording). */
+export function hasPendingSchedule(config: LoggingConfig): boolean {
+  return config.startMode === Mode.Scheduled && !config.isLogging && !!config.scheduledStart && config.scheduledStart > naiveNow();
+}
+
+/**
+ * Start now and Stop are one control: show the one that fits the recording state, and
+ * Cancel scheduled start while a scheduled start is still ahead. `prefix` is the page's id prefix.
+ */
+export function showRecordingButtons(prefix: string, config: LoggingConfig) {
+  $(`${prefix}-start`).classList.toggle('d-none', config.isLogging);
+  $(`${prefix}-stop`).classList.toggle('d-none', !config.isLogging);
+  $(`${prefix}-cancel`).classList.toggle('d-none', !hasPendingSchedule(config));
+}
+
+/** Drop a pending scheduled start by switching to Button on the logger (the start time stays stored). */
+export async function cancelSchedule(shell: Shell) {
+  await shell.session.run((d) => d.setStart(Mode.Button));
+  await shell.refreshStatus();
+  toast('Scheduled start cancelled. Start mode is now Button on the logger.', 'success');
 }
 
 export async function syncClock(shell: Shell) {

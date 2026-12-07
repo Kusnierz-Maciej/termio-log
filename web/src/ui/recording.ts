@@ -31,6 +31,7 @@ export class RecordingPage implements Page {
       }),
     );
     btn('rc-stop').addEventListener('click', () => void shell.act(btn('rc-stop'), async () => (await actions.stop(shell), this.load())));
+    btn('rc-cancel').addEventListener('click', () => void shell.act(btn('rc-cancel'), async () => (await actions.cancelSchedule(shell), this.load())));
     for (const el of document.querySelectorAll('#rc-mode input, #rc-full input, #rc-at, #rc-int-d, #rc-int-h, #rc-int-m, #rc-int-s'))
       el.addEventListener('input', () => this.edited());
     const preset = $<HTMLSelectElement>('rc-int-preset');
@@ -85,20 +86,23 @@ export class RecordingPage implements Page {
 
   /**
    * Keep the status current (recording, stored count), e.g. when recording is started or stopped
-   * elsewhere. A change of recording state reloads the form too, unless it has unsaved edits.
+   * elsewhere. A change of recording state or start mode reloads the form too, unless it has
+   * unsaved edits.
    */
   async refresh() {
     const { config, stored } = await this.shell.session.run(async (d) => ({
       config: await d.readLoggingConfig(),
       stored: await d.readStoredSampleCount(),
     }));
-    if (this.loaded && config.isLogging !== this.loaded.isLogging && !this.isDirty()) return this.load();
+    const changed = this.loaded && (config.isLogging !== this.loaded.isLogging || config.startMode !== this.loaded.startMode);
+    if (changed && !this.isDirty()) return this.load();
     this.showStatus(config, stored);
   }
 
   private showStatus(config: LoggingConfig, stored: number) {
     showRecording('rc-status', config.isLogging, config.isLogging && config.scheduledStart ? ` since ${formatDateTime(config.scheduledStart)}` : '');
     setText('rc-stored', `${plural(stored, 'sample')} of ${this.maxSamples.toLocaleString('en')}`);
+    actions.showRecordingButtons('rc', config);
   }
 
   async load() {

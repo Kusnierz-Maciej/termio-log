@@ -20,6 +20,7 @@ export class OverviewPage implements Page {
       }),
     );
     btn('ov-stop').addEventListener('click', () => void shell.act(btn('ov-stop'), async () => (await actions.stop(shell), this.load())));
+    btn('ov-cancel').addEventListener('click', () => void shell.act(btn('ov-cancel'), async () => (await actions.cancelSchedule(shell), this.load())));
     btn('ov-sync').addEventListener('click', () => void shell.act(btn('ov-sync'), async () => (await actions.syncClock(shell), this.load())));
     btn('ov-reset').addEventListener('click', () => void shell.act(btn('ov-reset'), async () => (await actions.resetAlarms(shell), this.load())));
   }
@@ -55,6 +56,7 @@ export class OverviewPage implements Page {
         ? `${config.scheduledStart ? ` since ${formatDateTime(config.scheduledStart, false)}` : ''}, every ${formatTimeSpan(config.intervalSeconds)}`
         : '',
     );
+    actions.showRecordingButtons('ov', config);
     const at = config.scheduledStart;
     setText(
       'ov-mode',
