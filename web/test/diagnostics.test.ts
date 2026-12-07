@@ -20,6 +20,8 @@ function logger(count: number) {
 
 const writes = (exchanges: { tx: string }[]) => exchanges.filter((e) => ['06', '10'].includes(e.tx.split(' ')[1]));
 
+const env = { app: null, userAgent: 'test', timeZone: 'UTC', source: 'demo' as const, hid: null };
+
 describe('diagnostics dump', () => {
   it('reads the known areas, termio-log’s view and up to 100 samples, then restores the read index', async () => {
     const mock = logger(250);
@@ -73,6 +75,52 @@ describe('diagnostics dump', () => {
     expect(C.decodePackedIndex([mock.registers[Reg.ReadIndex], mock.registers[Reg.ReadIndex + 1]])).toBe(187);
   });
 
+  it('reads a refused block one register at a time, to find the refused ones', async () => {
+    const mock = logger(5);
+    mock.illegalAddresses.add(40);
+    const seen: [number, number][] = [];
+    const data = await collectDiagnostics(mock, { allowWrites: true, onProgress: (d, t) => seen.push([d, t]) });
+    const refused = data.registers.blocks.filter((b) => b.address === 29);
+    expect(refused.map((b) => b.pass)).toEqual([1, 2]);
+    for (const block of refused) {
+      expect(block.error).toMatchObject({ kind: 'exception', code: 2 });
+      expect(block.oneByOne).toHaveLength(28);
+      expect(block.oneByOne!.filter((r) => !r.ok).map((r) => r.address)).toEqual([40]);
+      expect(block.oneByOne!.find((r) => r.address === 41)).toMatchObject({ ok: true, count: 1 });
+    }
+    // Blocks that were read whole are not split.
+    expect(data.registers.blocks.filter((b) => b.oneByOne)).toHaveLength(2);
+    expect(buildDiagnosticsFile(data, env, { model: '', issue: '' }).summary.refusedRegisters).toEqual([40]);
+    // The planned total grew by the extra reads (2 × 28 single reads, plus 2 × 5 planned for the
+    // block-limit search in the first pass), and the bar still ends full.
+    expect(seen.at(-1)![0]).toBe(seen.at(-1)![1]);
+    expect(seen.at(-1)![1]).toBe(seen[0][1] + 56 + 10);
+  });
+
+  it('finds the longest reads accepted inside a refused block', async () => {
+    const mock = logger(5);
+    // A firmware that refuses reads in 29–56 ending past reg 49, unless they are single registers.
+    mock.acceptRead = (a, n) => n === 1 || a + n <= 50 || a > 56;
+    const seen: [number, number][] = [];
+    const data = await collectDiagnostics(mock, { allowWrites: true, onProgress: (d, t) => seen.push([d, t]) });
+    const [first, second] = data.registers.blocks.filter((b) => b.address === 29);
+    expect(first.oneByOne!.every((r) => r.ok)).toBe(true);
+    expect(first.limits).toMatchObject({ longestFromStart: 21, longestToEnd: 1 });
+    expect(first.limits!.tries.length).toBeLessThanOrEqual(10);
+    expect(second.limits).toBeUndefined(); // searched once, in the first pass
+    const summary = buildDiagnosticsFile(data, env, { model: '', issue: '' }).summary;
+    expect(summary.blockLimits).toEqual([{ address: 29, count: 28, longestFromStart: 21, longestToEnd: 1 }]);
+    expect(seen.at(-1)![0]).toBe(seen.at(-1)![1]);
+    expect(seen.every(([d], i) => i === 0 || d >= seen[i - 1][0])).toBe(true);
+  });
+
+  it('does not read one by one after a timeout', async () => {
+    const mock = new MockTransport();
+    mock.dropNextFrames = Number.MAX_SAFE_INTEGER;
+    const data = await collectDiagnostics(mock, { allowWrites: true });
+    expect(data.registers.blocks.some((b) => b.oneByOne)).toBe(false);
+  });
+
   it('records every failure and goes on when the device never answers', async () => {
     const mock = new MockTransport();
     mock.dropNextFrames = Number.MAX_SAFE_INTEGER;
@@ -112,7 +160,6 @@ describe('probe sweep', () => {
 describe('diagnostics file', () => {
   it('wraps the dump with the format, what the user typed and a summary, and names the file by serial', async () => {
     const data = await collectDiagnostics(logger(5), { allowWrites: true });
-    const env = { app: null, userAgent: 'test', timeZone: 'UTC', source: 'demo' as const, hid: null };
     const file = buildDiagnosticsFile(data, env, { model: ' TERMIO 15 ', issue: '  shows 42 °C  ' });
     expect(file).toMatchObject({ format: 'termiolog-diagnostics', formatVersion: 1, user: { model: 'TERMIO 15', issue: 'shows 42 °C' } });
     expect(file.summary).toMatchObject({ termioLogConnects: true, deviceType: '0310', samplesRead: 5, samplesStored: 5, failedSteps: 0 });

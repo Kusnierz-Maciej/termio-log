@@ -6,7 +6,8 @@
 // and the logger moves it on with every batch. The original two words are written back at the
 // end. allowWrites = false (not a TermioLog logger) skips the samples, so nothing is written.
 //
-// Steps are planned up front, one unit per command, so the progress bar moves evenly. The format
+// Steps are planned up front, one unit per command, so the progress bar moves evenly. A known
+// block the device refuses (Modbus exception) is read again one register at a time. The format
 // is described in docs/diagnostics.md; bump DiagnosticsFormatVersion on incompatible changes.
 
 import * as C from './codec';
@@ -73,6 +74,23 @@ export interface RegisterRead {
   /** Space-separated 4-digit hex words. */
   words?: string;
   error?: StepError;
+  /** The block was refused (Modbus exception): each register read on its own. */
+  oneByOne?: RegisterRead[];
+  /** First pass of a refused block: the longest reads the device accepts inside it. */
+  limits?: BlockLimits;
+}
+
+/**
+ * Longest accepted reads inside a refused block, found by binary search (assumes a shorter read
+ * from the same start, or to the same end, is accepted when a longer one is).
+ */
+export interface BlockLimits {
+  /** Registers readable at once from the block's first address (0 = not even one). */
+  longestFromStart: number;
+  /** Registers readable at once ending at the block's last address. */
+  longestToEnd: number;
+  /** Every read tried in the search. */
+  tries: RegisterRead[];
 }
 
 export interface Exchange {
@@ -130,7 +148,10 @@ export interface DiagnosticsData {
   exchanges: Exchange[];
 }
 
-/** Collect the dump over an open transport. Never throws for device or link errors. */
+/**
+ * Collect the dump over an open transport. Never throws for device or link errors. The planned
+ * total grows when a refused block is read one register at a time.
+ */
 export async function collectDiagnostics(transport: HidTransport, options: DiagnosticsOptions): Promise<DiagnosticsData> {
   const t0 = performance.now();
   const at = () => Math.round(performance.now() - t0);
@@ -140,7 +161,7 @@ export async function collectDiagnostics(transport: HidTransport, options: Diagn
   const probes = probeChunks();
   const interpretSteps = 8;
   const sampleUnits = options.allowWrites ? 3 + Math.ceil(maxSamples / ExpectedBatchSize) : 0;
-  const total = LinkTestRounds * 2 + KnownBlocks.length + probes.length + SecondPassBlocks.length + interpretSteps + sampleUnits;
+  let total = LinkTestRounds * 2 + KnownBlocks.length + probes.length + SecondPassBlocks.length + interpretSteps + sampleUnits;
   let done = 0;
   const progress = (step: string, units = 1) => {
     done = Math.min(total, done + units);
@@ -172,14 +193,67 @@ export async function collectDiagnostics(transport: HidTransport, options: Diagn
     progress(`Registers ${address}–${address + count - 1}`);
   }
   const probeClient = new ModbusClient(rec, ProbeOptions);
+  // A refused block (the device answered, with an exception): read each register on its own, to
+  // see which ones it refuses. Not after a timeout: on a silent device each would cost seconds.
+  const readOneByOne = async (block: RegisterRead) => {
+    if (block.ok || block.error?.kind !== 'exception' || block.count < 2) return;
+    total += block.count;
+    block.oneByOne = [];
+    for (let a = block.address; a < block.address + block.count; a++) {
+      block.oneByOne.push(await readBlock(probeClient, rec, at, a, 1));
+      progress(`Register ${a} on its own`);
+    }
+  };
+  // In a refused block, the longest reads accepted from its start and up to its end: tells what
+  // rule the firmware applies (end address, count, a boundary inside).
+  const findLimits = async (block: RegisterRead) => {
+    const singles = block.oneByOne;
+    if (!singles || block.pass !== 1) return;
+    const planned = 2 * Math.ceil(Math.log2(block.count));
+    total += planned;
+    let used = 0;
+    const tries: RegisterRead[] = [];
+    const accepted = async (address: number, count: number) => {
+      const r = await readBlock(probeClient, rec, at, address, count);
+      tries.push(r);
+      if (used < planned) {
+        used++;
+        progress(`Registers ${address}–${address + count - 1}`);
+      }
+      return r.ok;
+    };
+    // n = 1 is the single read already done; n = count is the refused block.
+    const longest = async (singleOk: boolean, fits: (n: number) => Promise<boolean>) => {
+      if (!singleOk) return 0;
+      let lo = 1;
+      let hi = block.count - 1;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (await fits(mid)) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo;
+    };
+    const end = block.address + block.count;
+    const longestFromStart = await longest(singles[0].ok, (n) => accepted(block.address, n));
+    const longestToEnd = await longest(singles[singles.length - 1].ok, (n) => accepted(end - n, n));
+    block.limits = { longestFromStart, longestToEnd, tries };
+    if (used < planned) progress('Block limits', planned - used);
+  };
+  for (const block of blocks) {
+    await readOneByOne(block);
+    await findLimits(block);
+  }
   const probeResults: RegisterRead[] = [];
   for (const [address, count] of probes) {
     probeResults.push(await readBlock(probeClient, rec, at, address, count));
     progress(`Probing registers ${address}–${address + count - 1}`);
   }
   for (const [address, count] of SecondPassBlocks) {
-    blocks.push(await readBlock(blockClient, rec, at, address, count, 2));
+    const block = await readBlock(blockClient, rec, at, address, count, 2);
+    blocks.push(block);
     progress(`Registers ${address}–${address + count - 1} again`);
+    await readOneByOne(block);
   }
 
   // 3. What termio-log makes of it, through the same calls the app uses.

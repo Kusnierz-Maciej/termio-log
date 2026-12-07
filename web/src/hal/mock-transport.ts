@@ -21,6 +21,10 @@ export class MockTransport implements HidTransport {
   dropNextStreamReplies = 0;
   /** Lose the next N request frames (no reply). */
   dropNextFrames = 0;
+  /** Addresses a register read may not touch: answered with Modbus exception 2 (illegal address). */
+  readonly illegalAddresses = new Set<number>();
+  /** Optional rule for which register reads are accepted; refused ones get exception 2. */
+  acceptRead: ((address: number, count: number) => boolean) | null = null;
 
   constructor(registerCount = 1024) {
     this.registers = new Uint16Array(registerCount);
@@ -70,6 +74,11 @@ export class MockTransport implements HidTransport {
           const batch = this.streamBatch(slave);
           if (this.dropNextStreamReplies > 0) this.dropNextStreamReplies--;
           else this.respond(batch);
+        } else if (
+          Array.from({ length: count }, (_, i) => addr + i).some((a) => this.illegalAddresses.has(a)) ||
+          (this.acceptRead && !this.acceptRead(addr, count))
+        ) {
+          this.respond([slave, 0x83, 2]);
         } else {
           const body = [slave, 3, count * 2];
           for (let i = 0; i < count; i++) {

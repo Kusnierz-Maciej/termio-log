@@ -33,14 +33,14 @@ Result of the full scan (function 3 only, addresses 0–65535, 2026-12-04):
 | Addresses | What | Used by the vendor app |
 |---|---|---|
 | 0–28 | Config block 1: state, clock, recording settings, indexes, live value, thresholds, device info | yes (read every 2 s) |
-| 29–56 | Status, timers, raw sensor values | no |
+| 29–56 | Status, timers, raw sensor values. Every register reads on its own, but **multi-register reads must end at reg 42 or before**: 29–42 works, 29–43 and even 55–56 are refused with exception 2 (2026-12-07) | no |
 | 80–83 | Control registers (write only, function 6); not in the readable areas | yes (write) |
 | 144 | Sample stream (special read, see "Downloading samples") | yes |
 | 256–345 | Config block 2: name, serial, activation date, firmware copies, calibration | yes |
 | 346–380 | Readable, `0xFFFF` (302–380 all read `0xFFFF`) | no |
 | 504–511 | Readable, `0xFFFF` | no |
 | 65520–65535 | Readable, all zeros (probably the address counter running past the end) | no |
-| everything else | No reply (timeout) | — |
+| everything else | No data. A multi-register read is refused at once with **Modbus exception 2** (illegal address; diagnostics dump 2026-12-07: all 105 8-register probes of 0–1023). The 2026-12-04 scan recorded no reply (timeout) | — |
 
 The stored samples are not in this address space. They are only reachable through the stream at
 reg 144.
@@ -86,7 +86,22 @@ The ↑/↓ arrows on the display (verified 2026-12-04):
 
 ## Status and timers — regs 29–56
 
-Found in the scan; none are read by the vendor app.
+Found in the scan; none are read by the vendor app. Reading all 28 at once (regs 29–56) is
+refused with Modbus exception 2, yet each of the 28 reads fine on its own (verified 2026-12-07,
+two diagnostics dumps, each reading the block twice). So no single register is the problem: the
+firmware refuses that block size or range here, while 29 registers from 0 and 90 from 256 work.
+
+The diagnostics limit search (2026-12-07) narrowed it down:
+
+| Read | Result |
+|---|---|
+| 29–42 (14 regs) | ✅ |
+| 29–43, 29–45, 29–49 | exception 2 |
+| 43–56, 50–56, 53–56, 55–56 | exception 2 |
+
+So a multi-register read here must end at reg 42 or before; regs 43–56 answer only single-register
+reads (at least when the read runs to 56). To read the whole area: 29–42 as one block, then 43–56
+one at a time. termio-log reads regs 36 and 37 singly, so it is not affected.
 
 | Reg | Seen | Status | Meaning |
 |---|---|---|---|
@@ -137,7 +152,8 @@ of stored samples starting at the read index (regs 13–14). See "Downloading sa
 | Reg | Name | Encoding | Status | Notes |
 |---|---|---|---|---|
 | 256–277 | Logger name | 22 words = 44 bytes UTF-8, Hi byte first in each word, zero-padded | ✅ | Written in chunks of 4+4+4+4+4+2 words |
-| 278–279 | ? | constant | ❓ | |
+| 278 | ? | `0x2000`, constant | ❓ | |
+| 279 | Copy of the device type | Same word as reg 17 | ✅ | This unit `0x0310` (diagnostics dump 2026-12-07). Read only as far as known; termio-log reads reg 17 |
 | 280–282 | Serial number | 3 words, shown as 12 hex digits (`X4` each) | ✅ | This unit `000033651903` |
 | 283 | Activation date, part 1 | Lo = BCD two-digit year (20yy) | ✅ | |
 | 284 | Activation date, part 2 | Hi = BCD month, Lo = BCD day | ✅ | This unit = 2019-03-13 (`Codec.DecodeActivationDate`) |
@@ -294,6 +310,9 @@ The verified reply to `FF 03 0000 001D` from `protocol.md` (2026-12-04), decoded
 
 ## Open questions
 
+- Regs 43–56: are they refused in every multi-register read (e.g. 43–44), or only in reads that
+  run to the end of the area? Seen so far: reads ending at 43, 45, 49 and 56 are refused.
+- Reg 278 (`0x2000`).
 - Regs 24, 50, 55: voltages? Watch reg 55 over weeks.
 - Regs 42–46: raw sensor values; the encoding of reg 46.
 - Reg 23 as "log counter" in the vendor app; reg 25 Hi byte; the Lo bytes of regs 4, 10, 12, 14

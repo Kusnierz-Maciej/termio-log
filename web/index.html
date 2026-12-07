@@ -673,7 +673,7 @@
           <div class="card">
             <div class="card-header">Diagnostics<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-body-secondary" data-bs-toggle="popover" data-bs-trigger="focus" data-bs-placement="bottom" data-bs-html="true" data-bs-content="Reads every register the logger answers, a short link test and up to 100 stored samples, raw and decoded. Nothing is written except the download pointer, which is moved to read the samples and then put back. Works on any HID device: for other devices the samples are skipped, so nothing is written at all." aria-label="About diagnostics"><i class="bi bi-info-circle"></i></button></div>
             <div class="card-body">
-              <p class="small text-body-secondary">For a logger we do not support, or one that misbehaves: saves all the data it lets us read to a file you can send us. Takes about a minute.</p>
+              <p class="small text-body-secondary">For a logger we do not support, or one that misbehaves: saves all the data it lets us read to a file you can send us. Takes a few seconds, up to a minute if the device does not answer.</p>
               <div class="input-group mb-2">
                 <span class="input-group-text">Device</span>
                 <button type="button" class="btn btn-outline-secondary text-start" id="sv-dg-change" title="Choose the device (any USB device)">Select…</button>

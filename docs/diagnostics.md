@@ -33,11 +33,15 @@ Planned up front, one progress unit per request, so the progress bar moves evenl
 | 2 | Known areas (from the full scan in `register-map.md`): regs 0–28, 29–56, 256–345, 346–380, 504–511, 65520–65535 | 6 |
 | 3 | Probe sweep of regs 0–1023 in chunks of 8, skipping the known areas and reg 144 (the sample stream). 300 ms timeout, no retries | 105 |
 | 4 | Regs 0–28 and 29–56 again: shows which ones change (timers, raw values) | 2 |
+| 2a, 4a | A known block the device **refuses** (Modbus exception) is read again one register at a time, to find which ones it refuses. Not after a timeout: on a silent device each single read would cost seconds. The progress total grows by these reads | 28 per refused block on the tested unit (regs 29–56) |
+| 2b | In the first pass of a refused block: binary search for the longest read accepted from its start, and the longest up to its end (`limits`). Shows the firmware's rule: an end address, a count, or a boundary inside | ≤ 10 for 28 registers |
 | 5 | termio-log's reading, through the same calls the app uses: connect (info), clock, recording settings, live reading, thresholds, calibration, stored count, capacity | 8+ |
 | 6 | Up to 100 samples from index 1: read regs 13–14, seek to 1, stream batches (62 samples each on the tested unit), write regs 13–14 back | ~5 |
 
-**Duration:** about 35–40 s on the tested logger, almost all of it the probe sweep (each dead
-chunk waits 300 ms for a reply that never comes). A device that answers nothing takes about a minute.
+**Duration:** about 6 s on the tested logger (2026-12-07): it refuses unreadable addresses at
+once with exception 2, so the probe sweep takes under 2 s, and the 2 sample batches about 2 s.
+Reading regs 29–56 one by one (twice) adds about 1 s, the limit search a few hundred ms. A device that answers nothing takes about
+a minute: every probe chunk then waits its 300 ms timeout.
 
 ## File format
 
@@ -68,14 +72,16 @@ chunk waits 300 ms for a reply that never comes). A device that answers nothing 
     "linkVerdict": "ok",                    // ok | noReply | losesBytes | unreliable | null
     "termioLogConnects": true,
     "deviceType": "0310", "firmware": "011E",
-    "knownAreasRead": "6 / 6",
+    "knownAreasRead": "5 / 6",
+    "refusedRegisters": [],                 // refused on their own too, in a refused known block
+    "blockLimits": [{ "address": 29, "count": 28, "longestFromStart": 21, "longestToEnd": 1 }],
     "probeReadable": [],                    // start addresses of probe chunks that answered
     "samplesRead": 100, "samplesStored": 10443,
     "readIndexRestored": true,
     "failedSteps": 0
   },
   "data": {
-    "durationMs": 37120,
+    "durationMs": 6330,
     "linkTest": {
       "verdict": "ok",
       "steps": [{ "registers": 1, "expectedBytes": 7, "ok": 3, "attempts": 3, "avgMs": 41,
@@ -91,6 +97,11 @@ chunk waits 300 ms for a reply that never comes). A device that answers nothing 
     "registers": {
       "blocks": [
         { "address": 0, "count": 29, "pass": 1, "atMs": 640, "ok": true, "words": "0602 07EA 0C04 …" },
+        { "address": 29, "count": 28, "pass": 1, "atMs": 700, "ok": false,
+          "error": { "kind": "exception", "code": 2, "message": "…", "bytesReceived": 5 },
+          "oneByOne": [{ "address": 29, "count": 1, "atMs": 790, "ok": true, "words": "0200" }, "…"],
+          "limits": { "longestFromStart": 21, "longestToEnd": 1,   // illustrative numbers
+                      "tries": [{ "address": 29, "count": 14, "ok": true, "…": "…" }, "…"] } },
         { "address": 65520, "count": 16, "pass": 1, "atMs": 900, "ok": false,
           "error": { "kind": "timeout", "message": "No valid response after 2 attempt(s): …", "bytesReceived": 0 } }
       ],

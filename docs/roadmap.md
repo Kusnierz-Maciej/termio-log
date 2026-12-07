@@ -144,8 +144,12 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] **Diagnostics dump** (Service → Diagnostics, after v0.9.0): link test, all known register
       areas (twice for the changing ones), a probe sweep of 0–1023, termio-log's own reading, and
       up to 100 samples (read index restored), raw words first, as JSON (`docs/diagnostics.md`).
-      Works with no logger chosen: picks any HID device; non-loggers get no writes. ~35–40 s.
-      Not yet tried on hardware. CLI `diag` documented for later.
+      Works with no logger chosen: picks any HID device; non-loggers get no writes. A refused
+      known block is read one register at a time, and the longest reads it accepts are searched.
+      Tried on hardware (2026-12-07, temp-only, recording): 6–7 s, read index restored; regs
+      29–56 refused as a block (exception 2) though each reads alone; the limit search showed
+      multi-register reads there must end at reg 42 (`register-map.md`); dead areas refused at
+      once. CLI `diag` documented for later.
 
 ### Next
 - [x] Released **v0.3.0** (2026-12-06): first release with the web app, last with the TUI.

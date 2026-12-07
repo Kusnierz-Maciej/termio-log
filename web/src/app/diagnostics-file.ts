@@ -53,6 +53,10 @@ export interface DiagnosticsSummary {
   deviceType: string | null;
   firmware: string | null;
   knownAreasRead: string;
+  /** Registers of refused known blocks that were refused on their own too. */
+  refusedRegisters: number[];
+  /** Refused known blocks and the longest reads accepted inside them. */
+  blockLimits: { address: number; count: number; longestFromStart: number; longestToEnd: number }[];
   probeReadable: number[];
   samplesRead: number;
   samplesStored: number | null;
@@ -82,6 +86,12 @@ export function summarise(data: DiagnosticsData): DiagnosticsSummary {
     deviceType: value ? hex4(value.deviceType) : null,
     firmware: value ? hex4(value.firmwareVersion) : null,
     knownAreasRead: `${firstPass.filter((b) => b.ok).length} / ${firstPass.length}`,
+    blockLimits: firstPass
+      .filter((b) => b.limits)
+      .map((b) => ({ address: b.address, count: b.count, longestFromStart: b.limits!.longestFromStart, longestToEnd: b.limits!.longestToEnd })),
+    refusedRegisters: [
+      ...new Set(firstPass.flatMap((b) => (b.oneByOne ?? []).filter((r) => !r.ok).map((r) => r.address))),
+    ],
     probeReadable: data.registers.probe.results.filter((r) => r.ok).map((r) => r.address),
     samplesRead: data.samples.decoded.length,
     samplesStored: data.samples.stored ?? null,
@@ -102,6 +112,13 @@ export function summaryText(s: DiagnosticsSummary, durationMs: number): string {
     `Link test: ${s.linkVerdict ?? 'could not run'}.`,
     `termio-log can talk to it: ${s.termioLogConnects ? `yes (device type ${s.deviceType}, firmware ${s.firmware})` : 'no'}.`,
     `Known register areas read: ${s.knownAreasRead}.`,
+    ...(s.refusedRegisters.length ? [`Registers refused one by one: ${s.refusedRegisters.join(', ')}.`] : []),
+    ...s.blockLimits.map(
+      (l) =>
+        `Regs ${l.address}–${l.address + l.count - 1} refused as a block; longest accepted reads: ` +
+        `${l.longestFromStart} from ${l.address} (to ${l.address + l.longestFromStart - 1}), ` +
+        `${l.longestToEnd} up to ${l.address + l.count - 1} (from ${l.address + l.count - l.longestToEnd}).`,
+    ),
     `Probe sweep: ${s.probeReadable.length ? `readable at ${s.probeReadable.join(', ')}` : 'nothing else readable'}.`,
     s.samplesStored === null
       ? 'Samples: not read.'
