@@ -161,6 +161,13 @@ export class Session extends EventTarget {
     });
   }
 
+  /** Take the logger's identity again, e.g. after its name was changed. */
+  refreshInfo() {
+    if (!this.device) return;
+    this.info = this.device.info;
+    this.emit('state');
+  }
+
   /** The chosen logger, if any (not in Demo). */
   get hidDevice(): HIDDevice | null {
     return this.hid;

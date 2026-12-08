@@ -1,10 +1,156 @@
 <script setup lang="ts">
-import PagePlaceholder from '../components/PagePlaceholder.vue';
+// Name, clock and identity, plus a settings backup. The name is an edit (Apply); the clock
+// buttons act straight away.
+import { BButton, BFormInput, BFormText, BInputGroup } from 'bootstrap-vue-next';
+import { computed, onActivated, onDeactivated, onUnmounted, shallowRef } from 'vue';
+import { formatRevision } from '../app/csv';
+import { readSettingsBackup } from '../app/settings-backup';
+import BusyButton from '../components/BusyButton.vue';
+import ClockStatus from '../components/ClockStatus.vue';
+import InfoItem from '../components/InfoItem.vue';
+import InfoList from '../components/InfoList.vue';
+import Panel from '../components/Panel.vue';
+import { useLoggerActions } from '../composables/actions';
+import { toast } from '../composables/notify';
 import { usePage } from '../composables/page';
+import { useSession } from '../composables/session';
+import { saveFile } from '../files';
+import { fileStamp } from '../format';
+import { NameBytes, nameByteCount } from '../hal/codec';
+import type { DeviceInfo } from '../hal/models';
+import { formatDate, formatDateTime, naiveNow, parseNaive, toInputValue } from '../hal/time';
 
-usePage();
+const { session } = useSession();
+const actions = useLoggerActions();
+
+/** The name as read from the logger; null before the first read. */
+const loadedName = shallowRef<string | null>(null);
+const name = shallowRef('');
+const info = shallowRef<DeviceInfo | null>(null);
+/** Logger clock minus this computer's, in ms; the shown clocks tick without asking the logger. */
+const drift = shallowRef<number | null>(null);
+const now = shallowRef(naiveNow());
+const setTo = shallowRef('');
+
+const dirty = computed(() => loadedName.value !== null && name.value !== loadedName.value);
+const nameBytes = computed(() => nameByteCount(name.value));
+const tooLong = computed(() => nameBytes.value > NameBytes);
+
+async function load() {
+  const r = await session.run(async (d) => ({ name: await d.readName(), clock: await d.readClock(), info: d.info }));
+  now.value = naiveNow();
+  drift.value = r.clock.getTime() - now.value.getTime();
+  loadedName.value = r.name;
+  name.value = r.name;
+  info.value = r.info;
+  if (!setTo.value) setTo.value = toInputValue(now.value);
+}
+
+function revert() {
+  if (loadedName.value !== null) name.value = loadedName.value;
+}
+
+usePage({ load, dirty, revert });
+
+// The clocks tick every second while the page is shown.
+let timer: ReturnType<typeof setInterval> | undefined;
+const stopTicking = () => clearInterval(timer);
+onActivated(() => {
+  stopTicking();
+  timer = setInterval(() => (now.value = naiveNow()), 1000);
+});
+onDeactivated(stopTicking);
+onUnmounted(stopTicking);
+
+async function apply() {
+  if (!dirty.value) return;
+  const value = name.value;
+  if (nameByteCount(value) > NameBytes)
+    throw new RangeError(`The name is too long: the logger keeps ${NameBytes} bytes (letters like ą or ł take two).`);
+  await session.run((d) => d.setName(value));
+  session.refreshInfo(); // the top bar shows the name
+  await load();
+  toast('Name saved.', 'success');
+}
+
+async function syncClock() {
+  await actions.syncClock();
+  await load();
+}
+
+async function setClock() {
+  const value = parseNaive(setTo.value);
+  if (!value) throw new RangeError('Choose the date and time to set.');
+  await session.run((d) => d.setClock(value));
+  await load();
+  toast(`Clock set to ${formatDateTime(value)}.`, 'success');
+}
+
+async function backup() {
+  const data = await session.run(readSettingsBackup);
+  if (await saveFile(`termiolog-${data.info.serialNumber}-settings-${fileStamp()}.json`, JSON.stringify(data, null, 2), 'application/json', 'JSON file'))
+    toast('Settings backup saved.', 'success');
+}
+
+const activated = computed(() => {
+  const i = info.value;
+  if (!i) return '–';
+  return i.isActivated ? (i.activationDate ? formatDate(i.activationDate) : 'yes') : 'no';
+});
 </script>
 
 <template>
-  <PagePlaceholder title="Device" />
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <Panel title="Name" class="h-100">
+        <BFormInput v-model="name" :state="tooLong ? false : null" autocomplete="off" aria-label="Logger name" />
+        <BFormText :text-variant="tooLong ? 'danger' : undefined">{{ nameBytes }} of {{ NameBytes }} bytes (letters like ą or ł take two)</BFormText>
+        <div class="d-flex gap-2 mt-3">
+          <BusyButton variant="primary" :disabled="!dirty" :action="apply">Apply</BusyButton>
+          <BButton variant="outline-secondary" :disabled="!dirty" @click="revert">Revert</BButton>
+        </div>
+      </Panel>
+    </div>
+    <div class="col-lg-6">
+      <Panel title="Clock" class="h-100">
+        <InfoList>
+          <InfoItem label="Logger">
+            <!-- Icon after the time, so the logger and computer times line up. -->
+            <ClockStatus
+              v-if="drift !== null"
+              class="font-monospace"
+              :text="formatDateTime(new Date(now.getTime() + drift))"
+              :drift-seconds="drift / 1000"
+              icon-after
+            /><template v-else>–</template>
+          </InfoItem>
+          <InfoItem label="This computer" mono>{{ formatDateTime(now) }}</InfoItem>
+        </InfoList>
+        <BusyButton variant="outline-primary" class="my-3" :action="syncClock"><i class="bi bi-clock"></i> Sync to this computer</BusyButton>
+        <BInputGroup>
+          <BFormInput v-model="setTo" type="datetime-local" step="1" aria-label="Date and time to set" />
+          <template #append><BusyButton variant="outline-secondary" :action="setClock">Set clock</BusyButton></template>
+        </BInputGroup>
+      </Panel>
+    </div>
+    <div class="col-12">
+      <Panel title="Identity">
+        <InfoList>
+          <InfoItem mono label="Serial">{{ info?.serialNumber ?? '–' }}</InfoItem>
+          <!-- As the vendor app shows them: model 0x0310 as "0310", reg 22 = 286 (0x011E) as "1:30". -->
+          <InfoItem mono label="Model">{{ info ? info.deviceType.toString(16).toUpperCase().padStart(4, '0') : '–' }}</InfoItem>
+          <InfoItem mono label="Hardware revision">{{ info ? formatRevision(info.firmwareVersion) : '–' }}</InfoItem>
+          <InfoItem mono label="Produced">{{ info?.productionDate ? formatDate(info.productionDate) : '–' }}</InfoItem>
+          <InfoItem mono label="Activated">{{ activated }}</InfoItem>
+          <InfoItem mono label="Sensors">{{ info ? (info.hasHumidity ? 'temperature and humidity' : 'temperature only') : '–' }}</InfoItem>
+        </InfoList>
+      </Panel>
+    </div>
+    <div class="col-12">
+      <Panel title="Settings backup">
+        <p class="mb-2">Saves every setting and the raw configuration registers to a JSON file, so you have a record before changing anything.</p>
+        <BusyButton variant="outline-secondary" :action="backup"><i class="bi bi-filetype-json"></i> Save settings backup</BusyButton>
+      </Panel>
+    </div>
+  </div>
 </template>
