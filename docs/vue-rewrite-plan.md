@@ -16,6 +16,7 @@ reusable components. `main` stays the release branch; this branch merges back on
 
 | Topic | Choice |
 |---|---|
+| Styling | Stock Bootstrap and the libraries' own CSS, as they come. Not attached to the old look; no custom CSS, so library upgrades keep looking right. Only real gaps (missing spaces, broken spacing) are fixed, with utility classes. |
 | Components | BootstrapVueNext over stock `bootstrap.min.css` (no theme, no Sass): `BModal`, `useToast`, `BPopover`, `BDropdown`, `BNav`, `BCard`, `BBadge`, `BAlert`, `BSpinner`, form controls, `BTable`. Imported per component. Its own `bootstrap-vue-next.css` is imported too: layout and transitions of its components (toast fade, close-button margins, modal stacking), no colours. |
 | State | Plain composables around shared reactive state; no Pinia. |
 | Session | `app/session.ts` stays framework-free; `useSession()` mirrors its `state` / `live` events into refs. |
@@ -46,8 +47,12 @@ reference, unused, until phase 5 (`ui/charts.ts` is reused as is).
 ## Reusable pieces
 
 - **Layout:** `AppShell`, `TopBar`, `StatusStrip`, `SideNav`, `NotConnectedPanel`.
-- **Widgets:** `IconText`, `ToneText`, `ReadingValue`, `BatteryStatus`, `AlarmStatus`,
-  `RecordingStatus`, `ClockStatus`, `YesNo`, `BusyButton`, `DemoButton`, `HelpPopover`.
+- **Widgets:** `IconText`, `ReadingDisplay`, `BatteryStatus`, `AlarmStatus`, `RecordingStatus`,
+  `ClockStatus`, `YesNo`, `BusyButton` (BButton `loading` with its own label), `DemoButton`,
+  `HelpPopover` (BPopover, help as markup in a slot), `Panel` (card with title, help and header
+  actions), `InfoList` / `InfoItem` (label / value rows), `StatusItem`, `SeriesToggles`.
+- **Charts:** `TimeChart` and `OverviewChart` own the canvas (make, remake when humidity changes,
+  destroy) around `ui/charts.ts`; pages feed data through the exposed Chart.js instance.
 - **Composables:** `useSession`, `useShell` (connect / demo / disconnect, status values, polling,
   error reporting, page hooks, unsaved-edits guard), `usePage` (a page's `load` / `refresh` /
   `dirty` / `revert` hooks), `useTheme`, `notify.ts` (`ask` / `askWithInput` / `info` / `error` /
@@ -68,7 +73,9 @@ Each phase builds, typechecks and passes the tests.
    Result: done, pages are placeholders. Old `#live` links are rewritten to `#/live`. The status
    widgets it needed (`IconText`, `AlarmStatus`, `BatteryStatus`, `RecordingStatus`, `StatusItem`,
    `DemoButton`) came with it. 1,355.9 kB (gzip 568 kB).
-3. **Shared widgets** with component tests.
+3. **Shared widgets** with component tests. Result: done. Styling: library look as is; only real
+   gaps fixed, with utility classes (user's call, 2026-12-08). Found on the way: BFormCheckbox
+   sets `undefined` when unticked unless given `unchecked-value`.
 4. **Pages, simplest first:** Overview → Device → Recording → Service → Live → Data. Before each
    one, list the old page's behaviour (guards, busy skipping, zoom kept across refreshes, …) and
    check it off afterwards.
@@ -80,7 +87,7 @@ Each phase builds, typechecks and passes the tests.
 
 - [x] 1. Scaffolding
 - [x] 2. Shell
-- [ ] 3. Shared widgets
+- [x] 3. Shared widgets
 - [ ] 4. Pages: Overview · Device · Recording · Service · Live · Data
 - [ ] 5. Cleanup
 - [ ] 6. Verification
