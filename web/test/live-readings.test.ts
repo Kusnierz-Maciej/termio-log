@@ -52,6 +52,8 @@ describe('threshold form', () => {
     expect(tidyField('-1')).toBe('-1.0');
     expect(tidyField('2.26')).toBe('2.3');
     expect(tidyField('abc')).toBe('abc');
+    expect(tidyField('-0,26')).toBe('-0.3'); // a decimal comma, as typed on Polish keyboards
+    expect(stepField('0,5', 1, { min: -100, max: 300 })).toBe('0.6');
     expect(stepField('0.0', 1, { min: -100, max: 300 })).toBe('0.1');
     expect(stepField('', -1, { min: -100, max: 300 })).toBe('-0.1');
     expect(stepField('100.0', 1, { min: 0, max: 100 })).toBe('100.0');
@@ -68,6 +70,7 @@ describe('threshold form', () => {
   it('Apply: both temperatures needed, numbers only; humidity kept on temperature-only models', () => {
     expect(thresholdsToWrite(['-1.0', '8.0', '', ''], t, false)).toEqual({ tempMin: -1, tempMax: 8, humMin: 30, humMax: 70 });
     expect(thresholdsToWrite(['-1.0', '8.0', '40.0', ''], t, true)).toEqual({ tempMin: -1, tempMax: 8, humMin: 40, humMax: null });
+    expect(thresholdsToWrite(['-0,5', '8,0', '', ''], t, false)).toMatchObject({ tempMin: -0.5, tempMax: 8 });
     expect(() => thresholdsToWrite(['', '8.0', '', ''], t, false)).toThrow('Give both temperature thresholds.');
     expect(() => thresholdsToWrite(['1', '8', 'x', ''], t, true)).toThrow('The thresholds must be numbers.');
   });

@@ -69,14 +69,17 @@ export const FieldLimits = [
   { min: ThresholdLimits.HumMin, max: ThresholdLimits.HumMax },
 ] as const;
 
-/** A typed number to one decimal (-1 → -1.0); anything else as it is. */
+/** A typed threshold as a number: a decimal comma counts as a point (-0,5 = -0.5); NaN if not a number. */
+export const fieldNumber = (text: string) => Number(text.trim().replace(',', '.'));
+
+/** A typed number to one decimal (-1 → -1.0, 0,25 → 0.3); anything else as it is. */
 export function tidyField(text: string): string {
-  return text.trim() !== '' && !Number.isNaN(Number(text)) ? fmt1(Math.round(Number(text) * 10) / 10) : text;
+  return text.trim() !== '' && !Number.isNaN(fieldNumber(text)) ? fmt1(Math.round(fieldNumber(text) * 10) / 10) : text;
 }
 
 /** − and +: 0.1 down or up (empty counts as 0), within the limits; unchanged when not a number. */
 export function stepField(text: string, direction: -1 | 1, limits: { min: number; max: number }): string {
-  const v = text.trim() === '' ? 0 : Number(text);
+  const v = text.trim() === '' ? 0 : fieldNumber(text);
   if (Number.isNaN(v)) return text;
   return fmt1(Math.min(limits.max, Math.max(limits.min, Math.round(v * 10 + direction) / 10)));
 }
@@ -90,7 +93,7 @@ export function thresholdsDirty(f: ThresholdFields, t: Thresholds | null, hasHum
 
 /** What Apply writes; RangeError for a missing temperature threshold or a non-number. */
 export function thresholdsToWrite(f: ThresholdFields, current: Thresholds, hasHumidity: boolean): Thresholds {
-  const values = f.map((v) => (v.trim() === '' ? null : Number(v)));
+  const values = f.map((v) => (v.trim() === '' ? null : fieldNumber(v)));
   if (values[0] === null || values[1] === null) throw new RangeError('Give both temperature thresholds.');
   if (values.some((v) => v !== null && Number.isNaN(v))) throw new RangeError('The thresholds must be numbers.');
   return {

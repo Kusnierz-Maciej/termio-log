@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // A number field with − and + on either side: 0.1 down or up within min and max. A typed number
-// is tidied to one decimal when the field is left (-1 → -1.0), by BFormInput's lazy formatter.
+// is tidied to one decimal when the field is left (-1 → -1.0, a decimal comma becomes a point),
+// by BFormInput's lazy formatter. A text field with a decimal keypad rather than type="number":
+// − and + do the stepping, so the browser's own up/down arrows would only repeat them.
 import { BButton, BFormInput, BInputGroup } from 'bootstrap-vue-next';
 import { stepField, tidyField } from '../app/live-readings';
 
@@ -16,10 +18,8 @@ const value = defineModel<string>({ required: true });
     <BFormInput
       :id="id"
       :model-value="value"
-      type="number"
-      step="0.1"
-      :min="min"
-      :max="max"
+      inputmode="decimal"
+      autocomplete="off"
       class="text-end font-monospace"
       :disabled="disabled"
       :formatter="tidyField"
