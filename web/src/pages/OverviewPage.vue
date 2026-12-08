@@ -1,10 +1,125 @@
 <script setup lang="ts">
-import PagePlaceholder from '../components/PagePlaceholder.vue';
+// Everything at a glance plus the everyday actions. Refreshes every second.
+import { BProgress } from 'bootstrap-vue-next';
+import { computed, shallowRef } from 'vue';
+import AlarmStatus from '../components/AlarmStatus.vue';
+import BatteryStatus from '../components/BatteryStatus.vue';
+import BusyButton from '../components/BusyButton.vue';
+import ClockStatus from '../components/ClockStatus.vue';
+import InfoItem from '../components/InfoItem.vue';
+import InfoList from '../components/InfoList.vue';
+import Panel from '../components/Panel.vue';
+import ReadingDisplay from '../components/ReadingDisplay.vue';
+import RecordingButtons from '../components/RecordingButtons.vue';
+import RecordingStatus from '../components/RecordingStatus.vue';
+import { useLoggerActions } from '../composables/actions';
 import { usePage } from '../composables/page';
+import { useSession } from '../composables/session';
+import { modeText } from '../format';
+import { type CaptureEstimate, isContinuous, type LoggingConfig, StartMode } from '../hal/models';
+import { formatDateTime, formatDuration, formatTimeSpan, naiveNow } from '../hal/time';
 
-usePage();
+interface Snapshot {
+  config: LoggingConfig;
+  stored: number;
+  clock: Date;
+  estimate: CaptureEstimate;
+  /** This computer's (naive) time when the clock was read. */
+  now: Date;
+}
+
+const { session, live } = useSession();
+const data = shallowRef<Snapshot | null>(null);
+
+async function load() {
+  await session.readLive();
+  const snap = await session.run(async (d) => {
+    const config = await d.readLoggingConfig();
+    const thresholds = await d.readThresholds();
+    const stored = await d.readStoredSampleCount();
+    const clock = await d.readClock();
+    return { config, thresholds, stored, clock, estimate: d.estimateCapture(config, stored), now: naiveNow() };
+  });
+  shell.thresholds.value = snap.thresholds;
+  data.value = snap;
+}
+
+const shell = usePage({ load, refresh: load });
+const { thresholds } = shell;
+const actions = useLoggerActions();
+/** Read again after an action (errors reported, e.g. when the logger was unplugged meanwhile). */
+const reload = () => void shell.guard(load());
+
+const drift = computed(() => (data.value ? (data.value.clock.getTime() - data.value.now.getTime()) / 1000 : 0));
+
+const recordingDetail = computed(() => {
+  const c = data.value?.config;
+  if (!c?.isLogging) return '';
+  return `${c.scheduledStart ? ` since ${formatDateTime(c.scheduledStart, false)}` : ''}, every ${formatTimeSpan(c.intervalSeconds)}`;
+});
+
+const mode = computed(() => {
+  const d = data.value;
+  if (!d) return '–';
+  const { config: c, now } = d;
+  const at = c.scheduledStart;
+  return (
+    modeText(c.startMode) +
+    (c.startMode === StartMode.Scheduled && !c.isLogging && at ? ` at ${formatDateTime(at)}${at < now ? ' (in the past)' : ''}` : '')
+  );
+});
+
+const fillPercent = computed(() => {
+  const d = data.value;
+  return d && d.estimate.maxSamples > 0 ? (100 * d.stored) / d.estimate.maxSamples : 0;
+});
+
+const ends = computed(() => {
+  const d = data.value;
+  if (!d) return '–';
+  const e = d.estimate;
+  if (isContinuous(e)) return 'overwrites the oldest samples';
+  if (d.config.isLogging && e.estimatedEnd) return `stops around ${formatDateTime(e.estimatedEnd, false)}`;
+  return `stops after ${formatDuration(e.fullDurationSeconds)} of recording`;
+});
 </script>
 
 <template>
-  <PagePlaceholder title="Overview" />
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <Panel title="Now" class="h-100">
+        <ReadingDisplay :reading="live" :thresholds="thresholds" />
+        <InfoList class="mt-3">
+          <InfoItem label="Alarms"><AlarmStatus v-if="live" class="font-monospace" :reading="live" /><template v-else>–</template></InfoItem>
+          <InfoItem label="Battery"><BatteryStatus v-if="live" class="font-monospace" :percent="live.batteryPercent" /><template v-else>–</template></InfoItem>
+          <InfoItem label="Clock">
+            <ClockStatus v-if="data" class="font-monospace" :text="formatDateTime(data.clock)" :drift-seconds="drift" /><template v-else>–</template>
+          </InfoItem>
+        </InfoList>
+      </Panel>
+    </div>
+    <div class="col-lg-6">
+      <Panel title="Recording" class="h-100">
+        <InfoList>
+          <InfoItem label="Recording">
+            <RecordingStatus v-if="data" :recording="data.config.isLogging" :detail="recordingDetail" /><template v-else>–</template>
+          </InfoItem>
+          <InfoItem label="Start mode">{{ mode }}</InfoItem>
+          <InfoItem label="Stored">
+            <template v-if="data"
+              >{{ data.stored.toLocaleString('en') }} of {{ data.estimate.maxSamples.toLocaleString('en') }} samples ({{ fillPercent.toFixed(1) }} %)</template
+            >
+            <template v-else>–</template>
+          </InfoItem>
+          <InfoItem label="Memory"><BProgress :value="fillPercent" :max="100" class="mt-1" /></InfoItem>
+          <InfoItem label="Memory full">{{ ends }}</InfoItem>
+        </InfoList>
+      </Panel>
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <RecordingButtons :config="data?.config ?? null" @done="reload" />
+    <BusyButton variant="outline-secondary" :action="actions.syncClock" @done="reload"><i class="bi bi-clock"></i> Sync clock</BusyButton>
+    <BusyButton variant="outline-secondary" :action="actions.resetAlarms" @done="reload"><i class="bi bi-bell-slash"></i> Reset alarms</BusyButton>
+  </div>
 </template>
