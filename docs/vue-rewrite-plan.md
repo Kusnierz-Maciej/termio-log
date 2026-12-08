@@ -88,6 +88,6 @@ Each phase builds, typechecks and passes the tests.
 - [x] 1. Scaffolding
 - [x] 2. Shell
 - [x] 3. Shared widgets
-- [ ] 4. Pages: Overview ✓ · Device ✓ · Recording ✓ · Service ✓ · Live · Data
+- [ ] 4. Pages: Overview ✓ · Device ✓ · Recording ✓ · Service ✓ · Live ✓ · Data
 - [ ] 5. Cleanup
 - [ ] 6. Verification

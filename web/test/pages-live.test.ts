@@ -1,0 +1,140 @@
+// @vitest-environment happy-dom
+// The Live page on the Demo logger: the reading, a chart point per new measurement, the threshold
+// form (steps, unsaved-edit guard, Apply), Clear, and Open in Data. Chart.js is stood in for (no
+// canvas in happy-dom): a chart here is its data and x range.
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, type Router } from 'vue-router';
+
+interface FakeChart {
+  data: { datasets: { data: { x: number; y: number }[] }[] };
+  options: { scales: { x: { min?: number; max?: number } } };
+  update(): void;
+  resetZoom(): void;
+}
+const charts = vi.hoisted(() => ({ last: null as FakeChart | null, thresholdLines: [] as unknown[] }));
+vi.mock('../src/ui/charts', () => ({
+  createTimeChart: (_c: HTMLCanvasElement, o: { humidity: boolean }) =>
+    (charts.last = {
+      data: { datasets: o.humidity ? [{ data: [] }, { data: [] }] : [{ data: [] }] },
+      options: { scales: { x: {} } },
+      update() {},
+      resetZoom() {},
+    }),
+  destroyChart: () => {},
+  createOverview: () => ({ sync() {}, destroy() {} }),
+  setSeriesShown: () => {},
+  setThresholdLines: (_c: unknown, t: unknown) => charts.thresholdLines.push(t),
+  applyThemeToAll: () => {},
+}));
+
+import App from '../src/App.vue';
+import { activeDialog, dialogClosed } from '../src/composables/notify';
+import { resetSessionForTests, useSession } from '../src/composables/session';
+import { resetShellForTests, useShell } from '../src/composables/shell';
+import { createAppRouter } from '../src/router';
+
+let wrapper: VueWrapper | null = null;
+
+async function openLive(): Promise<{ w: VueWrapper; router: Router }> {
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/live');
+  wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body });
+  await router.isReady();
+  await useShell().demo('temp-hum');
+  await vi.waitFor(() => expect(field(wrapper!, 'lv-tmin').element.value).toBe('0.0'));
+  return { w: wrapper, router };
+}
+
+const field = (w: VueWrapper, id: string) => w.get<HTMLInputElement>(`#${id}`);
+const button = (w: VueWrapper, text: string) => w.findAll('button').find((b) => b.text().trim() === text)!;
+const row = (w: VueWrapper, label: string) => w.findAll('dt').find((d) => d.text() === label)!.element.nextElementSibling!.textContent!.trim();
+const badge = (w: VueWrapper) => w.get('.nav-link.active').text().includes('modified');
+const points = () => charts.last!.data.datasets[0].data;
+
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+  resetShellForTests();
+  resetSessionForTests();
+  while (activeDialog.value) dialogClosed({ button: null, value: '' });
+  document.body.innerHTML = '';
+  localStorage.clear();
+});
+
+describe('Live', () => {
+  it('the reading, with one chart point for the measurement so far', async () => {
+    const { w } = await openLive();
+    await vi.waitFor(() => expect(row(w, 'Min')).toMatch(/°C$/));
+    expect(row(w, 'Humidity min')).toMatch(/%RH$/);
+    expect(row(w, 'Updated')).toMatch(/^\d\d:\d\d:\d\d$/);
+    expect(points()).toHaveLength(1);
+    expect(charts.last!.data.datasets[1].data).toHaveLength(1);
+    // A fixed span (10 min by default) ends now.
+    const x = charts.last!.options.scales.x;
+    expect(x.max! - x.min!).toBe(600_000);
+  });
+
+  it('thresholds: − / + step by 0.1, the page shows unsaved, Apply writes them', async () => {
+    const { w } = await openLive();
+    await w.findAll('[aria-label="0.1 higher"]')[1].trigger('click');
+    expect(field(w, 'lv-tmax').element.value).toBe('10.1');
+    expect(badge(w)).toBe(true);
+    await button(w, 'Apply').trigger('click');
+    await vi.waitFor(() => expect(badge(w)).toBe(false));
+    expect((await useSession().session.run((d) => d.readThresholds())).tempMax).toBeCloseTo(10.1);
+    expect(useShell().thresholds.value?.tempMax).toBeCloseTo(10.1); // the status strip's tones follow
+  });
+
+  it('thresholds: leaving with edits asks; Leave drops them', async () => {
+    const { w, router } = await openLive();
+    await w.findAll('[aria-label="0.1 lower"]')[0].trigger('click');
+    void router.push('/overview');
+    await vi.waitFor(() => expect(activeDialog.value?.title).toBe('Unsaved changes'));
+    const i = activeDialog.value!.buttons.findIndex((b) => /leave/i.test(b.label));
+    dialogClosed({ button: i, value: '' });
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('overview'));
+  });
+
+  it('thresholds: locked while recording', async () => {
+    const { w, router } = await openLive();
+    await useSession().session.run((d) => d.startLoggingNow());
+    await router.push('/overview');
+    await router.push('/live');
+    await vi.waitFor(() => expect(w.text()).toContain('Recording is running: stop it to change the thresholds'));
+    expect(field(w, 'lv-tmin').attributes('disabled')).toBeDefined();
+    expect(button(w, 'Apply').attributes('disabled')).toBeDefined();
+  });
+
+  it('Clear forgets the readings; Open in Data without readings says so', async () => {
+    const { w, router } = await openLive();
+    await vi.waitFor(() => expect(points()).toHaveLength(1));
+    await button(w, 'Clear').trigger('click');
+    expect(points()).toHaveLength(0);
+    expect(row(w, 'Min')).toBe('–');
+    await button(w, 'Open in Data').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe('live');
+  });
+
+  it('Open in Data hands the readings over and shows the Data page', async () => {
+    const { w, router } = await openLive();
+    await vi.waitFor(() => expect(points()).toHaveLength(1));
+    await button(w, 'Open in Data').trigger('click');
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('data'));
+    const loaded = useShell().lastSamples.value!;
+    expect(loaded.source).toBe('live');
+    expect(loaded.samples).toHaveLength(1);
+    expect(loaded.meta.loggerName).toBe('DEMO');
+  });
+
+  it('the threshold lines follow the switch, which is remembered', async () => {
+    const { w } = await openLive();
+    const before = charts.thresholdLines.length;
+    await w.findAll('label').find((l) => l.text().includes('Thresholds'))!.trigger('click');
+    await flushPromises();
+    expect(charts.thresholdLines.length).toBeGreaterThan(before);
+    expect(charts.thresholdLines.at(-1)).toMatchObject({ tempMin: 0, tempMax: 10 });
+    expect(localStorage.getItem('termiolog.thresholds')).toBe('on');
+  });
+});

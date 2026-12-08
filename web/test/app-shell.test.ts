@@ -5,6 +5,17 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 import { createMemoryHistory, type Router } from 'vue-router';
+
+// Pages with charts (Live) are shown too: Chart.js is stood in for, as happy-dom has no canvas.
+vi.mock('../src/ui/charts', async (original) => ({
+  ...(await original<typeof import('../src/ui/charts')>()),
+  createTimeChart: () => ({ data: { datasets: [{ data: [] }] }, options: { scales: { x: {} } }, update() {}, resetZoom() {} }),
+  createOverview: () => ({ sync() {}, destroy() {} }),
+  destroyChart: () => {},
+  setSeriesShown: () => {},
+  setThresholdLines: () => {},
+}));
+
 import App from '../src/App.vue';
 import { activeDialog, dialogClosed } from '../src/composables/notify';
 import { resetSessionForTests, useSession } from '../src/composables/session';

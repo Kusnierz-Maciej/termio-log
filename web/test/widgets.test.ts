@@ -158,6 +158,21 @@ describe('layout widgets', () => {
     await w.findAll('input')[1].setValue(false);
     expect(w.emitted('update:hum')?.[0]).toEqual([false]);
   });
+
+  it('SeriesToggles: turning off the last of temperature and humidity turns the other on', async () => {
+    const w = mount(SeriesToggles, {
+      props: {
+        hasHumidity: true,
+        temp: true,
+        hum: false,
+        'onUpdate:temp': (v: boolean) => w.setProps({ temp: v }),
+        'onUpdate:hum': (v: boolean) => w.setProps({ hum: v }),
+      },
+    });
+    await w.findAll('input')[0].setValue(false);
+    expect(w.emitted('update:temp')?.at(-1)).toEqual([false]);
+    expect(w.emitted('update:hum')?.at(-1)).toEqual([true]);
+  });
 });
 
 describe('BusyButton', () => {
