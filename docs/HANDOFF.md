@@ -6,7 +6,7 @@ Date: 2026-12-06. Read this first, then `docs/roadmap.md`.
 
 Reviving a Termoprodukt **Logger** temperature datalogger (obsolete Windows-only software).
 The protocol was reverse-engineered and verified against the live device. Two apps share it:
-the .NET 10 CLI (`termiolog`) and the web app in `web/` (TypeScript over WebHID, https://termio-log.kusnierz.pl). Reads, writes,
+the .NET 10 CLI (`termiolog`) and the web app in `web/` (Vue 3 + TypeScript over WebHID, https://termio-log.kusnierz.pl; layout in `docs/development.md`). Reads, writes,
 download and calibration are verified on real hardware (macOS); Windows builds are untested.
 
 ## The one big thing that was figured out

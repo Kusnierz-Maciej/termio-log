@@ -15,8 +15,8 @@ interface FakeChart {
   zoomScale(axis: string, r: { min: number; max: number }): void;
 }
 const fake = vi.hoisted(() => ({ chart: null as FakeChart | null, markers: [] as unknown[], files: [] as { name: string; text: string }[] }));
-vi.mock('../src/ui/charts', async (original) => ({
-  ...(await original<typeof import('../src/ui/charts')>()),
+vi.mock('../src/charts', async (original) => ({
+  ...(await original<typeof import('../src/charts')>()),
   createTimeChart: (_c: HTMLCanvasElement, o: { humidity: boolean; onZoom?: () => void }) => {
     const chart: FakeChart = {
       data: { datasets: o.humidity ? [{ data: [] }, { data: [] }] : [{ data: [] }] },

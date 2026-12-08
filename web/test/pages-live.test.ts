@@ -14,7 +14,7 @@ interface FakeChart {
   resetZoom(): void;
 }
 const charts = vi.hoisted(() => ({ last: null as FakeChart | null, thresholdLines: [] as unknown[] }));
-vi.mock('../src/ui/charts', () => ({
+vi.mock('../src/charts', () => ({
   createTimeChart: (_c: HTMLCanvasElement, o: { humidity: boolean }) =>
     (charts.last = {
       data: { datasets: o.humidity ? [{ data: [] }, { data: [] }] : [{ data: [] }] },

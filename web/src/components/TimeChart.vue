@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// A line chart over time (ui/charts.ts: Chart.js with drag-to-zoom) with the shown range written
+// A line chart over time (charts.ts: Chart.js with drag-to-zoom) with the shown range written
 // above it and the #controls slot beside that (e.g. <SeriesToggles>). This component owns the
 // canvas: it makes the chart, makes it again when humidity comes or goes, and destroys it. The
 // page feeds data through the exposed Chart.js instance (`chart`).
 import type { Chart } from 'chart.js';
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
-import { createTimeChart, destroyChart } from '../ui/charts';
+import { createTimeChart, destroyChart } from '../charts';
 
 const { humidity, decimate = false, height = 260 } = defineProps<{
   humidity: boolean;

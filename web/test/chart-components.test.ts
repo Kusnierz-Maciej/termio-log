@@ -10,7 +10,7 @@ const charts = vi.hoisted(() => ({
   overviews: { made: 0, synced: 0, destroyed: 0 },
 }));
 
-vi.mock('../src/ui/charts', () => ({
+vi.mock('../src/charts', () => ({
   createTimeChart: (_canvas: HTMLCanvasElement, opts: { humidity: boolean; window?: HTMLElement; onZoom?: () => void }) => {
     charts.made.push(opts);
     return { id: charts.made.length };

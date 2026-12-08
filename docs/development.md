@@ -28,16 +28,38 @@ Use `-r osx-x64` for Intel Macs.
 
 ## Web app
 
-The web code is TypeScript (Vite, Bootstrap, Chart.js). Its HAL is a port of the C# one; both
-test suites read the same protocol vectors from `testdata/protocol-vectors.json`.
+The web app is Vue 3 (Composition API, `<script setup>`) with BootstrapVueNext, Chart.js and
+Vite, built into a single `dist/index.html`. Its HAL is a port of the C# one; both test suites
+read the same protocol vectors from `testdata/protocol-vectors.json`.
 
 ```sh
 cd web
 npm install
-npm run dev    # http://localhost:5173 (WebHID accepts localhost as secure)
+npm run dev        # http://localhost:5173 (WebHID accepts localhost as secure)
 npm test
-npm run build  # dist/index.html
+npm run typecheck  # vue-tsc
+npm run build      # typecheck, then dist/index.html
 ```
+
+Layout of `web/src`:
+
+- `hal/` (device, protocol, transports) and `app/` (session, CSV, the pages' rules as pure
+  functions) are plain TypeScript with no Vue in them, so they are tested without a browser.
+- `composables/`: shared state and behaviour (`useSession`, `useShell` for the status strip,
+  polling and unsaved-edit guards, `usePage` for a page's hooks, dialogs and toasts, theme).
+- `components/`: reusable pieces (panels, info lists, charts, buttons), with a folder per page
+  for that page's own parts.
+- `pages/`: one per route (`router.ts`, hash URLs such as `#/live`); `App.vue` is the frame.
+- `charts.ts` wraps Chart.js (zoom, overview box, annotations, theme colours).
+
+Styling is stock Bootstrap and BootstrapVueNext with no custom CSS, so library updates keep the
+page looking right; use the components' props and Bootstrap's utility classes for spacing.
+
+Tests use Vitest; component and page tests mount with `@vue/test-utils` on happy-dom and drive
+the Demo logger. happy-dom has no canvas, so those tests stand in for `charts.ts`.
+
+TypeScript stays on 6.x for now: `vue-tsc` (which checks the `.vue` files) does not run on
+TypeScript 7 yet. Move to 7 once Vue's language tools support it.
 
 ## Releases
 

@@ -19,7 +19,7 @@ import { toFont } from 'chart.js/helpers';
 import 'chartjs-adapter-luxon';
 import annotationPlugin from 'chartjs-plugin-annotation';
 import zoomPlugin from 'chartjs-plugin-zoom';
-import type { Thresholds } from '../hal/models';
+import type { Thresholds } from './hal/models';
 
 declare module 'chart.js' {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars

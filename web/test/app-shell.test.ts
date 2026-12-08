@@ -7,8 +7,8 @@ import { shallowRef } from 'vue';
 import { createMemoryHistory, type Router } from 'vue-router';
 
 // Pages with charts (Live) are shown too: Chart.js is stood in for, as happy-dom has no canvas.
-vi.mock('../src/ui/charts', async (original) => ({
-  ...(await original<typeof import('../src/ui/charts')>()),
+vi.mock('../src/charts', async (original) => ({
+  ...(await original<typeof import('../src/charts')>()),
   createTimeChart: () => ({ data: { datasets: [{ data: [] }] }, options: { scales: { x: {} } }, update() {}, resetZoom() {} }),
   createOverview: () => ({ sync() {}, destroy() {} }),
   destroyChart: () => {},

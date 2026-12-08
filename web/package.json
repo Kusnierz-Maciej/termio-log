@@ -23,7 +23,6 @@
     "vue-router": "^5.6.1"
   },
   "devDependencies": {
-    "@types/bootstrap": "^5.2.11",
     "@types/luxon": "^3.7.6",
     "@types/node": "^24.19.4",
     "@types/w3c-web-hid": "^1.0.7",

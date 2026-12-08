@@ -17,7 +17,8 @@ reusable components. `main` stays the release branch; this branch merges back on
 | Topic | Choice |
 |---|---|
 | Styling | Stock Bootstrap and the libraries' own CSS, as they come. Not attached to the old look; no custom CSS, so library upgrades keep looking right. Only real gaps (missing spaces, broken spacing) are fixed, with utility classes. |
-| Components | BootstrapVueNext over stock `bootstrap.min.css` (no theme, no Sass): `BModal`, `useToast`, `BPopover`, `BDropdown`, `BNav`, `BCard`, `BBadge`, `BAlert`, `BSpinner`, form controls, `BTable`. Imported per component. Its own `bootstrap-vue-next.css` is imported too: layout and transitions of its components (toast fade, close-button margins, modal stacking), no colours. |
+| Components | BootstrapVueNext over stock `bootstrap.min.css` (no theme, no Sass): `BModal`, `useToast`, `BPopover`, `BDropdown`, `BNav`, `BCard`, `BBadge`, `BAlert`, `BSpinner`, form controls. Imported per component. Not `BTable`: it adds ~35 kB for sorting and paging
+the small tables here do not need, so they are plain Bootstrap tables. Its own `bootstrap-vue-next.css` is imported too: layout and transitions of its components (toast fade, close-button margins, modal stacking), no colours. |
 | State | Plain composables around shared reactive state; no Pinia. |
 | Session | `app/session.ts` stays framework-free; `useSession()` mirrors its `state` / `live` events into refs. |
 | Routing | vue-router with hash history (`#overview`, `#live`, … as now). The unsaved-changes check becomes a navigation guard. |
@@ -39,10 +40,11 @@ drop `vue-tsc`.
 
 ## Layout
 
-`src/hal/`, `src/app/` (unchanged) · `src/format.ts` (pure formatters, from `ui/dom.ts`) ·
-`src/composables/` (session, shell, page, notify, poller, theme) · `src/components/` ·
-`src/pages/` (one per route) · `src/router.ts` · `src/App.vue`. The old `src/ui/*.ts` stay as
-reference, unused, until phase 5 (`ui/charts.ts` is reused as is).
+`src/hal/`, `src/app/` (unchanged, plus each page's rules as pure functions) · `src/format.ts`
+(pure formatters, from `ui/dom.ts`) · `src/files.ts` · `src/charts.ts` (from `ui/charts.ts`,
+unchanged) · `src/composables/` (session, shell, page, notify, poller, theme, stored) ·
+`src/components/` (shared, plus a folder per page) · `src/pages/` (one per route) ·
+`src/router.ts` · `src/App.vue`. The old `src/ui/` is gone (phase 5).
 
 ## Reusable pieces
 
@@ -52,13 +54,13 @@ reference, unused, until phase 5 (`ui/charts.ts` is reused as is).
   `HelpPopover` (BPopover, help as markup in a slot), `Panel` (card with title, help and header
   actions), `InfoList` / `InfoItem` (label / value rows), `StatusItem`, `SeriesToggles`.
 - **Charts:** `TimeChart` and `OverviewChart` own the canvas (make, remake when humidity changes,
-  destroy) around `ui/charts.ts`; pages feed data through the exposed Chart.js instance.
+  destroy) around `charts.ts`; pages feed data through the exposed Chart.js instance.
 - **Composables:** `useSession`, `useShell` (connect / demo / disconnect, status values, polling,
   error reporting, page hooks, unsaved-edits guard), `usePage` (a page's `load` / `refresh` /
   `dirty` / `revert` hooks), `useTheme`, `notify.ts` (`ask` / `askWithInput` / `info` / `error` /
   `toast`, callable from anywhere), `Poller`.
 - **Formatters:** the pure helpers from `dom.ts` (`temp`, `hum`, `plural`, `tempTone`, …) moved to
-  `src/format.ts` unchanged; `dom.ts` re-exports them for the old pages.
+  `src/format.ts` unchanged.
 
 ## Phases
 
@@ -78,8 +80,12 @@ Each phase builds, typechecks and passes the tests.
    sets `undefined` when unticked unless given `unchecked-value`.
 4. **Pages, simplest first:** Overview → Device → Recording → Service → Live → Data. Before each
    one, list the old page's behaviour (guards, busy skipping, zoom kept across refreshes, …) and
-   check it off afterwards.
+   check it off afterwards. Result: done, each page checked in Chrome on the Demo logger against
+   `main`. Two old bugs fixed on the way: renaming the logger did not update the top bar, and the
+   link test left the page "not connected". 1,502.6 kB (gzip 611 kB).
 5. **Cleanup.** Delete the old `ui/*.ts`; update `docs/development.md`, `docs/HANDOFF.md`, README.
+   Result: done; `charts.ts` moved to `src/`, `@types/bootstrap` dropped (no Bootstrap JS left),
+   the web section of `development.md` describes the Vue layout. The README only links to it.
 6. **Verification.** Demo mode on every page, light and dark theme, the unsupported-browser
    banner, a real logger on the Mac (dump before any write), bundle size.
 
@@ -89,5 +95,5 @@ Each phase builds, typechecks and passes the tests.
 - [x] 2. Shell
 - [x] 3. Shared widgets
 - [x] 4. Pages: Overview ✓ · Device ✓ · Recording ✓ · Service ✓ · Live ✓ · Data ✓
-- [ ] 5. Cleanup
+- [x] 5. Cleanup
 - [ ] 6. Verification

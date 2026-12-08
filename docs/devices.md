@@ -69,7 +69,7 @@ The limits that cover every model above, compared with what termio-log uses toda
 | Temperature | −100 … 300 °C (probes only reach 270 °C) | readings: anything the codec carries (±399.9), no clamping; thresholds: −100 … 300 °C (the vendor app's edit box allows only −99 … 200 °C) | `Codec.DecodeTempHum`; `ThresholdLimits` (`Models.cs`, `web/src/hal/models.ts`) |
 | Humidity | 0 … 100 %RH | 0 … 100 %RH | `ThresholdLimits` (`Models.cs`, `web/src/hal/models.ts`) |
 | Resolution over the protocol | 0.1 (the codec carries one decimal and goes up to ±399.9). The 0.01 °C in the manuals is the display's resolution, not what the logger sends | 1 decimal everywhere | `Codec.DecodeTempHum`, `toFixed(1)` in web |
-| Fastest interval | 1 s (TERMIO 1); the manuals give < 1 min / < 15 s for the others, but shorter intervals work (see Notes) | 1 s … 2²⁴−1 s (about 194 days) | `web/src/ui/recording.ts`, `SetIntervalAsync` |
+| Fastest interval | 1 s (TERMIO 1); the manuals give < 1 min / < 15 s for the others, but shorter intervals work (see Notes) | 1 s … 2²⁴−1 s (about 194 days) | `web/src/app/recording-form.ts`, `SetIntervalAsync` |
 | Memory | 32,000 temperature samples; humidity models store a temperature + humidity pair per sample, so 16,000 | 32,000 for temperature-only, 16,000 for humidity models | `DeviceCapacity` |
 | Calibration offset | not in the manuals (service feature) | ±10, 0.1 steps | `Codec.CorrectionMin/Max` |
 

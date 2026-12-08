@@ -2,7 +2,7 @@
 // localStorage. Each click moves to the next choice. Charts are re-coloured on every change.
 
 import { computed, shallowRef } from 'vue';
-import { applyThemeToAll } from '../ui/charts';
+import { applyThemeToAll } from '../charts';
 
 export type ThemeChoice = 'auto' | 'light' | 'dark';
 

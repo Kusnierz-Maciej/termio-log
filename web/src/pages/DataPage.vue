@@ -28,7 +28,7 @@ import { saveFile } from '../files';
 import { plural } from '../format';
 import type { Sample } from '../hal/models';
 import { formatDateTime } from '../hal/time';
-import { type OverviewOptions, type Point, setAnnotations, setSeriesShown } from '../ui/charts';
+import { type OverviewOptions, type Point, setAnnotations, setSeriesShown } from '../charts';
 
 const { connected } = useSession();
 // Trim and notes live only in this page until saved as CSV: leaving it keeps them.

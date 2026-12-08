@@ -29,7 +29,7 @@ import { storedChoice, storedSwitch } from '../composables/stored';
 import { hum, temp } from '../format';
 import { isLogging, type LiveReading, type Thresholds } from '../hal/models';
 import { formatDuration, formatTime, formatTimeSpan, naiveNow, toNaive } from '../hal/time';
-import { type OverviewOptions, setSeriesShown, setThresholdLines } from '../ui/charts';
+import { type OverviewOptions, setSeriesShown, setThresholdLines } from '../charts';
 
 const { session, mode, info } = useSession();
 const router = useRouter();

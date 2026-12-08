@@ -5,7 +5,7 @@ JSON file. It is for a logger we do not support, or one that misbehaves: the own
 file, and we can see the raw data without having the device.
 
 Code: `web/src/hal/diagnostics.ts` (collecting), `web/src/app/diagnostics-file.ts` (the file),
-`web/src/ui/service.ts` (the panel). Tests: `web/test/diagnostics.test.ts`.
+`web/src/components/service/DiagnosticsPanel.vue` (the panel). Tests: `web/test/diagnostics.test.ts`.
 
 ## Rules
 

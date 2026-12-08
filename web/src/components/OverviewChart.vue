@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// The small chart of the whole series under a <TimeChart> (ui/charts.ts createOverview): a box
+// The small chart of the whole series under a <TimeChart> (charts.ts createOverview): a box
 // marks the range the main chart shows; drag it to move, its edges to resize, double-click for
 // everything. Call the exposed sync() after the data or the main chart's range changed.
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
-import { type Overview, type OverviewOptions, createOverview } from '../ui/charts';
+import { type Overview, type OverviewOptions, createOverview } from '../charts';
 
 const { options, title } = defineProps<{ options: OverviewOptions; title: string }>();
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas');
