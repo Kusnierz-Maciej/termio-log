@@ -9,6 +9,7 @@ import { createMemoryHistory, type Router } from 'vue-router';
 interface FakeChart {
   data: { datasets: { data: { x: number; y: number }[] }[] };
   options: { scales: { x: { min?: number; max?: number } } };
+  scales: { x: { min: number; max: number } };
   update(): void;
   resetZoom(): void;
 }
@@ -18,6 +19,7 @@ vi.mock('../src/ui/charts', () => ({
     (charts.last = {
       data: { datasets: o.humidity ? [{ data: [] }, { data: [] }] : [{ data: [] }] },
       options: { scales: { x: {} } },
+      scales: { x: { min: 0, max: 0 } },
       update() {},
       resetZoom() {},
     }),
@@ -25,6 +27,7 @@ vi.mock('../src/ui/charts', () => ({
   createOverview: () => ({ sync() {}, destroy() {} }),
   setSeriesShown: () => {},
   setThresholdLines: (_c: unknown, t: unknown) => charts.thresholdLines.push(t),
+  setAnnotations: () => {}, // the Data page, after Open in Data
   applyThemeToAll: () => {},
 }));
 
@@ -122,6 +125,7 @@ describe('Live', () => {
     await vi.waitFor(() => expect(points()).toHaveLength(1));
     await button(w, 'Open in Data').trigger('click');
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('data'));
+    await vi.waitFor(() => expect(useShell().lastSamples.value).not.toBeNull());
     const loaded = useShell().lastSamples.value!;
     expect(loaded.source).toBe('live');
     expect(loaded.samples).toHaveLength(1);

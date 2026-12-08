@@ -54,6 +54,11 @@ function create() {
   const storedCount = shallowRef<number | null>(null);
   /** Samples on the Data page. */
   const lastSamples = shallowRef<LoadedSamples | null>(null);
+  /**
+   * Samples another page hands to the Data page (Live's Open in Data), with a label for them; the
+   * Data page takes them when it shows, asking first when it already holds samples.
+   */
+  const incoming = shallowRef<{ loaded: LoadedSamples; label: string } | null>(null);
   const activeActions = shallowRef(0);
   const pages = shallowReactive(new Map<string, PageHooks>());
   /** Route name of the shown page. */
@@ -209,6 +214,7 @@ function create() {
     thresholds,
     storedCount,
     lastSamples,
+    incoming,
     current,
     busy: computed(() => activeActions.value > 0),
     webHidSupported: isWebHidSupported(),

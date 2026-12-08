@@ -218,7 +218,7 @@ function openInData() {
     toast('No readings yet.', 'warning');
     return;
   }
-  shell.lastSamples.value = loaded;
+  shell.incoming.value = { loaded, label: 'Live readings' };
   void router.push({ name: 'data' });
 }
 
