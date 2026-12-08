@@ -16,7 +16,7 @@ reusable components. `main` stays the release branch; this branch merges back on
 
 | Topic | Choice |
 |---|---|
-| Components | BootstrapVueNext over stock `bootstrap.min.css` (no theme, no Sass): `BModal`/`useModal`, `useToast`, `BPopover`, `BDropdown`, `BNav`, `BCard`, `BBadge`, `BAlert`, `BSpinner`, form controls, `BTable`. Imported per component. |
+| Components | BootstrapVueNext over stock `bootstrap.min.css` (no theme, no Sass): `BModal`, `useToast`, `BPopover`, `BDropdown`, `BNav`, `BCard`, `BBadge`, `BAlert`, `BSpinner`, form controls, `BTable`. Imported per component. Its own `bootstrap-vue-next.css` is imported too: layout and transitions of its components (toast fade, close-button margins, modal stacking), no colours. |
 | State | Plain composables around shared reactive state; no Pinia. |
 | Session | `app/session.ts` stays framework-free; `useSession()` mirrors its `state` / `live` events into refs. |
 | Routing | vue-router with hash history (`#overview`, `#live`, … as now). The unsaved-changes check becomes a navigation guard. |
@@ -36,15 +36,24 @@ With both, plain `tsc` checks `.vue` files and `vue-tsc` is deprecated.
 **Revisit when** TS 7.1 and the Vue content mapper are both stable: move back to TypeScript 7 and
 drop `vue-tsc`.
 
+## Layout
+
+`src/hal/`, `src/app/` (unchanged) · `src/format.ts` (pure formatters, from `ui/dom.ts`) ·
+`src/composables/` (session, shell, page, notify, poller, theme) · `src/components/` ·
+`src/pages/` (one per route) · `src/router.ts` · `src/App.vue`. The old `src/ui/*.ts` stay as
+reference, unused, until phase 5 (`ui/charts.ts` is reused as is).
+
 ## Reusable pieces
 
 - **Layout:** `AppShell`, `TopBar`, `StatusStrip`, `SideNav`, `NotConnectedPanel`.
 - **Widgets:** `IconText`, `ToneText`, `ReadingValue`, `BatteryStatus`, `AlarmStatus`,
   `RecordingStatus`, `ClockStatus`, `YesNo`, `BusyButton`, `DemoButton`, `HelpPopover`.
-- **Composables:** `useSession`, `usePoller`, `useDirtyGuard`, `useTheme`, `useDialogs` (same
-  `ask` / `askWithInput` / `info` / `error` API as today), `useLoadedSamples` (Live → Data handoff).
-- **Formatters:** the pure helpers from `dom.ts` (`temp`, `hum`, `plural`, `tempTone`, …) move to
-  `ui/format.ts` unchanged.
+- **Composables:** `useSession`, `useShell` (connect / demo / disconnect, status values, polling,
+  error reporting, page hooks, unsaved-edits guard), `usePage` (a page's `load` / `refresh` /
+  `dirty` / `revert` hooks), `useTheme`, `notify.ts` (`ask` / `askWithInput` / `info` / `error` /
+  `toast`, callable from anywhere), `Poller`.
+- **Formatters:** the pure helpers from `dom.ts` (`temp`, `hum`, `plural`, `tempTone`, …) moved to
+  `src/format.ts` unchanged; `dom.ts` re-exports them for the old pages.
 
 ## Phases
 
@@ -56,6 +65,9 @@ Each phase builds, typechecks and passes the tests.
    (gzip 531 → 567 kB) with a spike `App.vue` (`BApp` + `BBadge`) in the top bar.
 2. **Shell.** Top bar (connect, demo, disconnect, theme, version), status strip, navigation,
    not-connected panel, dialogs and toasts, router with the dirty guard, `useSession` and `usePoller`.
+   Result: done, pages are placeholders. Old `#live` links are rewritten to `#/live`. The status
+   widgets it needed (`IconText`, `AlarmStatus`, `BatteryStatus`, `RecordingStatus`, `StatusItem`,
+   `DemoButton`) came with it. 1,355.9 kB (gzip 568 kB).
 3. **Shared widgets** with component tests.
 4. **Pages, simplest first:** Overview → Device → Recording → Service → Live → Data. Before each
    one, list the old page's behaviour (guards, busy skipping, zoom kept across refreshes, …) and
@@ -67,7 +79,7 @@ Each phase builds, typechecks and passes the tests.
 ## Status
 
 - [x] 1. Scaffolding
-- [ ] 2. Shell
+- [x] 2. Shell
 - [ ] 3. Shared widgets
 - [ ] 4. Pages: Overview · Device · Recording · Service · Live · Data
 - [ ] 5. Cleanup

@@ -1,21 +1,29 @@
 // Small DOM and formatting helpers shared by the pages.
 
-import {
-  type LiveReading,
-  type Thresholds,
-  StartMode,
-  wentAboveMax,
-  wentBelowMin,
-} from '../hal/models';
+import { type LiveReading, type Thresholds, wentAboveMax, wentBelowMin } from '../hal/models';
 import { formatDuration } from '../hal/time';
+import { type Tone, alarmsText, batteryTone, hasAlarm, humTone, tempTone } from '../format';
+
+// The pure formatters moved to src/format.ts (shared with the Vue UI); re-exported for the old pages.
+export {
+  type Tone,
+  alarmsText,
+  batteryTone,
+  fileStamp,
+  hasAlarm,
+  hum,
+  humTone,
+  modeText,
+  plural,
+  temp,
+  tempTone,
+} from '../format';
 
 export function $<T extends HTMLElement = HTMLElement>(id: string): T {
   const el = document.getElementById(id);
   if (!el) throw new Error(`#${id} is missing from index.html`);
   return el as T;
 }
-
-export type Tone = 'success' | 'danger' | 'warning' | 'primary' | 'secondary' | null;
 
 const Tones = ['text-success', 'text-danger', 'text-warning', 'text-primary', 'text-body-secondary'];
 
@@ -129,16 +137,6 @@ export function show(target: string | Element, visible: boolean) {
   el.classList.toggle('d-none', !visible);
 }
 
-export const temp = (v: number) => `${v.toFixed(1)} °C`;
-export const hum = (v: number) => `${v.toFixed(1)} %RH`;
-export const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
-
-/** Red above the upper alarm, blue below the lower, green in range. */
-export function tempTone(v: number, t: Thresholds | null): Tone {
-  if (!t) return null;
-  return v > t.tempMax ? 'danger' : v < t.tempMin ? 'primary' : 'success';
-}
-
 /**
  * The big reading of Overview and Live (ids `<prefix>-temp`, `-hum`, `-temp-range`, `-hum-range`,
  * `-hum-col`): temperature, and humidity beside it in a column of the same width and size. The
@@ -171,29 +169,6 @@ function setRange(id: string, text: string) {
   const el = $(id);
   if (text === '\u00a0') el.textContent = text;
   else el.replaceChildren(Object.assign(document.createElement('i'), { className: 'bi bi-bell me-1' }), text);
-}
-
-/** Humidity against its alarm thresholds, coloured like temperature; none without them. */
-export function humTone(v: number, t: Thresholds | null): Tone {
-  if (!t || t.humMin === null || t.humMax === null) return null;
-  return v > t.humMax ? 'danger' : v < t.humMin ? 'primary' : 'success';
-}
-
-export const batteryTone = (p: number): Tone => (p < 20 ? 'danger' : p < 50 ? 'warning' : 'success');
-
-export function alarmsText(r: LiveReading): string {
-  const up = wentAboveMax(r);
-  const down = wentBelowMin(r);
-  if (up && down) return '↑ above max and ↓ below min (latched)';
-  if (up) return '↑ above max (latched)';
-  if (down) return '↓ below min (latched)';
-  return 'none';
-}
-
-export const hasAlarm = (r: LiveReading) => wentAboveMax(r) || wentBelowMin(r);
-
-export function modeText(m: StartMode): string {
-  return m === StartMode.Button ? 'Button on the logger' : m === StartMode.FromComputer ? 'From computer' : 'Scheduled';
 }
 
 /** Run an async action from a button: disables it with a spinner while running. */
@@ -236,9 +211,3 @@ export async function saveFile(suggestedName: string, text: string, mime: string
   return true;
 }
 
-/** yyyyMMdd-HHmm of this computer's clock, for file names. */
-export function fileStamp(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
-}
