@@ -4,6 +4,8 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.min.css';
 import { Popover } from 'bootstrap';
+import { createApp } from 'vue';
+import App from './App.vue';
 import { applyThemeToAll } from './ui/charts';
 import { DataPage } from './ui/data';
 import { DevicePage } from './ui/device';
@@ -75,3 +77,6 @@ else void shell.guard(shell.session.resumeKnown());
 
 // The ⓘ buttons next to panel titles: help in a popover, closed by clicking elsewhere.
 document.querySelectorAll('[data-bs-toggle="popover"]').forEach((el) => new Popover(el));
+
+// Vue rewrite, phase 1 spike: one component mounted next to the old UI (docs/vue-rewrite-plan.md).
+createApp(App, { label: 'Vue' }).mount('#vue-app');

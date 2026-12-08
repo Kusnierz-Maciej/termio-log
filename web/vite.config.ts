@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import vue from '@vitejs/plugin-vue';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { execSync } from 'node:child_process';
 
@@ -23,7 +24,7 @@ function appVersion(): { version: string; commit: string; ahead: number } | null
 export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(appVersion()) },
-  plugins: [viteSingleFile()],
+  plugins: [vue(), viteSingleFile()],
   build: { assetsInlineLimit: Number.MAX_SAFE_INTEGER, chunkSizeWarningLimit: 2048 },
   test: { include: ['test/**/*.test.ts'] },
 });
