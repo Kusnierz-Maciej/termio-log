@@ -155,8 +155,8 @@ defineExpose({ run });
         <InfoItem label="Last sample" mono>{{ planEnd && formatDateTime(planEnd) }}</InfoItem>
       </InfoList>
       <p class="small text-body-secondary">
-        Times come from the logger's current start and interval. If they were changed after the recording, the times are off — as in a
-        full download.
+        Times come from the logger's current start and interval.<br />
+        If those changed after the recording, the times are off, as in a full download.
       </p>
       <!-- Like a range selector: From can't go past To, nor To before From (the pickers grey out the rest). -->
       <div class="row g-2">

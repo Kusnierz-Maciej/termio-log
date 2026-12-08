@@ -115,8 +115,9 @@ describe('Service', () => {
 
   it('diagnostics: collected from the Demo logger, with the typed model, then saved', async () => {
     const w = await openService();
-    expect(button(w, 'Demo logger · Change…').exists()).toBe(true);
-    await w.get('input[aria-label="Model"]').setValue('TEST-MODEL');
+    expect(w.text()).toContain('Demo logger');
+    expect(button(w, 'Change…').exists()).toBe(true);
+    await w.get('#sv-dg-model').setValue('TEST-MODEL');
     await button(w, 'Save diagnostics data').trigger('click');
     await vi.waitFor(() => expect(activeDialog.value?.title).toBe('Diagnostics collected'), { timeout: 10000 });
     await answer('Save file…');

@@ -20,7 +20,7 @@ const value = defineModel<string>({ required: true });
       :model-value="value"
       inputmode="decimal"
       autocomplete="off"
-      class="text-end font-monospace"
+      class="text-center font-monospace"
       :disabled="disabled"
       :formatter="tidyField"
       lazy-formatter

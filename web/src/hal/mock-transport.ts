@@ -19,6 +19,8 @@ export class MockTransport implements HidTransport {
   streamBatchSize = 62;
   /** Serve the next N stream batches (pointer advances) but lose the reply. */
   dropNextStreamReplies = 0;
+  /** Pause before answering each stream batch, so a download takes time (Demo shows its progress). */
+  streamDelayMs = 0;
   /** Lose the next N request frames (no reply). */
   dropNextFrames = 0;
   /** Addresses a register read may not touch: answered with Modbus exception 2 (illegal address). */
@@ -55,6 +57,8 @@ export class MockTransport implements HidTransport {
       return;
     }
     this.rx.push(...frame);
+    // The reply is ready when write() returns, so the client never waits past its read timeout.
+    if (this.streamDelayMs > 0 && isStreamRead(this.rx)) await new Promise((r) => setTimeout(r, this.streamDelayMs));
     this.handle();
   }
 
@@ -131,3 +135,6 @@ export class MockTransport implements HidTransport {
     this.tx.push(...body, crc & 0xff, crc >> 8);
   }
 }
+
+/** A read of the log stream (reg 144, count 0): one download batch. */
+const isStreamRead = (rx: number[]) => rx.length >= 8 && rx[1] === 3 && ((rx[2] << 8) | rx[3]) === Reg.LogStream && ((rx[4] << 8) | rx[5]) === 0;

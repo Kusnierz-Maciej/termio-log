@@ -394,3 +394,19 @@ describe('demo loggers', () => {
     expect(await d.readThresholds()).toEqual({ tempMin: -2, tempMax: 8, humMin: 35.5, humMax: 65 });
   });
 });
+
+describe('MockTransport stream delay (Demo download progress)', () => {
+  it('pauses before each stream batch only, and the reply is ready when write returns', async () => {
+    const mock = new MockTransport();
+    for (let i = 0; i < 100; i++) mock.logRecords.push([0, 0]);
+    mock.syncWriteIndexToRecords();
+    mock.streamDelayMs = 40;
+    const client = new ModbusClient(mock);
+    let t = performance.now();
+    await client.readHoldingRegisters(0, 1);
+    expect(performance.now() - t).toBeLessThan(30);
+    t = performance.now();
+    expect((await client.readStream(144)).length).toBe(62 * 2);
+    expect(performance.now() - t).toBeGreaterThanOrEqual(35);
+  });
+});

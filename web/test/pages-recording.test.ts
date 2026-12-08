@@ -52,7 +52,11 @@ describe('Recording', () => {
     expect(minutes(w).element.value).toBe('1');
     expect(button(w, 'Apply').attributes('disabled')).toBeDefined();
     expect(badge(w)).toBe(false);
-    expect(w.text()).toMatch(/16,000 samples × 00:01:00 = 11 d 2 h\. Starts .+, memory full around .+, then it overwrites the oldest samples\./);
+    const lines = () => w.findAll('main .alert li').map((l) => l.text());
+    expect(lines()[0]).toBe('16,000 samples × 00:01:00 = 11 d 2 h');
+    expect(lines()[1]).toMatch(/^Starts \d{4}-\d\d-\d\d \d\d:\d\d$/);
+    expect(lines()[2]).toMatch(/^Memory full around /);
+    expect(lines()[3]).toBe('Then it overwrites the oldest samples');
   });
 
   it('memory-full change: unsaved until Apply, which writes it and nothing else', async () => {
@@ -61,7 +65,7 @@ describe('Recording', () => {
     await flushPromises();
     expect(badge(w)).toBe(true);
     // Scheduled: the estimate says when memory is full.
-    expect(w.text()).toMatch(/Starts \d{4}-\d\d-\d\d \d\d:\d\d, memory full around/);
+    expect(w.text()).toContain('Then recording stops');
     await button(w, 'Apply').trigger('click');
     await vi.waitFor(() => expect(badge(w)).toBe(false));
     const c = await config();
@@ -111,7 +115,7 @@ describe('Recording', () => {
     await w.findAll('label').find((l) => l.text() === 'From computer')!.trigger('click');
     await flushPromises();
     expect(w.find('#rc-at').exists()).toBe(false);
-    expect(w.text()).toContain('If started now, memory full around');
+    expect(w.text()).toMatch(/Memory full around .+, if started now/);
   });
 
   it('Revert brings back the settings', async () => {

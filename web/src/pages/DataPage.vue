@@ -322,10 +322,14 @@ async function saveCustom(format: CsvFormat, preset: PresetName) {
     @drop.prevent="dropped"
   >
     <template #help>
-      Drag across the chart to zoom in. The small chart under it shows the whole recording: drag its box to move it and its edges to
-      resize; double-click it, or <em>Show all</em>, to see everything. Click the chart to add a note at that time, or to trim the start
-      or end there; <em>Trim to selection</em> keeps just the range shown. Save CSV keeps the trimmed range, with the notes in a
-      <em>Note</em> column.
+      <ul class="ps-3 mb-0">
+        <li><strong>Zoom:</strong> drag across the chart.</li>
+        <li><strong>Small chart:</strong> the whole recording. Drag its box to move it, its edges to resize.</li>
+        <li><strong>Everything:</strong> <em>Show all</em>, or double-click the small chart.</li>
+        <li><strong>Click the chart:</strong> add a note at that time, or trim the start or end there.</li>
+        <li><strong>Trim to selection:</strong> keeps just the range shown.</li>
+        <li><strong>Save CSV:</strong> the trimmed range, with the notes in a <em>Note</em> column.</li>
+      </ul>
     </template>
     <template #actions>
       <!-- The wrapper shows why while the button is disabled (a disabled button gets no hover). -->

@@ -2,9 +2,9 @@
 // The diagnostics dump: everything a device lets us read, to a file the user can send us. Works
 // on the session's logger, Demo, or any HID device picked with Change… (then without samples, so
 // nothing is written).
-import { BFormGroup, BFormInput, BFormTextarea, BInputGroup, BProgress } from 'bootstrap-vue-next';
+import { BFormGroup, BFormInput, BFormTextarea, BProgress } from 'bootstrap-vue-next';
 import { computed, shallowRef } from 'vue';
-import { buildDiagnosticsFile, describeHid, diagnosticsFileName, summaryText } from '../../app/diagnostics-file';
+import { buildDiagnosticsFile, collectedText, describeHid, diagnosticsFileName } from '../../app/diagnostics-file';
 import { hex4 } from '../../app/service-text';
 import { ask, toast } from '../../composables/notify';
 import { useSession } from '../../composables/session';
@@ -73,7 +73,7 @@ async function save() {
     },
     { model: model.value, issue: issue.value },
   );
-  const answer = await ask('Diagnostics collected', `${summaryText(file.summary, data.durationMs)}\n\nThe file includes the logger's name and serial number.`, [
+  const answer = await ask('Diagnostics collected', collectedText(file.summary, data.durationMs), [
     { label: 'Save file…', variant: 'primary' },
     { label: 'Discard', variant: 'outline-secondary' },
   ]);
@@ -86,26 +86,50 @@ async function save() {
 <template>
   <Panel title="Diagnostics">
     <template #help>
-      Reads every register the logger answers, a short link test and up to 100 stored samples, raw and decoded. Nothing is written
-      except the download pointer, which is moved to read the samples and then put back. Works on any HID device: for other devices
-      the samples are skipped, so nothing is written at all.
+      <ul class="ps-3 mb-0">
+        <li>Reads every register the logger answers, a short link test and up to 100 stored samples, raw and decoded.</li>
+        <li>Writes nothing except the download pointer: moved to read the samples, then put back.</li>
+        <li>Works on any HID device. For other devices the samples are skipped, so nothing is written at all.</li>
+      </ul>
     </template>
-    <p class="small text-body-secondary">
-      For a logger we do not support, or one that misbehaves: saves all the data it lets us read to a file you can send us. Takes a few
-      seconds, up to a minute if the device does not answer.
+    <p class="small text-body-secondary mb-1">
+      For a logger we do not support, or one that misbehaves: saves all the data it lets us read to a file you can send us.
     </p>
-    <BInputGroup prepend="Device" class="mb-2">
-      <BusyButton variant="outline-secondary" class="text-start" title="Choose the device (any USB device)" :action="pick">{{
-        deviceName ? `${deviceName} · Change…` : 'Select…'
-      }}</BusyButton>
-    </BInputGroup>
-    <BInputGroup prepend="Model" class="mb-2">
-      <BFormInput v-model="model" aria-label="Model" placeholder="optional: full name from the label or box, e.g. TERMIOPLUS-E" />
-    </BInputGroup>
-    <BFormGroup label="Issue (optional)" label-for="sv-dg-issue" label-class="small mb-1" class="mb-3">
-      <BFormTextarea id="sv-dg-issue" v-model="issue" rows="2" placeholder="what is wrong, e.g. the display shows 21.4 °C, this page 42.8 °C" />
+    <p class="small text-body-secondary">Takes a few seconds, up to a minute if the device does not answer.</p>
+    <!-- A horizontal form: labels in one column, fields lined up in the other. -->
+    <BFormGroup label="Device" label-cols-sm="3" label-cols-lg="2" class="mb-2">
+      <div class="d-flex align-items-center gap-2">
+        <span class="form-control-plaintext w-auto">{{ deviceName ?? 'None chosen' }}</span>
+        <BusyButton size="sm" variant="outline-secondary" title="Choose the device (any USB device)" :action="pick">{{
+          deviceName ? 'Change…' : 'Select…'
+        }}</BusyButton>
+      </div>
     </BFormGroup>
-    <BusyButton variant="outline-primary" :action="save"><i class="bi bi-filetype-json"></i> Save diagnostics data…</BusyButton>
+    <BFormGroup
+      label="Model"
+      label-for="sv-dg-model"
+      label-cols-sm="3"
+      label-cols-lg="2"
+      description="Optional: the full name from the label or box."
+      class="mb-2"
+    >
+      <BFormInput id="sv-dg-model" v-model="model" placeholder="e.g. TERMIOPLUS-E" />
+    </BFormGroup>
+    <BFormGroup
+      label="Issue"
+      label-for="sv-dg-issue"
+      label-cols-sm="3"
+      label-cols-lg="2"
+      description="Optional: what is wrong."
+      class="mb-3"
+    >
+      <BFormTextarea id="sv-dg-issue" v-model="issue" rows="2" placeholder="e.g. the display shows 21.4 °C, this page 42.8 °C" />
+    </BFormGroup>
+    <div class="row">
+      <div class="col offset-sm-3 offset-lg-2">
+        <BusyButton variant="outline-primary" :action="save"><i class="bi bi-filetype-json"></i> Save diagnostics data…</BusyButton>
+      </div>
+    </div>
     <div v-if="progress" class="mt-3">
       <BProgress :value="progress.percent" :max="100" aria-label="Diagnostics progress" />
       <div class="font-monospace small text-body-secondary mt-1">{{ progress.step }}</div>

@@ -2,7 +2,7 @@
 // in-memory MockTransport.
 import { describe, expect, it } from 'vitest';
 import { createDemoTransport } from '../src/app/demo';
-import { buildDiagnosticsFile, diagnosticsFileName, isoWithOffset } from '../src/app/diagnostics-file';
+import { buildDiagnosticsFile, collectedText, diagnosticsFileName, isoWithOffset } from '../src/app/diagnostics-file';
 import * as C from '../src/hal/codec';
 import { KnownBlocks, ProbeRange, collectDiagnostics, parseWords, probeChunks } from '../src/hal/diagnostics';
 import { MockTransport } from '../src/hal/mock-transport';
@@ -169,5 +169,13 @@ describe('diagnostics file', () => {
 
   it('writes the local time with its offset', () => {
     expect(isoWithOffset(new Date(2026, 11, 7, 14, 3, 11, 402))).toMatch(/^2026-12-07T14:03:11\.402[+-]\d{2}:\d{2}$/);
+  });
+});
+
+describe('collectedText (the dialog once collected)', () => {
+  it('only the time and what to do; a warning when the download position was not put back', () => {
+    const s = { readIndexRestored: true } as Parameters<typeof collectedText>[0];
+    expect(collectedText(s, 4200)).toBe("Done in 4 s. Save the file and send it to us.\n\nIt includes the logger's name and serial number.");
+    expect(collectedText({ ...s, readIndexRestored: false }, 4200)).toContain('download position could not be put back');
   });
 });

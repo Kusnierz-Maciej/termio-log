@@ -51,8 +51,11 @@ const tone = (f: LoggedFrame) => (f.direction === 'tx' ? '' : f.ok ? 'text-succe
 <template>
   <Panel title="Protocol log" no-body>
     <template #help>
-      The latest 100 Modbus frames, newest first: sent (→) and received (←), with the CRC check. <em>Copy</em> takes all of the last
-      1000.
+      <ul class="ps-3 mb-0">
+        <li>The latest 100 Modbus frames, newest first.</li>
+        <li>Sent (→) and received (←), with the CRC check.</li>
+        <li><em>Copy</em> takes all of the last 1000.</li>
+      </ul>
     </template>
     <template #actions>
       <BFormCheckbox v-model="paused" :unchecked-value="false" switch class="mb-0 small">Pause</BFormCheckbox>

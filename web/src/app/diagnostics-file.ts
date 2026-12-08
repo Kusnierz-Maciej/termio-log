@@ -105,27 +105,14 @@ export function summarise(data: DiagnosticsData): DiagnosticsSummary {
   };
 }
 
-/** Readable text of the summary, for the dialog before saving. */
-export function summaryText(s: DiagnosticsSummary, durationMs: number): string {
-  const lines = [
-    `Took ${Math.round(durationMs / 1000)} s.`,
-    `Link test: ${s.linkVerdict ?? 'could not run'}.`,
-    `termio-log can talk to it: ${s.termioLogConnects ? `yes (device type ${s.deviceType}, firmware ${s.firmware})` : 'no'}.`,
-    `Known register areas read: ${s.knownAreasRead}.`,
-    ...(s.refusedRegisters.length ? [`Registers refused one by one: ${s.refusedRegisters.join(', ')}.`] : []),
-    ...s.blockLimits.map(
-      (l) =>
-        `Regs ${l.address}–${l.address + l.count - 1} refused as a block; longest accepted reads: ` +
-        `${l.longestFromStart} from ${l.address} (to ${l.address + l.longestFromStart - 1}), ` +
-        `${l.longestToEnd} up to ${l.address + l.count - 1} (from ${l.address + l.count - l.longestToEnd}).`,
-    ),
-    `Probe sweep: ${s.probeReadable.length ? `readable at ${s.probeReadable.join(', ')}` : 'nothing else readable'}.`,
-    s.samplesStored === null
-      ? 'Samples: not read.'
-      : `Samples: ${s.samplesRead} of ${s.samplesStored.toLocaleString('en')} stored${s.readIndexRestored === false ? ' (READ INDEX NOT RESTORED)' : ''}.`,
-    s.failedSteps ? `Failed steps: ${s.failedSteps} (details in the file).` : 'No failed steps.',
-  ];
-  return lines.join('\n');
+/** What the user sees once the dump is collected: how long it took and what to do with it. The
+ * details (link test, registers, samples) are for us, in the file's summary. */
+export function collectedText(s: DiagnosticsSummary, durationMs: number): string {
+  return [
+    `Done in ${Math.round(durationMs / 1000)} s. Save the file and send it to us.`,
+    "It includes the logger's name and serial number.",
+    ...(s.readIndexRestored === false ? ["Warning: the logger's download position could not be put back."] : []),
+  ].join('\n\n');
 }
 
 export function diagnosticsFileName(file: DiagnosticsFile, stamp: string): string {

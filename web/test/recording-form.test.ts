@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   defaultAt,
-  estimateText,
+  estimateLines,
   formFromConfig,
   isFormDirty,
   joinInterval,
@@ -81,11 +81,12 @@ describe('edits', () => {
 });
 
 describe('time to the start', () => {
-  it('hours and minutes, rounded up; days before that; nothing when not in the future', () => {
+  it('hours and minutes, rounded up; days before that; "in the past" when not in the future', () => {
     expect(startsIn(naive(2026, 12, 8, 23, 0, 0), now)).toBe('in 01:23'); // 1 h 22 min 40 s
     expect(startsIn(naive(2026, 12, 8, 21, 38), now)).toBe('in 00:01');
     expect(startsIn(naive(2026, 12, 10, 0, 0), now)).toBe('in 1 d 02:23');
-    expect(startsIn(now, now)).toBeNull();
+    expect(startsIn(now, now)).toBe('in the past');
+    expect(startsIn(naive(2026, 12, 5, 1), now)).toBe('in the past');
     expect(startsIn(null, now)).toBeNull();
   });
 });
@@ -93,19 +94,22 @@ describe('time to the start', () => {
 describe('estimate', () => {
   const f = (o: Partial<RecordingForm>): RecordingForm => ({ ...formFromConfig(config(), now), ...o });
 
-  it('when memory is full: from the scheduled start, else if started now; then stops or overwrites', () => {
-    expect(estimateText(f({}), 16000, now)).toBe(
-      '16,000 samples × 00:01:00 = 11 d 2 h. If started now, memory full around 2026-12-20 00:17, then recording stops.',
-    );
-    expect(estimateText(f({ memoryFull: MemoryFullPolicy.Overwrite }), 16000, now)).toBe(
-      '16,000 samples × 00:01:00 = 11 d 2 h. If started now, memory full around 2026-12-20 00:17, then it overwrites the oldest samples.',
-    );
-    expect(estimateText(f({ mode: StartMode.Scheduled, at: '2026-12-10T08:00:00' }), 16000, now)).toBe(
-      '16,000 samples × 00:01:00 = 11 d 2 h. Starts 2026-12-10 08:00, memory full around 2026-12-21 10:40, then recording stops.',
-    );
+  it('one line each: capacity, the start (Scheduled), when memory is full, what happens then', () => {
+    expect(estimateLines(f({}), 16000, now)).toEqual([
+      '16,000 samples × 00:01:00 = 11 d 2 h',
+      'Memory full around 2026-12-20 00:17, if started now',
+      'Then recording stops',
+    ]);
+    expect(estimateLines(f({ memoryFull: MemoryFullPolicy.Overwrite }), 16000, now)?.at(-1)).toBe('Then it overwrites the oldest samples');
+    expect(estimateLines(f({ mode: StartMode.Scheduled, at: '2026-12-10T08:00:00' }), 16000, now)).toEqual([
+      '16,000 samples × 00:01:00 = 11 d 2 h',
+      'Starts 2026-12-10 08:00',
+      'Memory full around 2026-12-21 10:40',
+      'Then recording stops',
+    ]);
   });
 
   it('none for an invalid interval', () => {
-    expect(estimateText(f({ interval: ['0', '0', '0', '0'] }), 16000)).toBeNull();
+    expect(estimateLines(f({ interval: ['0', '0', '0', '0'] }), 16000)).toBeNull();
   });
 });

@@ -19,8 +19,15 @@ export const DemoTempHumType = 0x0210;
 const DemoHumMin = 30;
 const DemoHumMax = 70;
 
+/**
+ * Pause per download batch of the demo logger: the day of samples (24 batches) then takes about
+ * 3.6 s, so the download dialog's progress shows. Tests set it to 0 (test/setup.ts).
+ */
+export const demoTiming = { streamDelayMs: 150 };
+
 export function createDemoTransport(model: DemoModel = 'temp-hum'): MockTransport {
   const mock = new MockTransport();
+  mock.streamDelayMs = demoTiming.streamDelayMs;
   const humid = model === 'temp-hum';
   // Config block 1 (regs 0..28): stopped, scheduled start, overwrite, 60 s interval, ↑ latched,
   // thresholds 0..10 °C, type 0x0310, firmware 286, battery 100 %, produced 2019-03-13.

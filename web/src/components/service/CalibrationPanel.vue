@@ -93,12 +93,15 @@ defineExpose({ load, refresh, dirty, revert });
 <template>
   <Panel title="Calibration" class="h-100">
     <template #help>
-      Offsets go from −10 to 10; leave a box empty to keep its value. The reading already includes the current offset, so “with the new
-      offset” swaps it for the new one.
+      <ul class="ps-3 mb-0">
+        <li>Offsets go from −10 to 10.</li>
+        <li>Leave a box empty to keep its value.</li>
+        <li>The reading now already includes the current offset; “with the new offset” swaps it for the new one.</li>
+      </ul>
     </template>
     <BAlert :model-value="true" variant="warning">
-      Service setting, normally set once at production. Write down the current values before you change them: the logger keeps no
-      other copy, so your note is the only way back.
+      <p class="mb-1"><strong>Service setting</strong>, normally set once at production.</p>
+      <p class="mb-0">Write down the current values before you change them: the logger keeps no other copy, so your note is the only way back.</p>
     </BAlert>
     <p v-if="!shown" class="text-body-secondary mb-0">Connect the logger to see the calibration.</p>
     <template v-else>

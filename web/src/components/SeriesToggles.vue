@@ -22,10 +22,10 @@ watch(hum, (on) => {
 <template>
   <BButtonGroup v-if="hasHumidity || thresholds !== undefined" size="sm" aria-label="What the chart shows">
     <template v-if="hasHumidity">
-      <BFormCheckbox v-model="temp" :unchecked-value="false" button button-variant="outline-secondary" size="sm">Temperature</BFormCheckbox>
-      <BFormCheckbox v-model="hum" :unchecked-value="false" button button-variant="outline-secondary" size="sm">Humidity</BFormCheckbox>
+      <BFormCheckbox v-model="temp" :unchecked-value="false" button button-group button-variant="outline-secondary" size="sm">Temperature</BFormCheckbox>
+      <BFormCheckbox v-model="hum" :unchecked-value="false" button button-group button-variant="outline-secondary" size="sm">Humidity</BFormCheckbox>
     </template>
-    <BFormCheckbox v-if="thresholds !== undefined" v-model="thresholds" :unchecked-value="false" button button-variant="outline-secondary" size="sm"
+    <BFormCheckbox v-if="thresholds !== undefined" v-model="thresholds" :unchecked-value="false" button button-group button-variant="outline-secondary" size="sm"
       ><i class="bi bi-bell"></i> Thresholds</BFormCheckbox
     >
   </BButtonGroup>

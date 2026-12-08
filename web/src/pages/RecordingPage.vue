@@ -4,7 +4,7 @@
 import { BAlert, BButton, BButtonGroup, BFormInput, BFormRadioGroup, BFormSelect, BFormText, BInputGroup } from 'bootstrap-vue-next';
 import { computed, shallowRef, watch } from 'vue';
 import {
-  estimateText,
+  estimateLines,
   formFromConfig,
   type IntervalParts,
   isFormDirty,
@@ -55,7 +55,7 @@ const atInPast = computed(() => {
   const t = parseNaive(at.value);
   return scheduled.value && isStartEdited(form.value, loaded.value) && !!t && t <= now.value;
 });
-const estimate = computed(() => estimateText(form.value, maxSamples.value, now.value));
+const estimate = computed(() => estimateLines(form.value, maxSamples.value, now.value));
 const untilStart = computed(() => startsIn(parseNaive(at.value), now.value));
 
 const modeOptions = [
@@ -248,7 +248,10 @@ const since = computed(() => {
     </div>
 
     <BAlert :model-value="true" :variant="estimate ? 'secondary' : 'danger'" class="mb-2">
-      {{ estimate ?? 'Interval: give at least one second (hours up to 23, minutes and seconds up to 59).' }}
+      <ul v-if="estimate" class="mb-0 ps-3">
+        <li v-for="line in estimate" :key="line">{{ line }}</li>
+      </ul>
+      <template v-else>Interval: give at least one second (hours up to 23, minutes and seconds up to 59).</template>
     </BAlert>
     <BFormText v-if="loaded" class="d-block mb-3" :text-variant="loaded.isLogging ? 'warning' : undefined">
       {{

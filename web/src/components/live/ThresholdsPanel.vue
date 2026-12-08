@@ -58,8 +58,12 @@ defineExpose({ dirty, revert });
 <template>
   <Panel title="Alarm thresholds" help-title="Alarm thresholds">
     <template #help>
-      The logger raises an alarm when a reading goes below min or above max. Temperature −99 to 200 °C, humidity 0 to 100 %RH, in
-      steps of 0.1. Apply writes them to the logger; while recording they are locked (as in the vendor app).
+      <ul class="ps-3 mb-0">
+        <li>The logger raises an alarm when a reading goes below min or above max.</li>
+        <li>Temperature −99 to 200 °C, humidity 0 to 100 %RH, in steps of 0.1.</li>
+        <li><em>Apply</em> writes them to the logger.</li>
+        <li>Locked while recording, as in the vendor app.</li>
+      </ul>
     </template>
     <div v-for="(row, r) in rows" :key="r" class="row g-3 align-items-end" :class="{ 'mt-0': r > 0 }">
       <BFormGroup v-for="f in row" :key="f.id" class="col-6" :label-for="f.id">
