@@ -12,6 +12,7 @@ import {
   joinInterval,
   type RecordingForm,
   shortcutTime,
+  startsIn,
   splitInterval,
   StartShortcuts,
   type StartShortcut,
@@ -54,7 +55,8 @@ const atInPast = computed(() => {
   const t = parseNaive(at.value);
   return scheduled.value && isStartEdited(form.value, loaded.value) && !!t && t <= now.value;
 });
-const estimate = computed(() => estimateText(form.value, maxSamples.value));
+const estimate = computed(() => estimateText(form.value, maxSamples.value, now.value));
+const untilStart = computed(() => startsIn(parseNaive(at.value), now.value));
 
 const modeOptions = [
   { value: StartMode.Button, text: 'Button on the logger' },
@@ -197,7 +199,7 @@ const since = computed(() => {
       <BFormRadioGroup v-model="mode" :options="modeOptions" buttons button-variant="outline-primary" :disabled="locked" class="flex-wrap" />
     </div>
 
-    <div class="mb-3">
+    <div v-if="mode === StartMode.Scheduled" class="mb-3">
       <label class="form-label" for="rc-at">Start at</label>
       <div class="d-flex flex-wrap gap-2 align-items-center">
         <BFormInput
@@ -216,7 +218,8 @@ const since = computed(() => {
           }}</BButton>
         </BButtonGroup>
       </div>
-      <BFormText>The logger's clock, in the future. Only for Scheduled; written when you press Apply.</BFormText>
+      <div v-if="untilStart" class="small mt-1">({{ untilStart }})</div>
+      <BFormText>The logger's clock, in the future; written when you press Apply.</BFormText>
     </div>
 
     <div class="mb-3">

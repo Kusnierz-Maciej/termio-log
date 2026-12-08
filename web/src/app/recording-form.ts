@@ -77,15 +77,26 @@ export function isFormDirty(f: RecordingForm, c: LoggingConfig | null, now?: Dat
 export const isStartEdited = (f: RecordingForm, c: LoggingConfig | null) =>
   !!c && parseNaive(f.at)?.getTime() !== c.scheduledStart?.getTime();
 
-/** The capacity estimate for the form; null text when the interval is not valid. */
-export function estimateText(f: RecordingForm, maxSamples: number): string | null {
+/** The capacity estimate for the form, with when memory is full; null when the interval is not
+ * valid. Scheduled counts from the start time; the other modes from now ("if started now"). */
+export function estimateText(f: RecordingForm, maxSamples: number, now: Date = naiveNow()): string | null {
   const seconds = joinInterval(f.interval);
   if (!seconds) return null;
   const full = seconds * maxSamples;
   const span = `${maxSamples.toLocaleString('en')} samples × ${formatTimeSpan(seconds)} = ${formatDuration(full)}`;
-  const at = parseNaive(f.at);
-  if (f.memoryFull === MemoryFullPolicy.Overwrite) return `${span}, then it overwrites the oldest samples.`;
-  if (f.mode === StartMode.Scheduled && at)
-    return `${span}. Starts ${formatDateTime(at, false)}, memory full around ${formatDateTime(new Date(at.getTime() + full * 1000), false)}.`;
-  return `${span}, then recording stops.`;
+  const at = f.mode === StartMode.Scheduled ? parseNaive(f.at) : null;
+  const fullAt = formatDateTime(new Date((at ?? now).getTime() + full * 1000), false);
+  const when = at ? `Starts ${formatDateTime(at, false)}, memory full around ${fullAt}` : `If started now, memory full around ${fullAt}`;
+  const then = f.memoryFull === MemoryFullPolicy.Overwrite ? 'then it overwrites the oldest samples' : 'then recording stops';
+  return `${span}. ${when}, ${then}.`;
+}
+
+/** How long until a start time, as "in 01:23" (hours and minutes, rounded up; days before:
+ * "in 1 d 02:30"); null when it is not in the future. */
+export function startsIn(at: Date | null, now: Date = naiveNow()): string | null {
+  if (!at || at <= now) return null;
+  const minutes = Math.ceil((at.getTime() - now.getTime()) / 60000);
+  const d = Math.floor(minutes / 1440);
+  const hm = `${String(Math.floor((minutes % 1440) / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  return d > 0 ? `in ${d} d ${hm}` : `in ${hm}`;
 }

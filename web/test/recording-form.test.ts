@@ -11,6 +11,7 @@ import {
   type RecordingForm,
   shortcutTime,
   splitInterval,
+  startsIn,
 } from '../src/app/recording-form';
 import { type LoggingConfig, MemoryFullPolicy, StartMode } from '../src/hal/models';
 import { naive } from '../src/hal/time';
@@ -79,16 +80,28 @@ describe('edits', () => {
   });
 });
 
+describe('time to the start', () => {
+  it('hours and minutes, rounded up; days before that; nothing when not in the future', () => {
+    expect(startsIn(naive(2026, 12, 8, 23, 0, 0), now)).toBe('in 01:23'); // 1 h 22 min 40 s
+    expect(startsIn(naive(2026, 12, 8, 21, 38), now)).toBe('in 00:01');
+    expect(startsIn(naive(2026, 12, 10, 0, 0), now)).toBe('in 1 d 02:23');
+    expect(startsIn(now, now)).toBeNull();
+    expect(startsIn(null, now)).toBeNull();
+  });
+});
+
 describe('estimate', () => {
   const f = (o: Partial<RecordingForm>): RecordingForm => ({ ...formFromConfig(config(), now), ...o });
 
-  it('stops, overwrites, or (scheduled) starts and fills at a time', () => {
-    expect(estimateText(f({}), 16000)).toBe('16,000 samples × 00:01:00 = 11 d 2 h, then recording stops.');
-    expect(estimateText(f({ memoryFull: MemoryFullPolicy.Overwrite }), 16000)).toBe(
-      '16,000 samples × 00:01:00 = 11 d 2 h, then it overwrites the oldest samples.',
+  it('when memory is full: from the scheduled start, else if started now; then stops or overwrites', () => {
+    expect(estimateText(f({}), 16000, now)).toBe(
+      '16,000 samples × 00:01:00 = 11 d 2 h. If started now, memory full around 2026-12-20 00:17, then recording stops.',
     );
-    expect(estimateText(f({ mode: StartMode.Scheduled, at: '2026-12-10T08:00:00' }), 16000)).toBe(
-      '16,000 samples × 00:01:00 = 11 d 2 h. Starts 2026-12-10 08:00, memory full around 2026-12-21 10:40.',
+    expect(estimateText(f({ memoryFull: MemoryFullPolicy.Overwrite }), 16000, now)).toBe(
+      '16,000 samples × 00:01:00 = 11 d 2 h. If started now, memory full around 2026-12-20 00:17, then it overwrites the oldest samples.',
+    );
+    expect(estimateText(f({ mode: StartMode.Scheduled, at: '2026-12-10T08:00:00' }), 16000, now)).toBe(
+      '16,000 samples × 00:01:00 = 11 d 2 h. Starts 2026-12-10 08:00, memory full around 2026-12-21 10:40, then recording stops.',
     );
   });
 

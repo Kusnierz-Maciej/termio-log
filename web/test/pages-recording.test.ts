@@ -52,7 +52,7 @@ describe('Recording', () => {
     expect(minutes(w).element.value).toBe('1');
     expect(button(w, 'Apply').attributes('disabled')).toBeDefined();
     expect(badge(w)).toBe(false);
-    expect(w.text()).toContain('16,000 samples × 00:01:00 = 11 d 2 h, then it overwrites the oldest samples.');
+    expect(w.text()).toMatch(/16,000 samples × 00:01:00 = 11 d 2 h\. Starts .+, memory full around .+, then it overwrites the oldest samples\./);
   });
 
   it('memory-full change: unsaved until Apply, which writes it and nothing else', async () => {
@@ -101,6 +101,17 @@ describe('Recording', () => {
     expect(radio(w, 'Scheduled').disabled).toBe(true);
     expect(button(w, 'Apply').attributes('disabled')).toBeDefined();
     expect(button(w, 'Stop')).toBeDefined();
+  });
+
+  it('Start at shows only for Scheduled, with the time left to a future start', async () => {
+    const w = await openRecording();
+    expect(w.find('#rc-at').exists()).toBe(true);
+    await w.findAll('button').find((b) => b.text() === 'in 1 h')!.trigger('click');
+    expect(w.text()).toMatch(/\(in 01:0[01]\)/);
+    await w.findAll('label').find((l) => l.text() === 'From computer')!.trigger('click');
+    await flushPromises();
+    expect(w.find('#rc-at').exists()).toBe(false);
+    expect(w.text()).toContain('If started now, memory full around');
   });
 
   it('Revert brings back the settings', async () => {
