@@ -287,7 +287,7 @@ Verified on hardware 2026-12-04; mirrors the vendor `LogsManager`.
 
 **Partial download** (web app): seeking to read index = N starts the stream at sample N, and
 stopping early leaves the rest unread. Starting mid-way is the resume's seek, verified on
-hardware; a fresh seek straight to N is not separately checked yet.
+hardware; a fresh seek straight to N works too (partial download on a TERMIOPLUS, 2026-12-09).
 
 Samples hold only the readings. Since the logger keeps no copy of the interval or start time a
 recording was made with, changing either after recording makes the computed times wrong (in the

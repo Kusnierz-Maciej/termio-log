@@ -122,7 +122,8 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       copy of a recording's interval).
 - [x] Data: **Partial download** (menu on the download button): choose From/To; shows the stored
       count, first/last sample time and interval from the current settings, and the samples in
-      range. Seeks readIndex to the first one and stops after the last. Not yet tried on hardware.
+      range. Seeks readIndex to the first one and stops after the last. Works on hardware (TERMIOPLUS,
+      2026-12-09), as do Start now/Stop and Cancel scheduled start (v0.11.0).
 - [x] **Humidity (TERMIOPLUS) in theory** (2026-12-06, branch `humidity-support`): Demo runs a
       temperature + humidity logger by default (the Demo menu picks *Temperature only*; `?demo=temp`).
       Overview and Live show temperature and humidity side by side at the same size, each with
