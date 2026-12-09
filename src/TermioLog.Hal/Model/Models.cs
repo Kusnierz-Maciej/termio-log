@@ -37,6 +37,15 @@ public readonly record struct LiveReading(float Temperature, float? Humidity, us
     /// <summary>↓ on the display: the temperature went below the lower threshold (latched until a new recording starts or an alarm reset).</summary>
     public bool WentBelowMin => (StateWord & Registers.Reg.StateBelowMin) != 0;
 
+    /// <summary>Humidity's own ↑ (humidity models): went above the upper humidity threshold, latched like the temperature's.</summary>
+    public bool HumWentAboveMax => (StateWord & Registers.Reg.StateHumAboveMax) != 0;
+
+    /// <summary>Humidity's own ↓ (humidity models): went below the lower humidity threshold.</summary>
+    public bool HumWentBelowMin => (StateWord & Registers.Reg.StateHumBelowMin) != 0;
+
+    /// <summary>Any alarm arrow is latched, temperature or humidity.</summary>
+    public bool AnyAlarm => WentAboveMax || WentBelowMin || HumWentAboveMax || HumWentBelowMin;
+
     /// <summary>Recording is running (reg 0 bit 2, same bit as <see cref="LoggingConfig.IsLogging"/>).</summary>
     public bool IsLogging => (StateWord & Registers.Reg.StateLogging) != 0;
 }

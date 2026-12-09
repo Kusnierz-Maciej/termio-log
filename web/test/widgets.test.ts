@@ -76,6 +76,19 @@ describe('status widgets', () => {
     expect(up.findAll('i')).toHaveLength(2);
   });
 
+  it("alarms: humidity's own arrows after a droplet; the words name each quantity", () => {
+    const hum = mount(AlarmStatus, { props: { reading: reading({ stateWord: Reg.StateAboveMax | Reg.StateHumBelowMin }) } });
+    expect(hum.attributes('title')).toBe('temperature ↑ above max, humidity ↓ below min (latched)');
+    expect(hum.findAll('i').map((i) => i.classes().find((c) => c.startsWith('bi-')))).toEqual([
+      'bi-exclamation-triangle-fill',
+      'bi-arrow-up-circle',
+      'bi-droplet',
+      'bi-arrow-down-circle',
+    ]);
+    const only = mount(AlarmStatus, { props: { reading: reading({ stateWord: Reg.StateHumAboveMax }) } });
+    expect(only.attributes('title')).toBe('humidity ↑ above max (latched)');
+  });
+
   it('recording: red dot when running, grey stop when not', () => {
     const on = mount(RecordingStatus, { props: { recording: true, detail: ' since 10:00' } });
     expect(on.text()).toBe('Recording since 10:00');

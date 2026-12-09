@@ -20,8 +20,8 @@ internal static class AlarmsCommand
             await device.ResetAlarmsAsync(ct);
             var live = await device.ReadLiveAsync(ct);
             Ui.Out.MarkupLine($"[green]Alarms reset.[/] Device now reports: {Alarms.Markup(live)}");
-            if (live.WentAboveMax || live.WentBelowMin)
-                Ui.Warn("The temperature is still outside the thresholds, so the device set the arrow again.");
+            if (live.AnyAlarm)
+                Ui.Warn("A reading is still outside the thresholds, so the device set the arrow again.");
         }));
 
         cmd.Add(get);

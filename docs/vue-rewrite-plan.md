@@ -87,7 +87,11 @@ Each phase builds, typechecks and passes the tests.
    Result: done; `charts.ts` moved to `src/`, `@types/bootstrap` dropped (no Bootstrap JS left),
    the web section of `development.md` describes the Vue layout. The README only links to it.
 6. **Verification.** Demo mode on every page, light and dark theme, the unsupported-browser
-   banner, a real logger on the Mac (dump before any write), bundle size.
+   banner, a real logger on the Mac (dump before any write), bundle size. Result: done. Demo,
+   themes, banner and phone width checked in Chrome against `main`; 1,502.6 kB (gzip 611 kB).
+   The user tried the pages on a real TERMIOPLUS (2026-12-09): all working. The same session
+   found humidity's own alarm arrows (now shown) and that a second program polling the logger
+   corrupts reads (now rejected and retried).
 
 ## Status
 
@@ -96,4 +100,4 @@ Each phase builds, typechecks and passes the tests.
 - [x] 3. Shared widgets
 - [x] 4. Pages: Overview ✓ · Device ✓ · Recording ✓ · Service ✓ · Live ✓ · Data ✓
 - [x] 5. Cleanup
-- [ ] 6. Verification
+- [x] 6. Verification

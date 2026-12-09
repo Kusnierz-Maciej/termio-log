@@ -134,6 +134,12 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       CSV writes a Humidity column only for humidity models and reads both kinds. Capacity of
       humidity models: 16000 samples (datasheet: 32,000 readings = 16,000 pairs). **Not yet
       tried on a humidity logger**; its real device type is unknown (the demo uses `0x0210`).
+- [x] **Humidity tried on a TERMIOPLUS** (2026-12-09, serial …5005, TERMIO+ on the unit): device
+      type `0x0210`, as the demo assumed; the web pages (Vue rewrite) and the CLI work. Humidity
+      has its own alarm arrows (reg 0 bits 11/12), now shown by the web app and the CLI. The
+      display's min/max is not readable over USB, as on the TERMIO 15. Found on the way: with the
+      web page connected, the CLI got the page's replies (both talk to the logger) and crashed;
+      read replies of the wrong size are now rejected and retried (web and CLI).
 - [x] **CLI: humidity and CSV layouts** (after v0.7.0): hidden `--mock-humidity` (a simulated
       TERMIOPLUS, like the web demo); `live` shows the humidity alarm range. `download` takes the
       web app's CSV presets (`--preset iso|excel-comma|excel-dot`) and custom settings
@@ -163,21 +169,21 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 ## Known unknowns (need real hardware / vendor)
 - **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.
 - **Device-type → capacity** for other models — `DeviceCapacity` knows only `0x0310` = 32000
-  (this unit, confirmed by the owner); humidity models (`0x02xx`) get 16000 from the TERMIOPLUS
-  datasheet (unconfirmed); other unknown types fall back to 32000. The vendor app has no
+  (this unit, confirmed by the owner); humidity models (`0x02xx`, the TERMIOPLUS reads `0x0210`)
+  get 16000 from the TERMIOPLUS manual (not measured: filling it takes days); other unknown
+  types fall back to 32000. The vendor app has no
   per-type capacity table, so new models need hardware/datasheet.
   (Humidity presence is done: high byte `0x02` of reg 17 → `LoggerDeviceTempHum`, as in the vendor app.)
-- **Humidity alarms**: the vendor app reads and writes humidity thresholds (regs 18–21, see
-  register-map.md), but nothing says whether the firmware latches the ↑/↓ arrows (reg 0 bits
-  9/10) for humidity too, or only for temperature. There is one ↑/↓ pair for the whole logger,
-  so even then the page cannot tell which value crossed. Check on a TERMIOPLUS.
+- **Calibration offsets** (regs 300/301): written and read back correctly, but +2.0 changed
+  neither the live reading, new samples nor the display within minutes (TERMIOPLUS, 2026-12-09).
+  When, if ever, the firmware applies them is unknown.
 
 - **Interval shorter than the sampling period** (`devices.md`): short intervals record on the
   TERMIO 15. Its manual gives 30 s sampling, which is the live-value refresh when not recording;
   during a recording it refreshes more often, but how often is unknown. Test with a fast-changing temperature (e.g. move
   the logger between a warm and a cold place) and a 1–5 s interval: does every sample change, or
   do runs of identical values show the 30 s refresh? Only then decide on a hint in the UI.
-- **Other models' device types** (TERMIO 1 / 2, TERMIOPLUS, TERMIOPLUS-E): needed before limits
+- **Other models' device types** (TERMIO 1 / 2, TERMIOPLUS-E; the TERMIOPLUS is `0x0210`): needed before limits
   per model (ranges, capacity, fastest interval) replace the one envelope in `devices.md`.
 
 ## Explicitly out of scope (now)

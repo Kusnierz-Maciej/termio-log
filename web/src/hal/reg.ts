@@ -41,6 +41,8 @@ export const Reg = {
 
   // Reg 0 bits
   StateLogging: 0x0004, // bit 2: recording
-  StateAboveMax: 0x0400, // bit 10: ↑ latched
-  StateBelowMin: 0x0200, // bit 9: ↓ latched
+  StateAboveMax: 0x0400, // bit 10: temperature ↑ latched
+  StateBelowMin: 0x0200, // bit 9: temperature ↓ latched
+  StateHumAboveMax: 0x1000, // bit 12: humidity ↑ latched (humidity models, verified 2026-12-09)
+  StateHumBelowMin: 0x0800, // bit 11: humidity ↓ latched
 } as const;

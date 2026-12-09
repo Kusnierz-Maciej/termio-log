@@ -49,7 +49,7 @@ internal static class LiveCommand
     private static string Line(LiveReading r, Thresholds t)
     {
         string hum = r.Humidity is { } h ? $"  humidity {Humidity(h, t)}" : "";
-        string alarms = r.WentAboveMax || r.WentBelowMin ? $"  alarms [red]{Markup.Escape(Alarms.Describe(r))}[/]" : "";
+        string alarms = r.AnyAlarm ? $"  alarms [red]{Markup.Escape(Alarms.Describe(r))}[/]" : "";
         return $"{DateTime.Now:HH:mm:ss}  temp {Temperature(r.Temperature, t)}{hum}{alarms}";
     }
 
@@ -60,7 +60,7 @@ internal static class LiveCommand
         if (r.Humidity is { } h)
             grid.AddRow(new Markup("[grey]Humidity[/]"), new Markup($"[bold]{Humidity(h, t)}[/]" +
                 (t.HumMin is { } lo && t.HumMax is { } hi ? $"  [grey](alarm {lo:0.0} .. {hi:0.0} %RH)[/]" : "")));
-        grid.AddRow(new Markup("[grey]Alarms[/]"), new Markup(r.WentAboveMax || r.WentBelowMin
+        grid.AddRow(new Markup("[grey]Alarms[/]"), new Markup(r.AnyAlarm
             ? $"[red]{Markup.Escape(Alarms.Describe(r))}[/]" : "[green]none[/]"));
         grid.AddRow(new Markup("[grey]Updated[/]"), new Markup($"{DateTime.Now:HH:mm:ss}  [grey](Ctrl+C to stop)[/]"));
         return new Panel(grid).Header("Live").Border(BoxBorder.Rounded);

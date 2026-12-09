@@ -217,6 +217,22 @@ public class CalibrationThresholdTests
     }
 
     [Theory]
+    [InlineData((ushort)0x1000, true, false, false)]   // TERMIOPLUS, humidity max 40 % at 52 %: humidity ↑ (bit 12), 2026-12-09
+    [InlineData((ushort)0x0805, false, true, false)]   // humidity min 70 % at 50 %, recording: humidity ↓ (bit 11)
+    [InlineData((ushort)0x0600, false, false, true)]   // temperature arrows only
+    [InlineData((ushort)0x0000, false, false, false)]
+    public async Task Humidity_has_its_own_alarm_arrows(ushort reg0, bool humAbove, bool humBelow, bool tempOnly)
+    {
+        var mock = new MockTransport();
+        mock[Reg.State] = reg0;
+        var live = await new LoggerDevice(new ModbusClient(mock)).ReadLiveAsync();
+        Assert.Equal(humAbove, live.HumWentAboveMax);
+        Assert.Equal(humBelow, live.HumWentBelowMin);
+        Assert.Equal(tempOnly, live.WentAboveMax && live.WentBelowMin);
+        Assert.Equal(reg0 != 0, live.AnyAlarm);
+    }
+
+    [Theory]
     [InlineData((ushort)0x0600, false)]   // button mode, alarm arrows latched, not recording
     [InlineData((ushort)0x0405, true)]    // recording (bit 2), alarm arrows don't matter
     [InlineData((ushort)0x0005, true)]

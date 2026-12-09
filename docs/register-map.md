@@ -49,7 +49,7 @@ reg 144.
 
 | Reg | Name | Encoding | Status | Notes |
 |---|---|---|---|---|
-| 0 | State / flags | Lo byte: bits 0–1 start mode, bit 2 (`0x0004`) recording, bit 3 wrap-around. Hi byte: latched alarm arrows: bit 9 (`0x0200`) ↓ went below min, bit 10 (`0x0400`) ↑ went above max | ✅ | Arrows: see "Alarm flags" below. Writable (fn 16) to clear the arrows |
+| 0 | State / flags | Lo byte: bits 0–1 start mode, bit 2 (`0x0004`) recording, bit 3 wrap-around. Hi byte: latched alarm arrows: bit 9 (`0x0200`) ↓ went below min, bit 10 (`0x0400`) ↑ went above max (temperature); humidity models: bit 11 (`0x0800`) humidity ↓, bit 12 (`0x1000`) humidity ↑ | ✅ | Arrows: see "Alarm flags" below. Writable (fn 16) to clear the arrows |
 | 1 | Clock: year | `ushort` year (e.g. `0x07EA` = 2026) | ✅ | Clock spans regs 1–4, see "Date and time" |
 | 2 | Clock: month, day | Hi = month, Lo = day (binary, not BCD) | ✅ | |
 | 3 | Clock: hour, minute | Hi = hour, Lo = minute | ✅ | |
@@ -65,7 +65,7 @@ reg 144.
 | 22 | Firmware version | word | ✅ | This unit `0x011E` |
 | 23 | Battery | Hi byte = percent | ✅ | `0x6400` = 100 %, matches the display. The vendor app also reads a "log counter" (`CParLogCounter`) at this address; its meaning is unknown |
 | 24 | ? | `0x0033`, constant | ❓ | Packed BCD 3.3; maybe a supply voltage or low-battery limit (V). Not read by the vendor app |
-| 25 | Production date, part 1 | Hi = ?, Lo = BCD year (high two digits) | ✅ | Hi changed `0x03` → `0x13` after several start/stops (2026-12-04); not part of the date, meaning unknown |
+| 25 | Production date, part 1 | Hi = ?, Lo = BCD year (high two digits) | ✅ | Hi changed `0x03` → `0x13` after several start/stops (2026-12-04), and `0x00` → `0x06` on the TERMIOPLUS during a session of writes and two recordings (2026-12-09); not part of the date, meaning unknown |
 | 26 | Production date, part 2 | Hi = BCD year (low two digits), Lo = BCD month | ✅ | Year = BCD of `MakeWord(r25.Lo, r26.Hi)` |
 | 27 | Production date, part 3 | Hi = BCD day, Lo = ? | ✅ | This unit = 2019-03-13 (`Codec.DecodeProductionDate`) |
 | 28 | Activation status | `0x55AA` = **not** activated, anything else = activated | 📖 | This unit reads `0xAA55` (activated). The vendor app only reads it |
@@ -82,7 +82,10 @@ The ↑/↓ arrows on the display (verified 2026-12-04):
   while recording.
 - The vendor app never reads or clears them; termio-log shows them in `info`, `live` and
   `alarms get`.
-- Not known whether they also latch on humidity.
+- **Humidity has its own pair** (TERMIOPLUS, 2026-12-09): bit 11 (`0x0800`) = humidity went below
+  its min, bit 12 (`0x1000`) = above its max, latched the same way and cleared by the same reset.
+  Found by setting humidity max 40 % at 52 %RH (reg 0 → `0x1000`, temperature arrows clear) and
+  humidity min 70 % at 50 %RH (→ `0x0800`). termio-log shows them as humidity arrows.
 
 ## Status and timers — regs 29–56
 
@@ -115,7 +118,9 @@ one at a time. termio-log reads regs 36 and 37 singly, so it is not affected.
 | 30, 31, 40, 47, 49, 51 | change between reads | ❓ | Do not follow the temperature; counters or timers |
 | 29, 32–35, 38, 39, 41, 44, 48, 52–54, 56 | constant | ❓ | Unknown |
 
-**The display's MIN/MAX cannot be read over USB.** With the display showing min 22.0 / max 22.5
+**The display's MIN/MAX cannot be read over USB.** Confirmed on the TERMIOPLUS too (2026-12-09): its
+min/max of 22.6 / 23.2 °C and 48.2 / 56.6 %RH were in no readable register, in any of the encodings
+below. The rest of this paragraph is the TERMIO 15 check. With the display showing min 22.0 / max 22.5
 (later max 22.6 while live was 22.5), no register held those values as packed BCD, as the live
 encoding (`<< 1`), as binary tenths, or at any byte offset. The vendor app does not show them
 either; both apps show the min/max of the downloaded samples instead.
@@ -163,7 +168,7 @@ of stored samples starting at the read index (regs 13–14). See "Downloading sa
 | 295 (Lo)–299 | Copy of the thresholds | 8 bytes = regs 18–21, shifted by one byte | ✅ | Updated by the firmware when thresholds are written (1/9 °C → `00 20 00 00 01 20 00 00`, and back). Read only |
 | 291–294 | (inside the copies above) | | | Listed as "constant" in the scan |
 | 300 | Temperature calibration offset | Lo byte: `(Lo − 128) / 10`; Lo `0xFF` = not set; Hi byte kept on write | ✅ | ±10 in 0.1 steps. Service feature (vendor "Korekta" tab, Ctrl+Shift+S). Written with fn 16 |
-| 301 | Humidity calibration offset | Same as reg 300 | 📖 | Humidity models only |
+| 301 | Humidity calibration offset | Same as reg 300 | ✅ | Humidity models only. Written and read back on the TERMIOPLUS (+2.0 → `0xFF94`, 2026-12-09); see the note on offsets below |
 | 302–345 | — | `0xFFFF` | ✅ | Empty |
 
 **The logger does not keep the interval a recording was made with** (verified 2026-12-05). A 1-min
@@ -229,6 +234,11 @@ Packed BCD, one byte = two digits (`0x19` = 19). See the tables above for which 
 `offset = (Lo − 128) / 10`. Lo `0xFF` (erased memory) = not set; the vendor app shows an empty box
 for it. Encode: `Lo = round(offset × 10 + 128)`, keep the Hi byte. Verified: the vendor app wrote
 −0.5 → `0xFF7B`. `calibrate save --unset` writes Lo `0xFF` back.
+
+**Seen no effect on the readings** (TERMIOPLUS, 2026-12-09): with +2.0 in both regs, the live
+reading (regs 15–16), the samples of a new recording and the display all kept the plain value for
+several minutes. Whether the firmware applies the offsets later (e.g. after a power cycle) or only
+the vendor app uses them is not known.
 
 ### Battery (reg 23)
 
@@ -308,6 +318,29 @@ The verified reply to `FF 03 0000 001D` from `protocol.md` (2026-12-04), decoded
 | 25–27 | `0320 1903 1300` | Production date 2019-03-13 |
 | 28 | `AA55` | Not `0x55AA` → activated |
 
+### TERMIOPLUS block 1 (2026-12-09)
+
+The same read on a temperature + humidity logger, as it came (serial `000050052005`):
+
+| Reg | Raw | Decoded |
+|---|---|---|
+| 0 | `0600` | Lo `00`: Button start, not recording, stop when full. Hi `06`: temperature ↑ and ↓ latched |
+| 1–4 | `07EA 0C09 0913 0F00` | Clock 2026-12-09 09:19:15 |
+| 5–8 | `07D7 0C02 0928 3A00` | Start 2007-12-02 09:40:58 (factory value) |
+| 9–10 | `0002 5800` | `0x025800 >> 8` = 600 s |
+| 11–12 | `0000 0800` | Write index 8 samples |
+| 15–16 | `0428 5600` | Pair: temperature `0x0428 >> 1` = `0x0214` → 21.4 °C; humidity bits 4–16 = `0x0560` → 56.0 %RH |
+| 17 | `0210` | Device type: humidity model |
+| 18–21 | `0000 0000 0A00 9900` | Thresholds 0.0 … 50.0 °C, 0.0 … 99.0 %RH |
+| 22 | `011E` | Firmware 286, as the TERMIO 15 |
+| 23 | `6400` | Battery 100 % |
+| 25–27 | `0020 2005 2000` | Production date 2020-05-20 |
+| 28 | `AA55` | Activated |
+
+Block 2 holds the name ` Logger TERMIO  TERMOPRODUKT` (regs 256–277), serial `0000 5005 2005`
+(280–282) and activation date `2020 0520` → 2020-05-20 (283–284). The readable areas are the same
+as on the TERMIO 15: 0–56, 256–380 and 511.
+
 ## Open questions
 
 - Regs 43–56: are they refused in every multi-register read (e.g. 43–44), or only in reads that
@@ -318,10 +351,10 @@ The verified reply to `FF 03 0000 001D` from `protocol.md` (2026-12-04), decoded
 - Reg 23 as "log counter" in the vendor app; reg 25 Hi byte; the Lo bytes of regs 4, 10, 12, 14
   and 27.
 - How reg 36 holds intervals over 255 s.
-- Device types (reg 17) and firmware of the other models (TERMIO 1 / 2, TERMIOPLUS, TERMIOPLUS-E;
+- Device types (reg 17) and firmware of the other models (TERMIO 1 / 2, TERMIOPLUS-E; the TERMIOPLUS is `0x0210`;
   see `devices.md`).
-- Humidity: thresholds and calibration on a real humidity model; whether the arrows latch on
-  humidity.
+- Humidity offsets (reg 301, also reg 300): what makes the firmware apply them, if anything (see
+  "Calibration offset").
 - What clears the low-battery icon on the TERMIOPLUS after a battery change (the manual says
   LogSoft does it; the register is not known).
 - Activation (reg 28 `0x55AA`): what writes it. The vendor app only reads it.

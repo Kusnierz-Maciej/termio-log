@@ -60,10 +60,9 @@ v0.4.0 is released (2026-12-06; the TUI was removed after v0.3.0). Releases use 
 skill `create-release`; Pages publishes from `v*` tags only (environment `github-pages` allows `v*`).
 
 1. Test the trimmed Windows build on the logger when possible (see roadmap).
-2. Humidity (TERMIOPLUS) is supported in theory on branch `humidity-support` (demo, Live, Data,
-   CSV). Try it on a real humidity logger: note its device type (reg 17), whether the ↑/↓
-   arrows latch on humidity thresholds, and its capacity (16000 assumed from the datasheet; see
-   roadmap "Known unknowns").
+2. Humidity (TERMIOPLUS) was tried on a real unit (2026-12-09): device type `0x0210`, humidity
+   has its own alarm arrows (reg 0 bits 11/12). Still open: its capacity (16000 from the manual)
+   and whether the calibration offsets ever take effect (roadmap "Known unknowns").
 
 ## Known unknowns / cautions
 

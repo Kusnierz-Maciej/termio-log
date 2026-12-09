@@ -36,10 +36,14 @@ export interface LiveReading {
   batteryPercent: number;
 }
 
-/** ↑ on the display: went above the upper threshold (latched until a new recording or alarm reset). */
+/** ↑ on the display: the temperature went above the upper threshold (latched until a new recording or alarm reset). */
 export const wentAboveMax = (r: LiveReading) => (r.stateWord & Reg.StateAboveMax) !== 0;
-/** ↓ on the display: went below the lower threshold. */
+/** ↓ on the display: the temperature went below the lower threshold. */
 export const wentBelowMin = (r: LiveReading) => (r.stateWord & Reg.StateBelowMin) !== 0;
+/** Humidity's own ↑ (humidity models): went above the upper humidity threshold, latched the same way. */
+export const humWentAboveMax = (r: LiveReading) => (r.stateWord & Reg.StateHumAboveMax) !== 0;
+/** Humidity's own ↓: went below the lower humidity threshold. */
+export const humWentBelowMin = (r: LiveReading) => (r.stateWord & Reg.StateHumBelowMin) !== 0;
 /** Recording is running (reg 0 bit 2). */
 export const isLogging = (r: LiveReading) => (r.stateWord & Reg.StateLogging) !== 0;
 

@@ -42,9 +42,12 @@ public static class Reg
     public const ushort NotActivatedMagic = 0x55AA;
 
     // Latched alarm flags in reg 0's high byte (the ↑/↓ arrows on the display). Verified on
-    // hardware: set when the temperature crosses a threshold, also while not recording; cleared
-    // only when a new recording starts. Not read by the vendor app.
-    public const ushort StateLogging = 0x0004;    // bit 2: recording
-    public const ushort StateAboveMax = 0x0400;   // bit 10: ↑ went above the upper threshold
-    public const ushort StateBelowMin = 0x0200;   // bit 9:  ↓ went below the lower threshold
+    // hardware: set when a reading crosses a threshold, also while not recording; cleared when a
+    // new recording starts or by an alarm reset. Humidity models have their own pair (TERMIOPLUS,
+    // 2026-12-09). Not read by the vendor app.
+    public const ushort StateLogging = 0x0004;      // bit 2: recording
+    public const ushort StateAboveMax = 0x0400;     // bit 10: ↑ temperature went above the upper threshold
+    public const ushort StateBelowMin = 0x0200;     // bit 9:  ↓ temperature went below the lower threshold
+    public const ushort StateHumAboveMax = 0x1000;  // bit 12: ↑ humidity went above the upper threshold
+    public const ushort StateHumBelowMin = 0x0800;  // bit 11: ↓ humidity went below the lower threshold
 }

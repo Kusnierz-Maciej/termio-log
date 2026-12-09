@@ -42,6 +42,8 @@ export function createDemoTransport(model: DemoModel = 'temp-hum'): MockTranspor
   mock.load(Reg.TempCorrection, 0xffff, 0xffff);
   if (humid) {
     mock.load(Reg.DeviceType, DemoTempHumType);
+    // The warm spell also took humidity above its max: humidity's own ↑ is latched too.
+    mock.registers[Reg.State] |= Reg.StateHumAboveMax;
     // Thresholds 0..10 °C and 30..70 %RH, packed as on the device.
     mock.load(Reg.LowerThreshold, ...encodeTempHumPair(0, DemoHumMin));
     mock.load(Reg.UpperThreshold, ...encodeTempHumPair(10, DemoHumMax));

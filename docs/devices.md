@@ -34,7 +34,14 @@ Sources (local copies, December 2026):
 | Display | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) | temperature and humidity, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery | temperature and humidity, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) |
 | Alarm signal | ↑/↓ arrows + flashing red LED | arrows + flashing LED | arrows + flashing LED | arrows + flashing LED | arrows |
 | Size, weight | 45 × 100 × 19 mm, 85 g | 60 × 120 × 20 mm, 85 g, magnet on the back | 60 × 120 × 20 mm, 85 g, magnet on the back | 45 × 100 × 19 mm, 85 g | 60 × 120 × 20 mm, 85 g |
-| Device type (reg 17) | `0x0310` (this unit, verified) | unknown | unknown | `0x02xx` assumed (vendor app: high byte `0x02` = humidity) | `0x02xx` assumed |
+| Device type (reg 17) | `0x0310` (this unit, verified) | unknown | unknown | `0x0210` (verified 2026-12-09; high byte `0x02` = humidity, as in the vendor app) | `0x02xx` assumed |
+| Alarm arrows in reg 0 | bits 9 / 10 | unknown | unknown | temperature bits 9 / 10, humidity its own bits 11 / 12 (verified) | assumed as TERMIOPLUS |
+
+The TERMIOPLUS is called **TERMIOplus** in its manual and **TERMIO+** on the unit itself. The one
+tried (2026-12-09) has serial `000050052005` (the label shows **5005**), firmware 286 and hardware
+revision 1:30 like the TERMIO 15, and came with the name ` Logger TERMIO  TERMOPRODUKT`, thresholds
+0 … 50 °C and 0 … 99 %RH and a 10 min interval. Its capacity is still taken from the manual (16,000
+samples), not measured.
 
 Common to all: the ↑/↓ arrows show a crossed threshold set in LogSoft, recording starts from the
 button, from the computer or at a set time, and downloading 32,000 readings takes up to 60 s.

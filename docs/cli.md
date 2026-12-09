@@ -60,11 +60,15 @@ Global options: `--device <name>` sets the HID product name (default `Logger`),
 `--mock-humidity` a simulated temperature + humidity one (TERMIOPLUS) (neither is shown in `--help`).
 Add `--help` to any command for its options.
 
-Humidity loggers (TERMIOPLUS) are supported in theory, as in the vendor app (not yet tried on
-one): `info` says `Humidity yes`, `live` shows humidity with its alarm range,
+Humidity loggers (TERMIOPLUS, called TERMIO+ on the unit) work as well, tried on one on
+2026-12-09: `info` says `Humidity yes`, `live` shows humidity with its alarm range,
 `thresholds set --hum-min/--hum-max` and `calibrate save --hum` set its thresholds and
-correction, `capacity` counts 16,000 samples (from the datasheet), and `download` adds a
-Humidity column. On a temperature-only logger the humidity options are refused.
+correction, `capacity` counts 16,000 samples (from the manual), and `download` adds a
+Humidity column. Humidity has its own alarm arrows: `alarms get` then names the quantity, e.g.
+`humidity ↑ above max (latched)`. On a temperature-only logger the humidity options are refused.
+
+Only one program should use the logger at a time: with the web page connected, the tool gets
+the page's replies too. It rejects them and retries, but may then fail with "No valid response".
 
 A new recording replaces the samples stored on the logger. There is no separate erase: the
 firmware has no command for it, so starting a new recording is how old data goes away.
