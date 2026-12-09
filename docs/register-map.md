@@ -120,7 +120,9 @@ one at a time. termio-log reads regs 36 and 37 singly, so it is not affected.
 
 **The display's MIN/MAX cannot be read over USB.** Confirmed on the TERMIOPLUS too (2026-12-09): its
 min/max of 22.6 / 23.2 °C and 48.2 / 56.6 %RH were in no readable register, in any of the encodings
-below. The rest of this paragraph is the TERMIO 15 check. With the display showing min 22.0 / max 22.5
+below. Nor do the other standard read functions help: functions 1, 2, 4 (coils, discrete inputs,
+input registers) and 17 (report server ID) get no reply at all, even at addresses function 3
+reads; the firmware answers only 3, 6 and 16. The rest of this paragraph is the TERMIO 15 check. With the display showing min 22.0 / max 22.5
 (later max 22.6 while live was 22.5), no register held those values as packed BCD, as the live
 encoding (`<< 1`), as binary tenths, or at any byte offset. The vendor app does not show them
 either; both apps show the min/max of the downloaded samples instead.
