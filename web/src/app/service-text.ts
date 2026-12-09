@@ -27,14 +27,15 @@ export function parseCorrection(text: string | number | null | undefined): numbe
 }
 
 /**
- * The reading with the typed offset in place of the current one: the reading already includes
- * the current offset. Empty or unparsable keeps the current one; "not set" means 0.
+ * The reading plus the offset the logger would hold after Apply: what it would show if it applied
+ * the offset. The reading does not include the current offset: on the TERMIOPLUS even +10 changed
+ * nothing (docs/register-map.md). Empty or unparsable keeps the current one; "not set" means 0.
  */
 export function withNewOffset(now: number, current: number | null, typed: string | number | null | undefined, unset: boolean): number {
   const t = String(typed ?? '').trim();
   const v = t === '' ? null : Number(t);
   const next = unset ? 0 : v !== null && !Number.isNaN(v) ? v : (current ?? 0);
-  return now - (current ?? 0) + next;
+  return now + next;
 }
 
 /** The before → after lines of the "Write calibration?" question. */

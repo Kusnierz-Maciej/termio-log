@@ -96,12 +96,19 @@ defineExpose({ load, refresh, dirty, revert });
       <ul class="ps-3 mb-0">
         <li>Offsets go from −10 to 10.</li>
         <li>Leave a box empty to keep its value.</li>
-        <li>The reading now already includes the current offset; “with the new offset” swaps it for the new one.</li>
+        <li><em>If applied</em>: the reading now plus the offset the logger would hold after Apply.</li>
       </ul>
     </template>
     <BAlert :model-value="true" variant="warning">
       <p class="mb-1"><strong>Service setting</strong>, normally set once at production.</p>
       <p class="mb-0">Write down the current values before you change them: the logger keeps no other copy, so your note is the only way back.</p>
+    </BAlert>
+    <BAlert :model-value="true" variant="info">
+      <p class="mb-1"><strong>May have no effect.</strong> The offsets are written and read back correctly, as by the vendor app.</p>
+      <p class="mb-0">
+        But on a tested TERMIOPLUS even +10 changed nothing: not the reading here, not the recorded samples, not the display. Check
+        your logger's display after Apply.
+      </p>
     </BAlert>
     <p v-if="!shown" class="text-body-secondary mb-0">Connect the logger to see the calibration.</p>
     <template v-else>
@@ -123,7 +130,7 @@ defineExpose({ load, refresh, dirty, revert });
           />
           <BFormInput v-else :id="`sv-new-${r.key}`" v-model="newHum" type="number" step="0.1" min="-10" max="10" placeholder="keep" />
         </BFormGroup>
-        <BFormGroup class="col-sm-4" :label="`With the new offset (${r.unit})`" label-class="small mb-1" :label-for="`sv-with-${r.key}`">
+        <BFormGroup class="col-sm-4" :label="`If applied (${r.unit})`" label-class="small mb-1" :label-for="`sv-with-${r.key}`">
           <BFormInput :id="`sv-with-${r.key}`" :model-value="r.with" class="font-monospace" readonly tabindex="-1" />
         </BFormGroup>
       </div>

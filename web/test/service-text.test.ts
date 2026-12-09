@@ -27,11 +27,12 @@ describe('calibration', () => {
     expect(() => parseCorrection('10.1')).toThrow('Corrections go from -10 to 10.');
   });
 
-  it('previews the reading with the new offset in place of the current one', () => {
-    expect(withNewOffset(20, 0.5, '1', false)).toBeCloseTo(20.5);
-    expect(withNewOffset(20, 0.5, '', false)).toBeCloseTo(20); // keep
+  it('previews the reading plus the offset after Apply (the reading never includes it)', () => {
+    // The reading never includes the offset (TERMIOPLUS, 2026-12-09): reading + the offset after Apply.
+    expect(withNewOffset(20, 0.5, '1', false)).toBeCloseTo(21);
+    expect(withNewOffset(20, 0.5, '', false)).toBeCloseTo(20.5); // keep
     expect(withNewOffset(20, null, '-1', false)).toBeCloseTo(19);
-    expect(withNewOffset(20, 0.5, '', true)).toBeCloseTo(19.5); // not set = 0
+    expect(withNewOffset(20, 0.5, '', true)).toBeCloseTo(20); // not set = 0
   });
 
   it('the question lists only what changes, or "not set" for both', () => {

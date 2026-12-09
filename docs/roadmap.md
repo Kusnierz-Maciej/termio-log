@@ -174,9 +174,10 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
   types fall back to 32000. The vendor app has no
   per-type capacity table, so new models need hardware/datasheet.
   (Humidity presence is done: high byte `0x02` of reg 17 → `LoggerDeviceTempHum`, as in the vendor app.)
-- **Calibration offsets** (regs 300/301): written and read back correctly, but +2.0 changed
-  neither the live reading, new samples nor the display within minutes (TERMIOPLUS, 2026-12-09).
-  When, if ever, the firmware applies them is unknown.
+- **Calibration offsets** (regs 300/301): written and read back correctly, but neither +2.0 nor
+  the maximum +10.0 changed the live reading, new samples or the display, also not after a USB
+  replug (TERMIOPLUS, 2026-12-09). When, if ever, the firmware applies them is unknown; the
+  Service page may need to say so.
 
 - **Interval shorter than the sampling period** (`devices.md`): short intervals record on the
   TERMIO 15. Its manual gives 30 s sampling, which is the live-value refresh when not recording;

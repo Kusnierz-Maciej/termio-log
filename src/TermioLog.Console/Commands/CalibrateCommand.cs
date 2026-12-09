@@ -61,6 +61,8 @@ internal static class CalibrateCommand
             await device.SetCalibrationAsync(new Calibration(newTemp, newHum), ct);
             Ui.Success("Saved. Device now reports:");
             Print(await device.ReadCalibrationAsync(ct));
+            Ui.Warn("This may have no effect: on a tested TERMIOPLUS even +10 changed neither the readings, "
+                + "the recorded samples nor the display. Check the logger's display.");
         }));
 
         cmd.Add(get);

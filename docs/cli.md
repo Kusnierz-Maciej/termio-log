@@ -64,7 +64,9 @@ Humidity loggers (TERMIOPLUS, called TERMIO+ on the unit) work as well, tried on
 2026-12-09: `info` says `Humidity yes`, `live` shows humidity with its alarm range,
 `thresholds set --hum-min/--hum-max` and `calibrate save --hum` set its thresholds and
 correction, `capacity` counts 16,000 samples (from the manual), and `download` adds a
-Humidity column. Humidity has its own alarm arrows: `alarms get` then names the quantity, e.g.
+Humidity column. The calibration offsets may have no effect: they are written and read back
+correctly, but on the TERMIOPLUS tried even +10 changed neither the readings nor the display.
+Humidity has its own alarm arrows: `alarms get` then names the quantity, e.g.
 `humidity ↑ above max (latched)`. On a temperature-only logger the humidity options are refused.
 
 Only one program should use the logger at a time: with the web page connected, the tool gets

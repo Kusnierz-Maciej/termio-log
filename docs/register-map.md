@@ -235,10 +235,12 @@ Packed BCD, one byte = two digits (`0x19` = 19). See the tables above for which 
 for it. Encode: `Lo = round(offset × 10 + 128)`, keep the Hi byte. Verified: the vendor app wrote
 −0.5 → `0xFF7B`. `calibrate save --unset` writes Lo `0xFF` back.
 
-**Seen no effect on the readings** (TERMIOPLUS, 2026-12-09): with +2.0 in both regs, the live
-reading (regs 15–16), the samples of a new recording and the display all kept the plain value for
-several minutes. Whether the firmware applies the offsets later (e.g. after a power cycle) or only
-the vendor app uses them is not known.
+**No effect on the readings** (TERMIOPLUS, 2026-12-09): with +2.0, then the maximum +10.0, in
+both regs, the live reading (regs 15–16), the samples of a new recording and the display all kept
+the plain value (23.7 °C / 47 %RH, not 33.7 / 57) over several measurements, and also after
+unplugging and plugging USB back in. Either the firmware ignores these registers or something
+else switches them on (e.g. a full power cycle, which the battery prevents); the vendor app only
+writes them.
 
 ### Battery (reg 23)
 
