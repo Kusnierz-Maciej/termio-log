@@ -5,7 +5,7 @@ import * as C from '../src/hal/codec';
 import { linkVerdict, runLinkTest } from '../src/hal/link-test';
 import { LoggerDevice, RefusedError, createLoggerDevice, maxSamplesFor } from '../src/hal/logger-device';
 import { MockTransport } from '../src/hal/mock-transport';
-import { ModbusClient, ModbusError } from '../src/hal/modbus';
+import { ModbusClient, ModbusError, buildRequest } from '../src/hal/modbus';
 import { MemoryFullPolicy, StartMode, isContinuous, isLogging, rangeForTimes, sampleTime, wentAboveMax, wentBelowMin } from '../src/hal/models';
 import { Reg } from '../src/hal/reg';
 import { naive } from '../src/hal/time';
@@ -81,6 +81,36 @@ describe('Modbus client', () => {
     const mock = new MockTransport();
     mock.dropNextFrames = 3;
     await expect(new ModbusClient(mock).readHoldingRegisters(0, 1)).rejects.toBeInstanceOf(ModbusError);
+  });
+});
+
+describe('Modbus client: replies to another request', () => {
+  it('a read reply of the wrong size (another program polling the logger) is rejected and retried', async () => {
+    const mock = new MockTransport();
+    mock.load(0, 0x1111, 0x2222);
+    // A one-register reply, as for another program's request, arrives before ours.
+    let stray = true;
+    const transport: HidTransport = {
+      get isOpen() {
+        return mock.isOpen;
+      },
+      open: () => mock.open(),
+      close: () => mock.close(),
+      purge: () => mock.purge(),
+      write: (f) => mock.write(f),
+      readByte: async () => {
+        if (stray) {
+          stray = false;
+          (mock as unknown as { tx: number[] }).tx.unshift(...strayReply);
+        }
+        return mock.readByte();
+      },
+    };
+    const strayReply = Array.from(buildRequest([0xff, 3, 2, 0x06, 0x00]));
+    const frames: string[] = [];
+    const client = new ModbusClient(transport, {}, (f) => frames.push(`${f.direction}${f.ok === false ? `: ${f.error}` : ''}`));
+    expect(await client.readHoldingRegisters(0, 2)).toEqual([0x1111, 0x2222]);
+    expect(frames.some((f) => f.includes('Reply for another request (2 bytes, wanted 4)'))).toBe(true);
   });
 });
 

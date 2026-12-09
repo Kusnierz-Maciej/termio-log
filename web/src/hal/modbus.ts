@@ -63,7 +63,7 @@ export class ModbusClient {
   /** Read `count` holding registers (function 3). */
   async readHoldingRegisters(address: number, count: number): Promise<number[]> {
     const request = buildRequest([RequestSlave, 3, address >> 8, address & 0xff, count >> 8, count & 0xff]);
-    return words(await this.exchange(request, 3));
+    return words(await this.exchange(request, 3, undefined, undefined, undefined, count * 2));
   }
 
   /**
@@ -101,6 +101,7 @@ export class ModbusClient {
     fixedLength?: number,
     maxRetries = this.opt.maxRetries,
     firstByteTimeoutMs = this.opt.firstByteTimeoutMs,
+    byteCount?: number,
   ): Promise<Uint8Array> {
     let last: unknown;
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -108,7 +109,7 @@ export class ModbusClient {
       this.onFrame?.({ direction: 'tx', bytes: request });
       await this.transport.write(request);
       try {
-        return await this.readResponse(fn, fixedLength, firstByteTimeoutMs);
+        return await this.readResponse(fn, fixedLength, firstByteTimeoutMs, byteCount);
       } catch (e) {
         if (!(e instanceof ModbusError)) throw e;
         last = e;
@@ -117,7 +118,11 @@ export class ModbusClient {
     throw new ModbusError(`No valid response after ${maxRetries + 1} attempt(s): ${(last as Error).message}`);
   }
 
-  private async readResponse(fn: number, fixedLength: number | undefined, firstByteTimeoutMs: number) {
+  /**
+   * Read one reply. A read reply whose byte count differs from `byteCount` answers another request
+   * (another program talking to the logger at the same time gets its replies too): rejected.
+   */
+  private async readResponse(fn: number, fixedLength: number | undefined, firstByteTimeoutMs: number, byteCount?: number) {
     const buf: number[] = [];
     let expected = fixedLength ?? Number.MAX_SAFE_INTEGER;
     const fail = (msg: string): never => {
@@ -145,6 +150,8 @@ export class ModbusClient {
     const want = buf[buf.length - 2] | (buf[buf.length - 1] << 8);
     const got = crc16(buf, buf.length - 2);
     if (want !== got) fail(`CRC mismatch (calc 0x${hex4(got)}, got 0x${hex4(want)}).`);
+    if (byteCount !== undefined && buf[2] !== byteCount)
+      fail(`Reply for another request (${buf[2]} bytes, wanted ${byteCount}): is another program using the logger?`);
 
     const frame = Uint8Array.from(buf);
     this.onFrame?.({ direction: 'rx', bytes: frame, ok: true });

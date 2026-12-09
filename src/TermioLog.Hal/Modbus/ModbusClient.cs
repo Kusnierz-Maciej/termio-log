@@ -20,7 +20,7 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
             (byte)(address >> 8), (byte)(address & 0xFF),
             (byte)(count >> 8), (byte)(count & 0xFF),
         });
-        var response = Exchange(request, expectedFunction: 3);
+        var response = Exchange(request, expectedFunction: 3, expectedByteCount: count * 2);
         int byteCount = response[2];
         var regs = new ushort[byteCount / 2];
         for (int i = 0; i < regs.Length; i++)
@@ -104,7 +104,7 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
     /// gets no reply). Safe for register reads/writes: rewriting the same values is idempotent.
     /// </summary>
     private byte[] Exchange(byte[] request, byte expectedFunction, int? expectedLength = null,
-        int? maxRetries = null, TimeSpan? firstByteTimeout = null)
+        int? maxRetries = null, TimeSpan? firstByteTimeout = null, int? expectedByteCount = null)
     {
         int retries = maxRetries ?? _opt.MaxRetries;
         Exception? last = null;
@@ -114,7 +114,7 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
             {
                 transport.Purge();
                 transport.Write(request);
-                return ReadResponse(expectedFunction, expectedLength, firstByteTimeout ?? _opt.FirstByteTimeout);
+                return ReadResponse(expectedFunction, expectedLength, firstByteTimeout ?? _opt.FirstByteTimeout, expectedByteCount);
             }
             catch (ModbusException ex)
             {
@@ -127,9 +127,11 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
     /// <summary>
     /// Read one reply. Completes as soon as the expected length has arrived — fixed for writes,
     /// taken from the byte-count field for reads, 5 bytes for an exception reply — otherwise
-    /// falls back to an inter-byte silence gap, like the vendor app.
+    /// falls back to an inter-byte silence gap, like the vendor app. A read reply whose byte count
+    /// differs from <paramref name="expectedByteCount"/> answers another request (another program
+    /// talking to the logger at the same time gets its replies too) and is rejected.
     /// </summary>
-    private byte[] ReadResponse(byte expectedFunction, int? fixedLength, TimeSpan firstByteTimeout)
+    private byte[] ReadResponse(byte expectedFunction, int? fixedLength, TimeSpan firstByteTimeout, int? expectedByteCount = null)
     {
         var buffer = new List<byte>(fixedLength ?? 256);
         int expectedLength = fixedLength ?? int.MaxValue;
@@ -163,6 +165,9 @@ public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options
         ushort gotCrc = ModbusCrc16.Calc(frame.AsSpan(0, frame.Length - 2));
         if (wantCrc != gotCrc)
             throw new ModbusException($"CRC mismatch (calc 0x{gotCrc:X4}, got 0x{wantCrc:X4}).");
+
+        if (expectedByteCount is { } want && frame[2] != want)
+            throw new ModbusException($"Reply for another request ({frame[2]} bytes, wanted {want}): is another program using the logger?");
 
         return frame;
     }
