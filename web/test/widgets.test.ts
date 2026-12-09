@@ -69,18 +69,20 @@ describe('status widgets', () => {
     expect(both.attributes('title')).toBe('↑ above max and ↓ below min (latched)');
     expect(both.findAll('i').map((i) => i.classes().find((c) => c.startsWith('bi-')))).toEqual([
       'bi-exclamation-triangle-fill',
+      'bi-thermometer-half',
       'bi-arrow-up-circle',
       'bi-arrow-down-circle',
     ]);
     const up = mount(AlarmStatus, { props: { reading: reading({ stateWord: Reg.StateAboveMax }) } });
-    expect(up.findAll('i')).toHaveLength(2);
+    expect(up.findAll('i')).toHaveLength(3);
   });
 
-  it("alarms: humidity's own arrows after a droplet; the words name each quantity", () => {
+  it("alarms: temperature's arrows after a thermometer, humidity's after a droplet; the words name each quantity", () => {
     const hum = mount(AlarmStatus, { props: { reading: reading({ stateWord: Reg.StateAboveMax | Reg.StateHumBelowMin }) } });
     expect(hum.attributes('title')).toBe('temperature ↑ above max, humidity ↓ below min (latched)');
     expect(hum.findAll('i').map((i) => i.classes().find((c) => c.startsWith('bi-')))).toEqual([
       'bi-exclamation-triangle-fill',
+      'bi-thermometer-half',
       'bi-arrow-up-circle',
       'bi-droplet',
       'bi-arrow-down-circle',

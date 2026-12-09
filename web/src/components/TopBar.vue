@@ -12,11 +12,11 @@ const shell = useShell();
 const { mode, info, connected } = useSession();
 const { icon: themeIcon, title: themeTitle, cycle: cycleTheme } = useTheme();
 
-/** The version, linking to the commit this page was built from. */
+/** The version, linking to its release page (for a build past a release, that release's). */
 const version = __APP_VERSION__
   ? {
       text: __APP_VERSION__.version,
-      href: `https://github.com/Kusnierz-Maciej/termio-log/tree/${__APP_VERSION__.commit}`,
+      href: `https://github.com/Kusnierz-Maciej/termio-log/releases/tag/${__APP_VERSION__.version.split('+')[0]}`,
       title: __APP_VERSION__.ahead
         ? `${__APP_VERSION__.ahead} commit${__APP_VERSION__.ahead === 1 ? '' : 's'} after the ${__APP_VERSION__.version.split('+')[0]} release (commit ${__APP_VERSION__.commit})`
         : `Release build (commit ${__APP_VERSION__.commit})`,
