@@ -12,10 +12,11 @@ Works in desktop **Chrome, Edge, Opera or Brave**. To look around without a logg
 the Demo menu also has a temperature-only logger).
 
 > [!NOTE]
-> **Tested with one logger only:** the older **TERMIO 15** with a single button, connected through
-> its **USB docking station**, on macOS. Other models and Windows or Linux computers should work
-> but nobody has tried them yet. Use it at your own risk, and note your logger's settings before
-> you change them. Have a different model? See [Other loggers](#other-loggers).
+> **Tested with two loggers:** the older **TERMIO 15** with a single button (temperature) and a
+> **TERMIOPLUS** (TERMIO+ on the unit; temperature and humidity). Both were connected through their
+> **USB docking station** on macOS. Other models and Windows or Linux computers should work but
+> nobody has tried them yet. Use it at your own risk, and note your logger's settings before you
+> change them. Have a different model? See [Other loggers](#other-loggers).
 
 ## What you can do
 
