@@ -149,6 +149,12 @@ export function describeWindow(min: number, max: number): string {
   return `${length} shown: ${dateText(a)}\u00a0${time(a)} to ${dateText(b) === dateText(a) ? '' : `${dateText(b)}\u00a0`}${time(b)}`;
 }
 
+/**
+ * Lines have no dots, but a series with a single reading would then show nothing: the Live
+ * chart's first reading, right after the page opens, until the logger measures again.
+ */
+const loneDot = (ctx: { dataset: { data: unknown[] } }) => (ctx.dataset.data.length === 1 ? 3 : 0);
+
 /** Widen a value axis around its middle to at least `span`. */
 const atLeast = (span: number) => (scale: { min: number; max: number }) => {
   if (scale.max - scale.min >= span) return;
@@ -169,9 +175,9 @@ export function createTimeChart(
     type: 'line',
     data: {
       datasets: [
-        { label: 'Temperature (°C)', data: [] as Point[], yAxisID: 'y', pointRadius: 0, borderWidth: 1.5 },
+        { label: 'Temperature (°C)', data: [] as Point[], yAxisID: 'y', pointRadius: loneDot, borderWidth: 1.5 },
         ...(opts.humidity
-          ? [{ label: 'Humidity (%RH)', data: [] as Point[], yAxisID: 'y1', pointRadius: 0, borderWidth: 1.5 }]
+          ? [{ label: 'Humidity (%RH)', data: [] as Point[], yAxisID: 'y1', pointRadius: loneDot, borderWidth: 1.5 }]
           : []),
       ],
     },
