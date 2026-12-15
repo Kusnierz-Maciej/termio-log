@@ -188,5 +188,9 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - **Other models' device types** (TERMIO 1 / 2, TERMIOPLUS-E; the TERMIOPLUS is `0x0210`): needed before limits
   per model (ranges, capacity, fastest interval) replace the one envelope in `devices.md`.
 
+- **XML logger line** (TERMIO-1, FT260 `0403:6030`, LogSoft): a second protocol, documented from
+  vendor documents and LogSoft in `xml-protocol.md`, not seen on hardware. Plan for a second HAL
+  behind a common interface: `hal-split.md`. Needs a TERMIO-1 for a read-only dump first.
+
 ## Explicitly out of scope (now)
 - PDF export (CSV only), firmware update, a desktop GUI (the web app covers it).

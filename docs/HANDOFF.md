@@ -21,15 +21,16 @@ over raw HID**:
 - **Verified live**: `FF 03 00 00 00 1D 90 1D` → valid CRC response decoding to the real clock.
 
 Red herrings already ruled out (do not revisit): the `/dev/cu.usbmodem*` serial port is NOT
-this device; the older `~/Downloads/logsoft98dump` app uses a different (XMODEM/XML/FT232)
-protocol generation and does not drive this hardware.
+this device; LogSoft (`~/Downloads/LogSoft`, decompiled LogSoft 96) speaks the other, XML/XMODEM
+protocol over an FTDI FT260 and does not drive these loggers. It is the protocol of the second
+logger line (TERMIO-1); see `xml-protocol.md` and `hal-split.md`.
 
 ## Reference material
 
 - **Authoritative source** for the protocol: `~/Downloads/TempLogger` (vendor dump; restored 2026-12-04) — clean decompiled C# of
   the *newer* working Windows app (Modbus + HidSharp). Key files: `KomunikacjaModbus.cs`,
   `cModbusSender.cs`, `cModbusCrc16.cs`, and the `CPar*`/`CWrite*` classes (register map).
-- **Our docs** (`docs/`): `protocol.md`, `register-map.md`, `feature-audit.md`,
+- **Our docs** (`docs/`): `protocol.md`, `register-map.md`, `xml-protocol.md`, `hal-split.md`, `feature-audit.md`,
   `overview.md`, `design-proposal.md`, `roadmap.md`.
 
 ## What exists (all builds clean; 24 tests passing)

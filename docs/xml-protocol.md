@@ -1,0 +1,242 @@
+# XML loggers (TERMIO-1 line) — protocol
+
+Everything known about the **second** Termoprodukt logger line: the loggers driven by **LogSoft**,
+which talk single-letter commands and XML files over XMODEM through an FTDI FT260 USB bridge.
+termio-log does not support them yet; this file is the basis for a second HAL
+(`hal-split.md`). **Nothing here has been checked on hardware.** The Modbus line we support
+(TERMIO 15, TERMIOPLUS) is in `protocol.md` and `register-map.md`.
+
+Sources:
+
+- **Vendor documents** (Termoprodukt R&D, e-mail of 2026-12-15; not kept in this repo):
+  - "Sposób komunikacji z logerami parametrów fizycznych — pierwsza realizacja" (2011–2012):
+    the command protocol, XMODEM changes, configuration file, info tree, data file.
+  - "Komunikacja z rejestratorami TERMIO i TERMIOPLUS przez USB (HID)" (2026): FT260
+    connection and the current command list.
+  - "Komunikacja z bootloaderem dla termometrów": the firmware loader.
+- **LogSoft** (`setup_LogSoft96_.exe`, decompiled to `~/Downloads/LogSoft`): `Komunikacja.cs`
+  (transports and the XMODEM state machine), `LibFT260.cs`, `HidSharpWrapper.cs`, `cBlock.cs`,
+  `cSender.cs`, `cCrc16.cs`, `cDataManager.cs`, `Logi.cs`, `MainForm.cs`.
+- **Product page** of the TERMIO-1 (termoprodukt.com.pl, December 2026).
+
+Legend: 📄 vendor document, 💾 LogSoft code, ❓ unknown or guessed. Where the two disagree, LogSoft
+wins: it is the program that works with the loggers today.
+
+## Which models
+
+| Model | Line | Evidence |
+|---|---|---|
+| TERMIO-1 (also sold as "Termio-1 ECO") | XML | Product page: LogSoft, micro-USB, 0.01 °C, 32,000 readings, from 1 s. LogSoft looks only for `0403:6030` |
+| TERMIO-2, TERMIOPLUS-E | probably XML | Same manual / generation as the TERMIO-1 (`devices.md`); not confirmed ❓ |
+| TERMIO 15, TERMIOPLUS | **Modbus**, not XML | Verified: `7878:7000`, Modbus replies. The vendor's 2026 note says these use FT260 too; that is wrong for our units (`protocol.md`) |
+
+So "old protocol" is misleading: the command protocol was designed in 2011–2012 but is what the
+current TERMIO-1 uses. The Modbus loggers are a separate line, not an older one.
+
+## 1. Transport: FTDI FT260 (USB HID ↔ UART)
+
+| | Value | Source |
+|---|---|---|
+| USB ID | VID `0x0403` (1027), PID `0x6030` (24624) | 📄 💾 `LibFT260.cs`, `HidSharpWrapper.cs` |
+| Class | HID, no driver needed | 📄 |
+| UART | 57600 bps, 8 data bits, no parity, 1 stop bit, no flow control | 📄 💾 `OpenHidFT260Device` |
+| Write | Output report `0xFE`: `[0xFE, length, data…]` | 📄 💾 `HidSharpWrapper.Write` |
+| Read | Input reports `0xF0`–`0xFE`: `[reportId, length, data…]` | 📄 💾 (`UART_Read` reads from offset 1) |
+
+How LogSoft opens it: `Komunikacja.Execute` calls `OpenHidFT260Device`, which uses FTDI's
+`libft260.dll` (`FT260_OpenByVidPid`, `UART_SetBaudRate(57600)`, no flow control, 8N1, break off).
+LogSoft also has a raw-HID path (`HidSharpWrapper`, `OpenHidSharpWrapper`), but **nothing calls
+it**, and its UART setup looks unfinished: baud rate is a feature report `[0xA1, 0x42, 0x80, 0x25]`
+(only two bytes of the rate), data bits `[0xA1, 0x43, bits]`. Older paths still in LogSoft: an FTDI
+FT232 cable opened by description `"Logger"` (D2XX) and a plain COM port, both at 57600 8N1.
+
+For termio-log (HidSharp and WebHID, no DLL) the UART has to be configured with FT260 feature
+reports as in FTDI's AN_394 "User Guide for FT260" ❓:
+
+- report `0xA1` (system setting) carries the UART configuration: flow control, baud rate
+  (4 bytes, little-endian), data bits, parity, stop bits, breaking. Exact request codes and
+  layout to be taken from AN_394 and checked on hardware.
+- The FT260 can expose two HID interfaces (I²C and UART) depending on its DCNF pins; the UART one
+  must be picked ❓.
+- Report IDs `0xF0`–`0xFE` differ in maximum payload (up to 60 bytes for `0xFE`); the device may
+  answer with any of them ❓.
+- WebHID: `0403:6030` is not on Chrome's HID blocklist as far as known ❓; the page's filter
+  would list both `7878:7000` and `0403:6030`.
+
+## 2. Command layer
+
+The host sends **one ASCII character** (a command). The device answers with one character:
+
+| Reply | Meaning |
+|---|---|
+| `O` | Accepted |
+| `E` | Error |
+| `P` | Still working; repeated a few times a second until `O` or `E`. No reply for 1 s = error 📄 |
+
+What happens after `O` depends on the command (💾 `Komunikacja.XModem_Protocol`):
+
+| Command | After `O` | Notes |
+|---|---|---|
+| `c` `a` `d` `f` | The device **sends a file** with XMODEM: host sends `C`, receives blocks | `c` must be the first command; the rest are named in its command list 📄 |
+| `s` | The device **receives a file**: it sends `C`, host sends blocks | Changes to the info tree |
+| `e` | Like `s`, payload `DELETE` | Erase all data, firmware ≥ 1.42 💾 |
+| `v` | Like `s`, payload `Serwis Termoprodukt` | Service/calibration mode 💾 |
+| `R` `S` | Nothing more | Start / stop recording |
+| `A` `B` `D` | Host sends `ACK` (`0x06`) | Clear alarms / clear low-battery flag / erase (firmware < 1.42) |
+| `X` `x` `?` | Plain text read until silence, not XMODEM | Errors / status report / bootloader identify |
+
+LogSoft: command read timeout 200 ms, up to 10 repeats of the command (💾 level 20); `P` keeps
+waiting.
+
+## 3. XMODEM (CRC mode)
+
+Standard XMODEM-CRC with shortened timeouts:
+
+- Block: `SOH (0x01)`, block number, `255 − number`, **128 data bytes**, CRC-16 high byte, low byte
+  (133 bytes). End: `EOT (0x04)`.
+- CRC: **CRC-16/XMODEM** (polynomial `0x1021`, initial value 0, not reflected) over the 128 data
+  bytes 💾 `cCrc16`. Not the Modbus CRC.
+- Receiving (from the device): send `C` (only CRC mode; the device does not answer `NAK`) 📄. ACK
+  each good block with `0x06`, `NAK (0x15)` a bad one; a repeated previous block is ACKed and
+  dropped 💾 `cBlock.Check`. LogSoft read timeout 100 ms per poll, up to 40 retries of `C` / `ACK`.
+- Sending (to the device): wait for the device's `C`, send blocks, wait for `ACK` (2 s timeout); on
+  `CAN` the device rejected the data (LogSoft then asks `X`) 💾. Last block padded with `0x00`.
+- Abort: 2 × `CAN (0x18)` at a block boundary, or 3 × `ESC (0x1B)` at any time 📄. On an error the
+  device sends 4 × `CAN` + 4 × backspace 📄.
+- Device timeouts 📄: inter-character gap 20 ms (receiving), start of block after `NAK` 50 ms,
+  `C` repeated every 50 ms up to 80 times; when sending: 4 s to start, 4 s per block ACK, 50 ms for
+  the `EOT` ACK, 10 retries. The document planned shorter values "before release" ❓.
+- Payload: LogSoft concatenates the data bytes of all blocks and **drops every byte below `0x20`**
+  (padding and line breaks), then decodes UTF-8 💾 `cBlock.GetData`. Files are XML without an
+  `<?xml?>` header 📄.
+
+## 4. Files
+
+### Configuration (`c`) — `<tploggerconf>`
+
+- `<units>`: one `<converter name="sensorN">` per sensor; each `<i>` has `unit`, `precision`,
+  `mul`, `div`, `offset`. Display value = (raw × mul + offset) / div 📄. Example: °C = raw / 1000,
+  2 decimals. LogSoft ignores the converters and divides by 1000 everywhere 💾.
+- `<commands>`: `<cmd>` with `type` (system / user), `call` (letter), `name`, optional `desc` and
+  `warning`. Only `c` is fixed; the vendor says to find the others by name 📄. LogSoft hard-codes
+  the letters anyway 💾.
+
+### Info tree (`a` full, `d` changing values only) — `<tploggerdata>`
+
+`<node name="…">` groups, `<var name="…" type="…">` values, `<prop name="locked|min|max|step">`.
+Types 📄: `string`, `boolean` (`t/true/y/yes/1`, `f/false/n/no/0`), `integer` (signed 32-bit),
+`inttype` (`s32`, `u16`…), `date`, `time`, `datetime` (children `year month day hour min sec`;
+the document says month 0–11, **LogSoft uses 1–12** 💾 `cDateTimeParam`), `timeduration`
+(`days hours mins secs msecs`), `enum` (8-bit, options as `<i name value/>`), `convertable`
+(signed 32-bit, through the sensor's converter). A `sensorN` node above a `convertable` selects
+its converter.
+
+Paths LogSoft uses 💾 (the full tree is unknown ❓):
+
+| Path | What |
+|---|---|
+| `devinfo/device/sn` | Serial number |
+| `devinfo/device/fwver` | Firmware version, e.g. `1.42` (LogSoft compares it without the dot) |
+| `devinfo/logger/reccnt` | Record count |
+| `devinfo/sensor0/calibration/x0`, `x1` (also `sensor1`) | Calibration points, value × 1000 (`FormKalibration`) |
+| `config/device/name` | Logger name |
+| `config/device/led_mode`, `config/device/always_on` | LED mode, always on |
+| `config/logger/logduration` | Logging interval (`timeduration`) |
+| `config/logger/logmode` | Logging mode ❓ (probably stop / wrap when full) |
+| `config/logger/start_time`, `stop_time` | Scheduled start / stop (`datetime`) |
+| `config/logger/start_triggers/btn`, `rtc`, `devon` | Start by button, at `start_time`, at power-on |
+| `config/logger/stop_triggers/btn`, `rtc` | Stop by button, at `stop_time` |
+| `config/sensor0/alarm/min`, `max`, `mode` (also `sensor1`) | Thresholds and alarm mode |
+| `status/device/time` | Clock |
+| `status/device/alarm/lobatt_detected` | Low-battery flag (`true` → icon) |
+| `status/logger/state` | `Stopped`, `Waiting event`, `Running`, `Problem: Full` |
+| `status/logger/free_records` | Free memory |
+| `status/sensor0/value/aktual`, `min`, `max` (also `sensor1`) | Live value and the display's MIN / MAX |
+
+`sensor0` = temperature, `sensor1` = humidity.
+
+Writing (`s`): send only the changed value with its ancestor nodes, e.g.
+`<tploggerdata><node name="config"><node name="device"><var name="name">X</var></node></node></tploggerdata>`
+(💾 `cSender.ChangeParametr` copies the ancestors without their other children). Sending a
+`prop` is an error 📄. LogSoft reads the whole tree (`a`) again after each change.
+
+LogSoft stop: it first writes `config/logger/start_triggers/devon = f`, then sends `S` 💾
+(presumably so the logger does not restart at the next power-on ❓).
+
+### Recorded data (`f`) — `<files>`
+
+```xml
+<files>
+  <file>
+    <sensors>1</sensors>            <!-- bit 0 temperature, bit 1 humidity -->
+    <time>…datetime…</time>         <!-- start -->
+    <duration>…timeduration…</duration>  <!-- interval -->
+    <evStart>BTN</evStart>
+    <data>…base64…</data>
+    <evStop>CONT</evStop>
+  </file>
+</files>
+```
+
+- **Several recordings** ("files"), each with its own start, interval and start/stop event. All
+  are read at once; single files cannot be read 📄. Whole memory: under a minute to 1.5 min 📄.
+- `data`: signed 32-bit values, one per active sensor per sample, sensor 0 first. The document
+  says little-endian; **LogSoft reverses each 4 bytes before `BitConverter.ToInt32`, so the wire
+  is big-endian** 💾 `Logi.GetLogs`. Value / 1000 = °C or %RH.
+- Sample time = start + interval × (n − 1) 💾.
+- Events 📄 💾 `eLogEvent`: `RTC` clock, `BTN` button, `ON` power-on (start only), `PC` computer,
+  `WND` window comparator (planned), `EOM` memory full (stop only), `PWR` power loss, `WDT`
+  watchdog, `ERR` device error, `NFILE` firmware bug, `CONT` still recording (stop only).
+
+### Errors (`X`) and status report (`x`)
+
+Plain-text XML right after `O`: `<errors><module name type="enum|flags">…</module></errors>`, a
+module listed only when it has an error 📄. `x` (status report) appears only in the 2026 note and
+LogSoft; its content is unknown ❓.
+
+## 5. Session
+
+LogSoft, every 2 s when idle 💾 `Komunikacja.Odpytuj`: `c` until it succeeds, then `a` until it
+succeeds, then `d`. The vendor recommends `d` every 1–2 s 📄. After any user command or `s`, `a`
+again.
+
+## 6. Bootloader — never use from termio-log
+
+Entered by removing the battery, holding the power button, putting the battery back and plugging
+in USB, then holding the button until synchronised 📄 💾 (LogSoft's instructions). Reachable
+through the same USB link. Auto-baud: send `U` (`0x55`) until it answers `A` (LogSoft sends
+`U3` = 63 × `U`). `?` → `O` + XML `<info><mcu/><app_info><name/><rev/></app_info></info>`;
+`d` → `O` + XMODEM upload of an **XXTEA-encrypted** image; `r` → `O`, run the application; other
+→ `E`. Firmware updates come from `sklep.termoprodukt.com.pl/dokumenty/project.xml` 💾 `Updater`.
+
+**Note the clash:** in the bootloader `d` means "load new firmware"; in the application `d` means
+"read changed values". termio-log must never send anything while the logger might be in the
+bootloader, and never send `U`.
+
+## 7. Safety rules for the first hardware session
+
+Read-only first, like the Modbus dump-before-write routine:
+
+1. Allowed: `c`, `a`, `d`, `x`, `X`, `f`. Save every reply as test data (`testdata/`).
+2. Then single writes with a read-back: `s` for the name, the clock, one threshold.
+3. Only then `R`, `S`, `A`, `B`.
+4. **Never** in tests: `D`, `e` (`DELETE`), `v` (service mode), `F` (debug test file), `U`, `?`,
+   `r`, anything while the button is held at power-on.
+
+## Unknowns
+
+- FT260 setup without `libft260.dll`: feature report codes and layout (AN_394), which HID
+  interface carries the UART, which input report IDs the device uses, whether WebHID opens it.
+- Whether macOS/Chrome needs pacing or a hub for the FT260 (the `7878:7000` loggers needed both,
+  `protocol.md`).
+- Real `c`, `a`, `d`, `x`, `X` and `f` replies: the full tree, enum values, `logmode`,
+  `alarm/mode`, `led_mode`, `always_on`, the unit of `free_records` / `reccnt`.
+- Whether the device still uses the shortened XMODEM timeouts and `C`-only start of 2012, or the
+  "planned" ones (start with `NAK`, 0.5 s).
+- What `x` returns; what `v` (service mode) enables and how to leave it.
+- Calibration `x0` / `x1`: offset and gain, or two reference points?
+- Device clock: is it written as `status/device/time` with `s`, and is it local time?
+- Whether `d` contains the alarm state (what the display's ↑/↓ arrows correspond to).
+- Download progress: `f` sends one file of unknown length; the total could be estimated from
+  `reccnt` / `free_records` ❓.
+- TERMIO-2 / TERMIOPLUS-E: same protocol? Humidity as `sensor1`?
