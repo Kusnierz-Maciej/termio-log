@@ -14,8 +14,11 @@ public enum CsvTimestamps
 /// separator, timestamp style, a UTF-8 byte-order mark (so Excel reads ° correctly), and the
 /// <c># Key: value</c> info lines before the column header (logger, serial, start, interval:
 /// they let the CLI and the web app read the file back with its logger details).
+/// <para><paramref name="RecordingColumn"/>: write the <c>Recording</c> column also when the file
+/// holds one recording (off by default). A file with several recordings always has it, or they
+/// could not be told apart.</para>
 /// </summary>
-public sealed record CsvFormat(char Separator, char Decimal, CsvTimestamps Timestamps, bool Bom, bool InfoLines)
+public sealed record CsvFormat(char Separator, char Decimal, CsvTimestamps Timestamps, bool Bom, bool InfoLines, bool RecordingColumn = false)
 {
     /// <summary>
     /// The default, as in the web app: comma, decimal point, ISO timestamps, no info lines (a

@@ -54,10 +54,12 @@ public sealed class CsvSampleExporter(CsvFormat? format = null) : ISampleExporte
             await writer.WriteLineAsync($"# Interval: {metadata.Interval}").ConfigureAwait(false);
         }
 
-        // A Humidity column only for loggers with a humidity sensor.
-        string[] columns = metadata.HasHumidity
-            ? ["Index", "Timestamp", "Temperature", "Humidity"]
-            : ["Index", "Timestamp", "Temperature"];
+        // A Humidity column only for loggers with a humidity sensor. The Recording column comes
+        // after it, so readers that take the first three columns by position still work.
+        bool withRecording = f.RecordingColumn || samples.Select(s => s.Recording).Distinct().Skip(1).Any();
+        List<string> columns = ["Index", "Timestamp", "Temperature"];
+        if (metadata.HasHumidity) columns.Add("Humidity");
+        if (withRecording) columns.Add("Recording");
         await writer.WriteLineAsync(string.Join(f.Separator, columns)).ConfigureAwait(false);
 
         var sb = new StringBuilder(64);
@@ -70,6 +72,8 @@ public sealed class CsvSampleExporter(CsvFormat? format = null) : ISampleExporte
             sb.Append(Field(Number(s.Temperature), f.Separator));
             if (metadata.HasHumidity)
                 sb.Append(f.Separator).Append(Field(Number(s.Humidity ?? 0f), f.Separator));
+            if (withRecording)
+                sb.Append(f.Separator).Append(s.Recording);
             await writer.WriteLineAsync(sb.ToString()).ConfigureAwait(false);
         }
 

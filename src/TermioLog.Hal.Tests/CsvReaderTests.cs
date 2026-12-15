@@ -198,4 +198,31 @@ public class CsvReaderTests
         var meta = new ExportMetadata("L", "S", 1, null, TimeSpan.FromMinutes(1), false);
         await Assert.ThrowsAsync<ArgumentException>(() => Write(meta, [], CsvFormat.Default with { Decimal = ',' }));
     }
+
+    [Fact]
+    public async Task One_recording_has_no_recording_column_unless_asked()
+    {
+        var meta = new ExportMetadata("L", "S", 1, null, TimeSpan.FromMinutes(1), true);
+        Assert.StartsWith("Index,Timestamp,Temperature,Humidity\n", (await Write(meta, HumSamples, CsvFormat.Default)).Replace("\r", ""));
+        string with = (await Write(meta, HumSamples, CsvFormat.Default with { RecordingColumn = true })).Replace("\r", "");
+        Assert.Contains("Index,Timestamp,Temperature,Humidity,Recording\n1,2026-12-05T01:00:00,4.2,55.0,1\n", with);
+    }
+
+    [Fact]
+    public async Task Several_recordings_always_get_the_column_and_read_back()
+    {
+        var meta = new ExportMetadata("L", "S", 1, null, TimeSpan.FromMinutes(1), true);
+        Sample[] two = [HumSamples[0], HumSamples[1] with { Recording = 2, Index = 1 }];
+        string text = (await Write(meta, two, CsvFormat.Default)).Replace("\r", "");
+        Assert.Contains("Index,Timestamp,Temperature,Humidity,Recording\n", text);
+        Assert.Equal(two, Read(text).Samples);
+    }
+
+    [Fact]
+    public void A_file_without_the_column_is_recording_1()
+        => Assert.All(Read("Index,Timestamp,Temperature\n1,2026-12-04T09:00:00,21.5\n").Samples, s => Assert.Equal(1, s.Recording));
+
+    [Fact]
+    public void A_bad_recording_number_is_an_error()
+        => Assert.Throws<FormatException>(() => Read("Index,Timestamp,Temperature,Recording\n1,2026-12-04T09:00:00,21.5,0\n"));
 }

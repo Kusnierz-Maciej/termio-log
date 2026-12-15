@@ -177,8 +177,11 @@ web app) together, on its own branch.
 ### Phase 1 — HAL split, Modbus only, no behaviour change (no new hardware needed)
 - [x] `Recording` record; `Sample` gets the recording number; Modbus returns one recording with
       `TimesReconstructed = true`.
-- [ ] CSV: `recording` column; the reader accepts today's files as recording 1. Writer option
-      "one file / one file per recording".
+- [x] CSV: `Recording` column (always with several recordings; with one only when asked,
+      `CsvFormat.RecordingColumn`, off by default); the reader accepts today's files as recording 1.
+- [ ] Save option "one file / one file per recording" and "Include the recording number" (CLI
+      option and web Save dialog), with the download UI below.
+- [ ] Modbus mock derives reg 0 (start mode, recording) from writes to regs 80–82.
 - [ ] `DeviceProfile` (line, channels, resolution, interval limits, threshold limits, name
       length, battery kind, live refresh); Modbus fills it from reg 17 and `DeviceCapacity`.
 - [ ] Optional feature objects: `StartMode`, `MemoryFull`, `PartialDownload`,

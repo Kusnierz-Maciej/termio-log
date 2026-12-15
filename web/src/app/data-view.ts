@@ -122,8 +122,11 @@ export type PresetName = keyof typeof CsvPresets | 'custom';
 export function parseCsvFormat(json: string | null): CsvFormat | null {
   try {
     const f = JSON.parse(json ?? 'null') as CsvFormat | null;
-    if (f && [',', ';', '\t'].includes(f.separator) && ['.', ','].includes(f.decimal) && ['iso', 'spreadsheet'].includes(f.timestamps))
-      return { ...f, bom: !!f.bom, infoLines: f.infoLines === true }; // settings from before the option: off
+    if (f && [',', ';', '\t'].includes(f.separator) && ['.', ','].includes(f.decimal) && ['iso', 'spreadsheet'].includes(f.timestamps)) {
+      // Settings from before an option: off.
+      const { recordingColumn, ...rest } = f;
+      return { ...rest, bom: !!f.bom, infoLines: f.infoLines === true, ...(recordingColumn === true ? { recordingColumn } : {}) };
+    }
   } catch {
     // ignore a damaged setting
   }

@@ -49,15 +49,16 @@ public sealed record Recording(
 ```
 
 - **XML**: one `Recording` per `<file>`, all fields from the file.
-- **Modbus**: always exactly one `Recording`: start from regs 5–8, interval from regs 9–10,
+- **Modbus**: exactly one `Recording` (none when the memory is empty): start from regs 5–8, interval from regs 9–10,
   `SampleCount` = write index, `StoppedBy` = `StillRecording` while logging, otherwise `Unknown`,
   `StartedBy` from the start mode, and **`TimesReconstructed = true`**. The Modbus logger keeps
   no copy of the start and interval a recording was made with (`register-map.md`), so the flag
   lets the UI and CSV say so instead of hiding it.
 
 `Sample` gets the recording number: `Sample(int Recording, int Index, DateTime Timestamp, float
-Temperature, float? Humidity)`. Saving: one file with a `recording` column or one file per
-recording (decision 2 below); the reader accepts today's files as recording 1.
+Temperature, float? Humidity)`. Saving: one file for all recordings or one file per recording
+(decision 2 below). CSV: a `Recording` column after `Humidity` (before the web app's `Note`), so
+the first three columns stay where they were; the reader accepts today's files as recording 1.
 
 ### Common interface
 
@@ -256,11 +257,22 @@ Rejected:
    recordings and let the user pick. A Modbus logger has one recording, so nothing to ask.
 2. **After download:** one chart per recording, each with **trimming** and a **tag** (a user label,
    e.g. "fridge, Monday"). When saving, a toggle next to the save button: **one file** (with a
-   `recording` column) or **one file per recording**. Untagged recordings get a name from their
+   `Recording` column) or **one file per recording**. Untagged recordings get a name from their
    start time.
+   **The `Recording` column** (refined 2026-12-15): a file that holds several recordings always
+   has it; a file with one recording (one file per recording, or a Modbus logger) has it only with
+   the option "Include the recording number", off by default. So a Modbus logger's CSV stays as
+   today.
 3. **Partial download only where the logger supports it.** It exists to save download time; the
    XML logger cannot read a part, so the option is hidden there (no `PartialDownload` feature) and
    it downloads everything. Trimming after the download covers the rest.
 4. **The UI chooses by features and profile** (above), not by model or protocol: optional
    feature objects for what exists, the profile for limits and formats of every feature.
+5. **Empty memory: no recording.** `ListRecordings` returns an empty list, not one recording
+   with 0 samples.
+6. **Mocks.** The XML line gets its own transport mock (FT260 stream, commands, XMODEM, XML tree),
+   built in Phase 2 beside the Modbus one. Phase 1 tests the UI with a device-level fake that
+   switches profile and features (Modbus-like or XML-like), no protocol underneath. The Modbus
+   mock should derive reg 0 (start mode, recording) from writes to regs 80–82, as the firmware
+   does, instead of tests setting it by hand.
 

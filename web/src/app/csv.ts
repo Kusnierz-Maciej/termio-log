@@ -5,6 +5,11 @@
 // Notes (markers set on the chart) go in an extra last column, "Note", written only when there are
 // any; it is empty on most lines. The C# reader finds the columns by name and ignores it.
 //
+// Recordings: a file with several recordings has a "Recording" column (the 1-based recording
+// number), after Humidity and before Note, so the first three columns stay where they were. A
+// file with one recording has it only when the format asks (recordingColumn). Without the
+// column, every sample is recording 1.
+//
 // "Custom" formats are for spreadsheets: another column separator, decimal comma, timestamps
 // Excel recognises, a UTF-8 byte-order mark. readCsv reads those back; the CLI reads only the
 // default format.
@@ -39,6 +44,11 @@ export interface CsvFormat {
    * back the logger, start and interval; off gives a plain table for spreadsheets.
    */
   infoLines: boolean;
+  /**
+   * Write the "Recording" column also when the file holds one recording. Off (or missing) by
+   * default; a file with several recordings always has it.
+   */
+  recordingColumn?: boolean;
 }
 
 /** Plain CSV: the CLI's columns and number/time style, without the info lines. */
@@ -58,7 +68,7 @@ export const CsvPresets = {
 /** The preset a format equals, or null for a hand-made one. */
 export function presetOf(f: CsvFormat): keyof typeof CsvPresets | null {
   for (const [name, p] of Object.entries(CsvPresets))
-    if (p.separator === f.separator && p.decimal === f.decimal && p.timestamps === f.timestamps && p.bom === f.bom && p.infoLines === f.infoLines)
+    if (p.separator === f.separator && p.decimal === f.decimal && p.timestamps === f.timestamps && p.bom === f.bom && p.infoLines === f.infoLines && !f.recordingColumn)
       return name as keyof typeof CsvPresets;
   return null;
 }
@@ -77,6 +87,7 @@ export function writeCsv(
   const time = (d: Date) => (format.timestamps === 'iso' ? formatIso(d) : formatIso(d).replace('T', ' '));
   const num = (v: number) => (format.decimal === ',' ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
   const withNotes = samples.some((s) => notes.get(s.index));
+  const withRecording = !!format.recordingColumn || samples.some((s) => s.recording !== samples[0].recording);
   const lines: string[] = [];
   if (format.infoLines) {
     if (meta.measurement) lines.push(`# Measurement: ${meta.measurement.replace(/[\r\n]+/g, ' ')}`);
@@ -84,10 +95,11 @@ export function writeCsv(
     if (meta.start) lines.push(`# Start: ${time(meta.start)}`);
     lines.push(`# Interval: ${formatTimeSpan(meta.intervalSeconds)}`);
   }
-  lines.push(['Index', 'Timestamp', 'Temperature', ...(meta.hasHumidity ? ['Humidity'] : []), ...(withNotes ? ['Note'] : [])].join(sep));
+  lines.push(['Index', 'Timestamp', 'Temperature', ...(meta.hasHumidity ? ['Humidity'] : []), ...(withRecording ? ['Recording'] : []), ...(withNotes ? ['Note'] : [])].join(sep));
   for (const s of samples) {
     const f = [String(s.index), time(s.timestamp), num(s.temperature)];
     if (meta.hasHumidity) f.push(num(s.humidity ?? 0));
+    if (withRecording) f.push(String(s.recording));
     if (withNotes) f.push(field(notes.get(s.index) ?? '', sep));
     lines.push(f.join(sep));
   }
@@ -139,6 +151,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
   let hasHumidity: boolean | null = null;
   let humCol = -1;
   let noteCol = -1;
+  let recCol = -1;
   const samples: Sample[] = [];
   const notes = new Map<number, string>();
   let sep = ',';
@@ -175,11 +188,12 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       const names = f.map((n) => n.trim().toLowerCase());
       humCol = names.indexOf('humidity');
       noteCol = names.indexOf('note');
+      recCol = names.indexOf('recording');
       hasHumidity = humCol >= 0;
       return;
     }
     const bad = () => new CsvFormatError(`Line ${lineNo}: not a sample: "${line}".`);
-    if (f.length < Math.max(3, humCol + 1)) throw bad();
+    if (f.length < Math.max(3, humCol + 1, recCol + 1)) throw bad();
     const index = Number(f[0]);
     const time = parseNaive(f[1].replace(/"/g, ''));
     const temp = number(f[2]);
@@ -189,7 +203,10 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       hum = number(f[humCol]);
       if (Number.isNaN(hum)) throw bad();
     }
-    samples.push({ recording: 1, index, timestamp: time, temperature: temp, humidity: hum });
+    const recText = recCol >= 0 ? f[recCol].trim() : '1';
+    const recording = Number(recText);
+    if (!/^\d+$/.test(recText) || recording < 1) throw bad();
+    samples.push({ recording, index, timestamp: time, temperature: temp, humidity: hum });
     const note = noteCol >= 0 ? (f[noteCol] ?? '').trim() : '';
     if (note) notes.set(index, note);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CliCsvFormat, CsvFormatError, CsvPresets, measurementFromFileName, presetOf, readCsv, writeCsv, type ExportMetadata } from '../src/app/csv';
+import { CliCsvFormat, CsvFormatError, CsvPresets, DefaultCsvFormat, measurementFromFileName, presetOf, readCsv, writeCsv, type ExportMetadata } from '../src/app/csv';
 import type { Sample } from '../src/hal/models';
 import { formatDuration, formatTimeSpan, naive, parseNaive, parseTimeSpan } from '../src/hal/time';
 
@@ -120,6 +120,26 @@ describe('CSV', () => {
             expect(back.samples, JSON.stringify(format)).toEqual(samples);
             expect(back.notes, JSON.stringify(format)).toEqual(notes);
           }
+  });
+
+  it('one recording has no Recording column unless the format asks', () => {
+    expect(writeCsv(meta, samples).split('\r\n')[0]).toBe('Index,Timestamp,Temperature,Humidity');
+    const lines = writeCsv(meta, samples, new Map(), { ...DefaultCsvFormat, recordingColumn: true }).split('\r\n');
+    expect(lines.slice(0, 2)).toEqual(['Index,Timestamp,Temperature,Humidity,Recording', '1,2026-12-05T01:00:00,4.2,55.0,1']);
+    expect(presetOf({ ...DefaultCsvFormat, recordingColumn: true })).toBeNull();
+  });
+
+  it('several recordings always get the column, before Note, and read back', () => {
+    const two: Sample[] = [samples[0], { ...samples[1], recording: 2, index: 1 }];
+    const text = writeCsv(meta, two, new Map([[1, 'n']]));
+    expect(text.split('\r\n')[0]).toBe('Index,Timestamp,Temperature,Humidity,Recording,Note');
+    expect(readCsv(text).samples).toEqual(two);
+  });
+
+  it('a file without the column is recording 1; a bad recording number is an error', () => {
+    expect(readCsv('Index,Timestamp,Temperature\n1,2026-12-04T09:00:00,21.5\n').samples[0].recording).toBe(1);
+    for (const bad of ['0', '', '1.5', 'x'])
+      expect(() => readCsv(`Index,Timestamp,Temperature,Recording\n1,2026-12-04T09:00:00,21.5,${bad}\n`), bad).toThrow(CsvFormatError);
   });
 
   it('the same column and decimal separator is refused', () => {

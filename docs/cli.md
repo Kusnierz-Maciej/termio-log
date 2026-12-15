@@ -86,7 +86,8 @@ When the output goes to a file or another program it is plain text.
 `download` writes the same files as the web app's **Save CSV**, and the web app's Data page opens
 them. By default, as in the web app, it is a plain table: comma between columns, decimal point,
 ISO timestamps (`2026-12-05T01:00:00`), the column header first. A Humidity column is there
-only for humidity loggers.
+only for humidity loggers. A Recording column (the recording's number, after Humidity) is there
+only when the file holds several recordings; a file without it reads as recording 1.
 
 | Option | What it sets |
 |---|---|

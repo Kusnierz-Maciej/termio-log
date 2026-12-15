@@ -94,6 +94,8 @@ describe('custom CSV format', () => {
   it('a saved format is read back; damaged or unknown values give none; older saves get the new options off', () => {
     expect(parseCsvFormat(JSON.stringify(CsvPresets['excel-comma']))).toEqual(CsvPresets['excel-comma']);
     expect(parseCsvFormat('{bad')).toBeNull();
+    expect(parseCsvFormat(JSON.stringify({ ...CsvPresets.iso, recordingColumn: true }))?.recordingColumn).toBe(true);
+    expect(parseCsvFormat(JSON.stringify({ ...CsvPresets.iso, recordingColumn: 'yes' }))).toEqual(CsvPresets.iso);
     expect(parseCsvFormat(null)).toBeNull();
     expect(parseCsvFormat(JSON.stringify({ separator: '|', decimal: '.', timestamps: 'iso' }))).toBeNull();
     expect(parseCsvFormat(JSON.stringify({ separator: ';', decimal: ',', timestamps: 'iso' }))).toEqual({

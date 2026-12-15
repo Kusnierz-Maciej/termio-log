@@ -8,7 +8,8 @@ namespace TermioLog.Application.Export;
 /// <see cref="CsvFormat"/>: the optional <c># Key: value</c> header lines, the column header,
 /// then one sample per line. The column separator is the character after <c>Index</c> in the
 /// column header; with ';' or a tab, numbers may use a decimal comma. Columns are found by name
-/// (Humidity, and the web app's Note, which is ignored). Header lines that are missing leave
+/// (Humidity, Recording, and the web app's Note, which is ignored). Without a Recording column,
+/// every sample is recording 1. Header lines that are missing leave
 /// defaults; a sample line that does not parse is an error with its line number, so a damaged
 /// file is never shown as if it were complete.
 /// </summary>
@@ -24,7 +25,7 @@ public static class CsvSampleReader
         DateTime? start = null;
         var interval = TimeSpan.Zero;
         bool? hasHumidity = null;
-        int humCol = -1;
+        int humCol = -1, recCol = -1;
         char sep = ',';
         var samples = new List<Sample>();
 
@@ -67,10 +68,11 @@ public static class CsvSampleReader
                 // which this reader ignores.
                 humCol = Array.FindIndex(names, n => n.Trim().Equals("Humidity", StringComparison.OrdinalIgnoreCase));
                 hasHumidity = humCol >= 0;
+                recCol = Array.FindIndex(names, n => n.Trim().Equals("Recording", StringComparison.OrdinalIgnoreCase));
                 continue;
             }
 
-            samples.Add(ParseSample(Split(line, sep), humCol, sep, lineNo, line));
+            samples.Add(ParseSample(Split(line, sep), humCol, recCol, sep, lineNo, line));
         }
 
         if (hasHumidity is null)
@@ -80,13 +82,13 @@ public static class CsvSampleReader
         return new Result(meta, samples);
     }
 
-    private static Sample ParseSample(string[] f, int humCol, char sep, int lineNo, string line)
+    private static Sample ParseSample(string[] f, int humCol, int recCol, char sep, int lineNo, string line)
     {
         var inv = CultureInfo.InvariantCulture;
         // With ';' or a tab between columns, a comma in a number is its decimal separator.
         bool Number(string text, out float value) =>
             float.TryParse(sep == ',' ? text : text.Replace(',', '.'), NumberStyles.Float, inv, out value);
-        if (f.Length < Math.Max(3, humCol + 1)
+        if (f.Length < Math.Max(3, Math.Max(humCol, recCol) + 1)
             || !int.TryParse(f[0], NumberStyles.Integer, inv, out int index)
             || !DateTime.TryParse(f[1].Trim('"'), inv, DateTimeStyles.RoundtripKind, out var time)
             || !Number(f[2], out float temp))
@@ -98,7 +100,10 @@ public static class CsvSampleReader
                 throw new FormatException($"Line {lineNo}: not a sample: \"{line}\".");
             hum = h;
         }
-        return new Sample(1, index, time, temp, hum);   // no recording column yet: recording 1
+        int recording = 1;
+        if (recCol >= 0 && (!int.TryParse(f[recCol], NumberStyles.None, inv, out recording) || recording < 1))
+            throw new FormatException($"Line {lineNo}: not a sample: \"{line}\".");
+        return new Sample(recording, index, time, temp, hum);
     }
 
     /// <summary>Split one CSV line, honouring "quoted; fields" with "" for a quote.</summary>
