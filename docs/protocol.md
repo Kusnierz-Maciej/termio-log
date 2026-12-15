@@ -9,6 +9,14 @@ from macOS (hidapi) on 2026-12-04 and cross-checked against the reference app so
 - Match the device by **product string `"Logger"`** (equivalently VID `0x7878`, PID `0x7000`).
   On our units this is the **external reader** (round connector to the logger, mini-USB to the
   computer), a HID ↔ UART bridge; the logger behind it answers Modbus RTU.
+- **The reader on its own** (checked 2026-12-15, reader plugged in without a logger, read-only):
+  manufacturer `Termoprodukt`, product `Logger`, `bcdDevice` 1, full speed, no serial number,
+  report interval 1 ms. HID report descriptor `06A0FF 0901 A101 0903 1500 2600FF 7508 9501 8102
+  0904 … 9102 0905 … 9502 B102 C0`: vendor page `0xFFA0`, no report IDs, a 1-byte input, a 1-byte
+  output and a **2-byte feature report**. The feature report reads `00 00` (three reads); its
+  meaning is unknown (maybe the UART setting) and it was never written. A Modbus read gets no
+  reply and the reader sends nothing by itself, so it neither answers nor echoes: every reply comes
+  from the logger. (`termiolog test`: "no reply" for every read.)
 - The HID reports are **2 bytes**: `[reportId = 0x00, dataByte]`.
 - **Write** one Modbus frame byte at a time: for each byte `b`, send the report `{0x00, b}`.
 - **Read** returns 2-byte reports; the meaningful UART byte is **`report[1]`** (index 1).
