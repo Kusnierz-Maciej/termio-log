@@ -27,8 +27,37 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 - `main`: released code (v0.13.1).
 - `feat/xml-logger-docs` (pushed, **not merged**): the XML protocol docs, the HAL split plan, the
-  vendor software and product survey, this handoff and the roadmap. Merge it (PR) before or at the
-  start of the implementation, or branch the implementation from it.
+  vendor software and product survey, this handoff and the roadmap, **and the Phase 1 work so
+  far** (the owner chose to continue on this branch, not a branch per phase).
+
+## Progress (2026-12-15)
+
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 142, web 226, typecheck clean):
+
+- `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
+  `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
+  on the Modbus device: one recording timed from the current settings, `TimesReconstructed`;
+  none when the memory is empty. Downloads, CSV reads and saved live readings are recording 1.
+- `18badc9` **CSV `Recording` column**, after `Humidity`, before the web app's `Note`. Always
+  there when a file holds several recordings; with one only when `CsvFormat.RecordingColumn` /
+  `recordingColumn` is on (off by default, not part of any preset), so Modbus CSVs are unchanged.
+  Readers take it by name; without it every sample is recording 1.
+
+Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
+
+- Empty memory → no recording (not one with 0 samples).
+- `Recording` column only for multi-recording files unless asked ("Include the recording number").
+- Mocks: the XML line gets its **own transport mock** in Phase 2. Phase 1 tests the UI with a
+  **device-level fake** that switches profile and features (Modbus-like / XML-like). The Modbus
+  mock should derive reg 0 from writes to regs 80–82 (today it does not: tests that need a start
+  mode or "recording" set reg 0 by hand, see `DownloadTests` and `hal.test.ts`).
+
+Known gaps to keep in mind:
+
+- Notes on the Data page are keyed by sample index only; with several recordings they need the
+  recording too (do it with the download UI step).
+- With several recordings, the `# Start` / `# Interval` info lines describe only one; decide per
+  recording info when the multi-file save is built.
 
 ## Hardware
 
@@ -72,9 +101,15 @@ when plugged in directly). Whether the FT260 needs the same is unknown.
 
 Follow `roadmap.md`, "XML line and HAL split". In short:
 
-1. **Phase 1 — HAL split on Modbus only, no behaviour change** (can start now): recordings,
-   `DeviceProfile`, optional feature objects, UI driven by them; C# and TS together; all existing
-   tests keep passing.
+1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
+   CSV column ✅. Next, in this order: **`DeviceProfile`** (Modbus fills it from reg 17 and
+   `DeviceCapacity`; replaces `ThresholdLimits` and other constants as the source of limits),
+   then the **optional feature objects** (`StartMode`, `MemoryFull`, `PartialDownload`,
+   `CaptureEstimate`, `OffsetCalibration`, `RawAccess`), `LiveReading` with `AlarmState` /
+   `Battery`, the Modbus mock reg 0, the device-level fake, then the UI by features and profile
+   and the download UI with save options. The roadmap checkboxes are the list. C# and TS
+   together; all existing tests keep passing (a changed test = a deliberate contract change,
+   named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
    and data parsers, a read-only dump command; unit tests from LogSoft's code.
 3. **Phase 3 — first session with the new loggers**: identify both by USB ID, read-only dumps,
