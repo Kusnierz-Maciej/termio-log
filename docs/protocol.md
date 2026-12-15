@@ -30,9 +30,11 @@ private byte PortReadByte() {
 
 > Why the earlier dumped app (`LogSoft.exe`) did **not** work: it speaks the other protocol,
 > single-letter commands + XML over XMODEM through an FTDI FT260 (`0403:6030`) or FT232 bridge.
-> That is not an older generation but a second logger line, still sold: the TERMIO-1 uses it
-> (see `xml-protocol.md`, and `hal-split.md` for supporting both). This device is
-> Modbus-over-HID. Do not reuse anything from LogSoft for it.
+> Both protocols are current, and the same model names appear with both: the TERMIO-1 uses the
+> XML one, our TERMIO 15 and TERMIOPLUS the Modbus one, while today's TERMIO-15 / TERMIOPLUS
+> may be XML (see `xml-protocol.md`, `devices.md` "Vendor software", and `hal-split.md` for
+> supporting both). The name "LogSoft" also covers an older Modbus program (v0.46). This device
+> is Modbus-over-HID. Do not reuse anything from the XML LogSoft (96, 10.1) for it.
 >
 > Termoprodukt's documents (2026-12-15) describe only that XML line. Their note that the TERMIO
 > and TERMIOPLUS use it too **does not match the units we tested:** the TERMIO 15 and the

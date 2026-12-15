@@ -17,7 +17,9 @@ Sources:
 - **LogSoft** (`setup_LogSoft96_.exe`, decompiled to `~/Downloads/LogSoft`): `Komunikacja.cs`
   (transports and the XMODEM state machine), `LibFT260.cs`, `HidSharpWrapper.cs`, `cBlock.cs`,
   `cSender.cs`, `cCrc16.cs`, `cDataManager.cs`, `Logi.cs`, `MainForm.cs`.
-- **Product page** of the TERMIO-1 (termoprodukt.com.pl, December 2026).
+- **LogSoft 10.1** (`LogSoft10_1.zip`, Inno Setup; not decompiled): same tree paths, commands
+  and `LibFT260.dll`; its bundled manual "Termio 1 2 15 31".
+- **Shop and software pages** (termoprodukt.com.pl, 2026-12-15), summarised in `devices.md`.
 
 Legend: 📄 vendor document, 💾 LogSoft code, ❓ unknown or guessed. Where the two disagree, LogSoft
 wins: it is the program that works with the loggers today.
@@ -26,12 +28,33 @@ wins: it is the program that works with the loggers today.
 
 | Model | Line | Evidence |
 |---|---|---|
-| TERMIO-1 (also sold as "Termio-1 ECO") | XML | Product page: LogSoft, micro-USB, 0.01 °C, 32,000 readings, from 1 s. LogSoft looks only for `0403:6030` |
-| TERMIO-2, TERMIOPLUS-E | probably XML | Same manual / generation as the TERMIO-1 (`devices.md`); not confirmed ❓ |
-| TERMIO 15, TERMIOPLUS | **Modbus**, not XML | Verified: `7878:7000`, Modbus replies. The vendor's 2026 note says these use FT260 too; that is wrong for our units (`protocol.md`) |
+| TERMIO-1, TERMIO-2 (sold as "ECO") | XML | Product pages link LogSoft 96; LogSoft looks only for `0403:6030` (and FT232 / COM). LogSoft 10.1's manual covers them |
+| TERMIO-31 (type K, −200 … 1400 °C) | XML | LogSoft 10.1 manual; not in the shop any more |
+| TERMIOPLUS-E | probably XML | Names LogSoft, no download link ❓ |
+| TERMIO-15, TERMIOPLUS | **both exist** | Our 2019 / 2020 units: Modbus, `7878:7000` (verified). The shop links today's units to LogSoft, the vendor says they use FT260, and LogSoft 10.1's manual lists the TERMIO-15: so other hardware revisions of the same names are XML ❓ |
 
-So "old protocol" is misleading: the command protocol was designed in 2011–2012 but is what the
-current TERMIO-1 uses. The Modbus loggers are a separate line, not an older one.
+The protocol therefore cannot be told from the model name, only from the USB ID. The XML
+protocol was designed in 2011–2012 and is still what the current TERMIO-1 uses; the Modbus line
+is maintained too (TempLogger 1.2, January 2026). Software per protocol: `devices.md`, "Vendor
+software".
+
+### Differences inside the XML line
+
+The XML loggers do not share one set of limits (`devices.md`):
+
+| | TERMIO-1 | TERMIO-2 | TERMIO-15 (XML) | TERMIO-31 | TERMIOPLUS (XML) / -E |
+|---|---|---|---|---|---|
+| Channels | temperature | temperature | temperature | temperature | temperature + humidity |
+| Range | −100 (−50) … 300 °C, probe | same | −30 … 70 °C | −200 … 1400 °C | −30 … 70 °C, 0 … 100 %RH |
+| Resolution | 0.01 °C | 0.01 °C | 0.01 °C | 0.1 °C to 1000 °C, then 1 °C | 0.1 |
+| Fastest interval | 1 s | 1 min | 1 min | 1 s | 15 s |
+| Memory | 32,000 | 32,000 | 32,000 | 32,000 | 16,000 samples (32,000 readings) |
+| Power | Li-ion (ECO) / ½AA (manual) | same | ½AA | ½AA | ½AA / Li-ion |
+
+How the device states these is unknown ❓: the tree's `min` / `max` / `step` properties (e.g. on
+`logduration` and the alarm limits) and `free_records` may carry them; the model itself may be
+in `devinfo` (LogSoft never reads a model name). Until a dump shows it, the HAL needs a per-model
+fallback table, and the model must be identified first.
 
 ## 1. Transport: FTDI FT260 (USB HID ↔ UART)
 
@@ -240,3 +263,9 @@ Read-only first, like the Modbus dump-before-write routine:
 - Download progress: `f` sends one file of unknown length; the total could be estimated from
   `reccnt` / `free_records` ❓.
 - TERMIO-2 / TERMIOPLUS-E: same protocol? Humidity as `sensor1`?
+- How to tell the model (TERMIO-1 / 2 / 15 / 31 / PLUS) and its limits from the device: a
+  `devinfo` value, the `c` configuration, or the tree's `min` / `max` / `step` properties.
+- Which hardware revisions of TERMIO-15 / TERMIOPLUS are XML and which Modbus.
+- The "external USB reader" of the older XML loggers: FT232 (`"Logger"` description, D2XX) or
+  FT260? LogSoft supports both. An FT232 reader is a serial port, not HID, so WebHID cannot open
+  it (Web Serial could).

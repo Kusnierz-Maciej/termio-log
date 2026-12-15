@@ -202,6 +202,21 @@ interface DeviceProfile {
 Humidity is profile data, not a feature: it changes many places at once (columns, thresholds,
 charts, CSV).
 
+**The profile is per device, not per line.** The XML loggers differ among themselves (TERMIO-1:
+from 1 s, 0.01 °C, −100 … 300 °C; TERMIO-2: from 1 min; TERMIO-31: 0.1 / 1 °C up to 1400 °C;
+TERMIOPLUS: humidity, 16,000 samples; `xml-protocol.md`), and the same model name can be Modbus
+or XML (`devices.md`). So the profile is built at connect time:
+
+1. **From the device** where it says so: Modbus reg 17 (humidity, capacity); XML tree properties
+   (`min` / `max` / `step`), `free_records`, the sensors present ❓ (to be confirmed by a dump).
+2. **From a per-model table** for the rest (`devices.md`), keyed by what the device reports
+   (Modbus device type; XML model ❓).
+3. **From a safe default** when the model is unknown: the widest limits of its line, with the
+   model shown as unknown, as `DeviceCapacity` does today for unknown device types.
+
+The factory picks the line by **USB ID** (`7878:7000` Modbus, `0403:6030` XML), never by model
+name.
+
 Usage, the same shape in both codebases:
 
 ```csharp

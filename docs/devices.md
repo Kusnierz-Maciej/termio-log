@@ -4,17 +4,55 @@ What the vendor's user manuals (INSTRUKCJE OBSŁUGI — REJESTRATORY, from
 https://termoprodukt.com.pl/termoprodukt-dokumenty) say about each logger model. These are
 **datasheet values, not checked on hardware**. Only the TERMIO 15 (device type `0x0310`)
 and the TERMIOPLUS (`0x0210`) have been tried with termio-log; both speak the "Logger"
-HID/Modbus protocol (`protocol.md`). All four manuals name the same vendor app (LogSoft) and
-the same micro-USB download, but that says nothing about the protocol: LogSoft speaks the other,
-XML protocol (`xml-protocol.md`), and the TERMIO-1 product page names LogSoft, so the TERMIO 1 /
-2 (and probably the TERMIOPLUS-E) are most likely XML loggers, not Modbus. Model-specific differences are the
-channels (humidity), capacity and limits.
+HID/Modbus protocol (`protocol.md`).
+
+**The model name does not tell the protocol.** Termoprodukt ships two protocols, Modbus over a
+custom HID (`7878:7000`) and XML over an FTDI bridge (`0403:6030`, `xml-protocol.md`), and the
+same names (TERMIO-15, TERMIOPLUS) appear with both: our 2019 / 2020 units are Modbus, while the
+shop links today's TERMIO-15 and TERMIOPLUS to the XML program (see "Vendor software" below).
+termio-log has to pick the protocol by USB ID and take the limits from the device or a per-model
+table, never from the name alone. Model-specific differences are the channels (humidity),
+capacity, resolution, fastest interval and limits, also **within** the XML line.
 
 Sources (local copies, December 2026):
 `instrukcja_termio_15_acc.pdf`, `Instrukcja-termio-1-2.pdf`, `instrukcja_TERMIOPLUS.pdf`,
 `Instrukcja-obsługi-termioplus-E.pdf` (the last one is dated July 2025).
 
-## Capabilities
+## Current product range (shop, 2026-12-15)
+
+From the three shop categories (temperature loggers, temperature and humidity loggers, loggers
+for pharmacies). All product pages name LogSoft; none mentions FTDI, FT260 or a driver.
+
+| Product (shop name) | Sensor | Range | Resolution | Accuracy | Memory | Fastest interval | Power | USB | Software link on the page |
+|---|---|---|---|---|---|---|---|---|---|
+| Termio-1 ECO (also "stara wersja" page, same text) | external PT1000 probe | −100 … 300 °C (probe-limited) | 0.01 °C | ±0.07 °C (−10…100), ±0.15 °C (101…150), ±0.4 °C elsewhere | 32,000 | 1 s, sampling 2 × per s | Li-ion 3.7 V 800 mAh | micro-USB, built in | `LogSoft.zip` (= LogSoft 96), Windows 10/11 |
+| Termio-2 ECO (also "stara wersja" page, same text) | external PT1000 probe | −100 … 300 °C | 0.01 °C | as Termio-1 | 32,000 | 1 min, sampling every 30 s | Li-ion 3.7 V 800 mAh | micro-USB, built in | `LogSoft.zip` |
+| TERMIO-15 | built-in PT1000 | −30 … 70 °C | 0.01 °C | ±0.3 °C | 32,000 | 1 min | ½AA 3.6 V | USB, built in (micro-USB cable sold separately) | `LogSoft.zip`, Windows 11 |
+| TERMIOPLUS | SHT31 (page says both built-in and "external") | −30 … 70 °C, 0 … 100 %RH | 0.1 °C, 0.1 %RH | ±0.3 °C; ±2 %RH (30…70 %, 25 °C), ±3 (10…90), ±4 (0…100) | 32,000 = 16,000 temperature + 16,000 humidity | 15 s … 10,000 min | ½AA 3.6 V | USB, built in | `LogSoft.zip`, Windows 11 |
+| Termioplus-E ECO | replaceable SHT-1 probe | −30 … 70 °C, 0 … 100 %RH | 0.1 | as TERMIOPLUS | 32,000 = 16,000 + 16,000 | 15 s … 10,000 min | Li-ion 3.7 V 800 mAh | micro-USB, built in | none (names LogSoft in the text) |
+
+The shop's TERMIOPLUS accuracy (±0.3 °C) and humidity figures differ from its manual (±0.4 °C,
+±2 / ±5 %RH in the table below). Not sold any more but in LogSoft's manual: **TERMIO-31**
+(type K thermocouple, −200 … 1400 °C, 0.1 °C up to 1000 °C and 1 °C above, from 1 s).
+
+## Vendor software
+
+From https://termoprodukt.com.pl/oprogramowanie (2026-12-15). The name "LogSoft" covers both
+protocols.
+
+| Download | For (page text) | Protocol | What we know |
+|---|---|---|---|
+| `LogSoft10_1.zip` (LogSoft 10.1) | Termio-1, -2, -15, -31, Termioplus | XML, FT260 (`LibFT260.dll`) | Inno Setup installer of a .NET app; same tree paths and commands as LogSoft 96. Bundles the manual "Termio 1 2 15 31": loggers with a separate **USB reader with an FTDI chip**, two buttons, ½AA battery, IP65, bootloader, memory "32 703" in one example, a new file per start/stop |
+| `logsoft_96.zip` (= `LogSoft.zip`, same bytes) | same list; "z zewnętrznym czytnikiem + przewód micro usb" | XML, FT260 / FT232 / COM | Decompiled (`xml-protocol.md`) |
+| `setup_TempLogger_1.2.0.0.zip` (v1.2, 26.01.2026) | "Termio, Termio+" | Modbus, `7878:7000` | The app our register map comes from; released this year, so the Modbus line is still maintained |
+| `logsoftv46.zip` (LogSoft v0.46) | "Termio i Termioplus (z zewnętrznym czytnikiem, funkcją aktywacji)" | Modbus over HID | Native (not .NET) app: `HID.DLL`, a `ModbusProtocol` function, logger activation, classes named like TempLogger's (`CLoggerName`, `CVersionFirmware`, `CActivationDate`). The older Modbus program |
+
+So the Modbus line had an external-reader version (LogSoft v46) and a built-in-USB version
+(TempLogger), and the XML line too (LogSoft 10.1 manual: external FTDI reader; TERMIO-1 ECO:
+built-in micro-USB). Which hardware revision of a given name speaks which protocol is not
+published.
+
+## Capabilities (manuals)
 
 | | TERMIO 15 / 15 ACC | TERMIO 1 | TERMIO 2 | TERMIOPLUS | TERMIOPLUS-E |
 |---|---|---|---|---|---|
@@ -37,7 +75,7 @@ Sources (local copies, December 2026):
 | Display | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) | temperature and humidity, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery | temperature and humidity, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) |
 | Alarm signal | ↑/↓ arrows + flashing red LED | arrows + flashing LED | arrows + flashing LED | arrows + flashing LED | arrows |
 | Size, weight | 45 × 100 × 19 mm, 85 g | 60 × 120 × 20 mm, 85 g, magnet on the back | 60 × 120 × 20 mm, 85 g, magnet on the back | 45 × 100 × 19 mm, 85 g | 60 × 120 × 20 mm, 85 g |
-| Protocol, USB ID | Modbus, `7878:7000` (verified) | XML, FT260 `0403:6030` (LogSoft; not seen on hardware) | probably XML | Modbus, `7878:7000` (verified) | probably XML |
+| Protocol, USB ID | our unit (2019): Modbus `7878:7000` (verified); current production: LogSoft linked, so possibly XML | XML, FT260 `0403:6030` (LogSoft; not seen on hardware) | probably XML | our unit (2020): Modbus `7878:7000` (verified); current production: LogSoft linked, so possibly XML | probably XML |
 | Device type (reg 17) | `0x0310` (this unit, verified) | unknown | unknown | `0x0210` (verified 2026-12-09; high byte `0x02` = humidity, as in the vendor app) | `0x02xx` assumed |
 | Alarm arrows in reg 0 | bits 9 / 10 | unknown | unknown | temperature bits 9 / 10, humidity its own bits 11 / 12 (verified) | assumed as TERMIOPLUS |
 
@@ -103,7 +141,7 @@ The limits that cover every model above, compared with what termio-log uses toda
   (TERMIO 1 / 2), wider than the vendor app's −99 … 200 °C. A threshold set outside the vendor
   range works on the logger. If the vendor app then opens that edit box, it clamps the value,
   and saving writes the clamped value.
-- **Two lines, two protocols:** TERMIO 15 / TERMIOPLUS (½AA, one button) speak Modbus
-  (`protocol.md`). TERMIO 1 / 2 / TERMIOPLUS-E (Li-ion, backlight, 60 × 120 mm case) are, as
-  far as known, the XML line driven by LogSoft (`xml-protocol.md`), so registers 17 and 22 do not
-  apply to them. Supporting both: `hal-split.md`.
+- **Two protocols, overlapping names:** our TERMIO 15 / TERMIOPLUS speak Modbus
+  (`protocol.md`). TERMIO 1 / 2 / 31 and probably TERMIOPLUS-E are the XML line driven by
+  LogSoft (`xml-protocol.md`), where registers 17 and 22 do not apply. The current TERMIO-15 and
+  TERMIOPLUS may be either (see "Vendor software"). Supporting both: `hal-split.md`.
