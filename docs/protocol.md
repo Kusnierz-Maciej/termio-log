@@ -31,6 +31,11 @@ private byte PortReadByte() {
 > Why the earlier dumped app (`LogSoft.exe`) did **not** work: it used an older XMODEM +
 > single-ASCII-char + XML protocol over FT232/FT260. That is a different firmware generation.
 > This device is Modbus-over-HID. Do not reuse anything from that older dump.
+>
+> The vendor's own protocol documents (sent by Termoprodukt on 2026-12-15, not kept in this
+> repo) describe only that older generation: a 2011–2012 spec of the UART (57600 8N1) + XMODEM +
+> XML protocol, and its firmware bootloader (encrypted images). There is no vendor document for
+> the Modbus generation; this file and `register-map.md` are the only description of it.
 
 ## 2. Framing: Modbus RTU
 

@@ -2,10 +2,12 @@
 
 What the vendor's user manuals (INSTRUKCJE OBSŁUGI — REJESTRATORY, from
 https://termoprodukt.com.pl/termoprodukt-dokumenty) say about each logger model. These are
-**datasheet values, not checked on hardware**. Only the TERMIO 15 (device type `0x0310`) has
-been tried with termio-log. All four manuals use the same vendor app (LogSoft) and the same
-micro-USB download, so all models should speak the same "Logger" HID/Modbus protocol
-(`protocol.md`). Model-specific differences are the channels (humidity), capacity and limits.
+**datasheet values, not checked on hardware**. Only the TERMIO 15 (device type `0x0310`)
+and the TERMIOPLUS (`0x0210`) have been tried with termio-log; both speak the "Logger"
+HID/Modbus protocol (`protocol.md`). All four manuals name the same vendor app (LogSoft) and
+the same micro-USB download, so the other models probably do too, but that does not prove it:
+LogSoft is also the name of the old XMODEM/XML app. Model-specific differences are the
+channels (humidity), capacity and limits.
 
 Sources (local copies, December 2026):
 `instrukcja_termio_15_acc.pdf`, `Instrukcja-termio-1-2.pdf`, `instrukcja_TERMIOPLUS.pdf`,
@@ -44,7 +46,9 @@ revision 1:30 like the TERMIO 15, and came with the name ` Logger TERMIO  TERMOP
 samples), not measured.
 
 Common to all: the ↑/↓ arrows show a crossed threshold set in LogSoft, recording starts from the
-button, from the computer or at a set time, and downloading 32,000 readings takes up to 60 s.
+button, from the computer or at a set time, and downloading 32,000 readings takes up to 60 s
+(that figure matches the old XMODEM generation; over Modbus we measured ~1 s per 62 samples,
+so about 9 min for 32,000).
 On the TERMIOPLUS, after you change the battery, the low-battery icon must be cleared in
 LogSoft. We do not know which register does this.
 
@@ -75,7 +79,7 @@ The limits that cover every model above, compared with what termio-log uses toda
 |---|---|---|---|
 | Temperature | −100 … 300 °C (probes only reach 270 °C) | readings: anything the codec carries (±399.9), no clamping; thresholds: −100 … 300 °C (the vendor app's edit box allows only −99 … 200 °C) | `Codec.DecodeTempHum`; `ThresholdLimits` (`Models.cs`, `web/src/hal/models.ts`) |
 | Humidity | 0 … 100 %RH | 0 … 100 %RH | `ThresholdLimits` (`Models.cs`, `web/src/hal/models.ts`) |
-| Resolution over the protocol | 0.1 (the codec carries one decimal and goes up to ±399.9). The 0.01 °C in the manuals is the display's resolution, not what the logger sends | 1 decimal everywhere | `Codec.DecodeTempHum`, `toFixed(1)` in web |
+| Resolution over the protocol | 0.1 (the codec carries one decimal and goes up to ±399.9). The 0.01 °C in the manuals is not what the logger sends, and the TERMIO 15 display shows one decimal too; it matches the old XMODEM generation, which sent milli-degrees | 1 decimal everywhere | `Codec.DecodeTempHum`, `toFixed(1)` in web |
 | Fastest interval | 1 s (TERMIO 1); the manuals give < 1 min / < 15 s for the others, but shorter intervals work (see Notes) | 1 s … 2²⁴−1 s (about 194 days) | `web/src/app/recording-form.ts`, `SetIntervalAsync` |
 | Memory | 32,000 temperature samples; humidity models store a temperature + humidity pair per sample, so 16,000 | 32,000 for temperature-only, 16,000 for humidity models | `DeviceCapacity` |
 | Calibration offset | not in the manuals (service feature) | ±10, 0.1 steps | `Codec.CorrectionMin/Max` |
