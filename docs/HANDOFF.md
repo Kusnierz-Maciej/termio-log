@@ -42,7 +42,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 150, web 230, 
   there when a file holds several recordings; with one only when `CsvFormat.RecordingColumn` /
   `recordingColumn` is on (off by default, not part of any preset), so Modbus CSVs are unchanged.
   Readers take it by name; without it every sample is recording 1.
-- **`DeviceProfile`** (`Model/DeviceProfile.cs`, `ModbusProfile.For`; TS
+- `8310e8c` **`DeviceProfile`** (`Model/DeviceProfile.cs`, `ModbusProfile.For`; TS
   `DeviceProfile` in `models.ts`, `modbusProfile` in `logger-device.ts`): `Profile` on the device,
   derived from `Info` (default before connect, like `Info`). Threshold validation and the capture
   estimate read it; `ThresholdLimits` / `DeviceCapacity` stay as the Modbus profile's inputs. The
@@ -110,12 +110,12 @@ when plugged in directly). Whether the FT260 needs the same is unknown.
 Follow `roadmap.md`, "XML line and HAL split". In short:
 
 1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
-   CSV column ✅, `DeviceProfile` ✅. Next, in this order: the **optional feature objects** (`StartMode`, `MemoryFull`, `PartialDownload`,
-   `CaptureEstimate`, `OffsetCalibration`, `RawAccess`), `LiveReading` with `AlarmState` /
-   `Battery`, the Modbus mock reg 0, the device-level fake, then the UI by features and profile
-   and the download UI with save options. The roadmap checkboxes are the list. C# and TS
-   together; all existing tests keep passing (a changed test = a deliberate contract change,
-   named in the commit).
+   CSV column ✅, `DeviceProfile` ✅. Next, in this order: the **optional feature objects**
+   (`StartMode`, `MemoryFull`, `PartialDownload`, `CaptureEstimate`, `OffsetCalibration`,
+   `RawAccess`), `LiveReading` with `AlarmState` / `Battery`, the Modbus mock reg 0, the
+   device-level fake, then the UI by features and profile and the download UI with save
+   options. The roadmap checkboxes are the list. C# and TS together; all existing tests keep
+   passing (a changed test = a deliberate contract change, named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
    and data parsers, a read-only dump command; unit tests from LogSoft's code.
 3. **Phase 3 — first session with the new loggers**: identify both by USB ID, read-only dumps,
