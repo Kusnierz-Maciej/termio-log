@@ -36,6 +36,14 @@ private byte PortReadByte() {
 > repo) describe only that older generation: a 2011–2012 spec of the UART (57600 8N1) + XMODEM +
 > XML protocol, and its firmware bootloader (encrypted images). There is no vendor document for
 > the Modbus generation; this file and `register-map.md` are the only description of it.
+> A follow-up note from the vendor (same day) says the current TERMIO and TERMIOPLUS use that
+> same command protocol behind an FTDI FT260 bridge (VID `0x0403`, PID `0x6030`, 57600 8N1,
+> FT260 UART reports `0xF0`–`0xFE`), and lists commands `c a d f s X x R S A B D` (`B` clears
+> the low-battery flag, `D` erases all data). **That does not match the units we tested:** the
+> TERMIO 15 and the TERMIOPLUS enumerate as VID `0x7878` / PID `0x7000` (`"Logger"`), take
+> 2-byte `[0x00, byte]` reports, ignore FT260 feature reports, and answer Modbus with valid
+> CRCs, as the vendor's own TempLogger app expects. Other production runs may differ; if a
+> logger ever shows up as `0403:6030`, this note is the place to start.
 
 ## 2. Framing: Modbus RTU
 
