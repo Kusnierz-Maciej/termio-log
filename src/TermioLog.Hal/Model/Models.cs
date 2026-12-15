@@ -107,7 +107,8 @@ public readonly record struct Thresholds(
     float TempMin, float TempMax, float? HumMin, float? HumMax);
 
 /// <summary>
-/// Alarm threshold limits: the widest measuring range of any model (TERMIO 1 / 2: −100 … 300 °C,
+/// The Modbus line's alarm threshold limits, used for its <see cref="DeviceProfile"/> (read the
+/// limits from the profile, not from here): the widest measuring range of any model (TERMIO 1 / 2: −100 … 300 °C,
 /// docs/devices.md). Wider than the vendor app's edit dialogs (−99 … 200 °C), which clamp a
 /// stored value outside them when opened; the encoding carries ±399.9.
 /// </summary>

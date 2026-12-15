@@ -14,6 +14,12 @@ public interface ILoggerDevice : IAsyncDisposable
     /// <summary>Device identity, available after <see cref="ConnectAsync"/>.</summary>
     DeviceInfo Info { get; }
 
+    /// <summary>
+    /// What this logger allows and how its values look (limits, resolution, capacity), filled in
+    /// by <see cref="ConnectAsync"/> like <see cref="Info"/>. The source of limits for every feature.
+    /// </summary>
+    DeviceProfile Profile { get; }
+
     Task ConnectAsync(CancellationToken ct = default);
 
     Task<LiveReading> ReadLiveAsync(CancellationToken ct = default);
@@ -67,6 +73,6 @@ public interface ILoggerDevice : IAsyncDisposable
     IAsyncEnumerable<Sample> DownloadAsync(
         IProgress<DownloadProgress>? progress = null, CancellationToken ct = default);
 
-    /// <summary>Pure calculation — estimate the capture window from capacity × interval. No device I/O.</summary>
+    /// <summary>Pure calculation — estimate the capture window from <see cref="DeviceProfile.MaxSamples"/> × interval. No device I/O.</summary>
     CaptureEstimate EstimateCapture(LoggingConfig config, int storedSamples);
 }

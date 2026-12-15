@@ -1,5 +1,5 @@
 // The feature API the page calls. Mirrors ILoggerDevice + LoggerDevice + LoggerDeviceTempHum +
-// LoggerDeviceFactory + DeviceCapacity from TermioLog.Hal/Devices. Same rules as the C# side.
+// LoggerDeviceFactory + DeviceCapacity + ModbusProfile from TermioLog.Hal/Devices. Same rules as the C# side.
 
 import * as C from './codec';
 import { ModbusClient, ModbusError } from './modbus';
@@ -7,6 +7,7 @@ import {
   type CaptureEstimate,
   type Calibration,
   type DeviceInfo,
+  type DeviceProfile,
   type DownloadPlan,
   type DownloadProgress,
   type LiveReading,
@@ -16,9 +17,11 @@ import {
   type Sample,
   type SampleRange,
   type Thresholds,
+  type ValueRange,
   MemoryFullPolicy,
   StartMode,
   ThresholdLimits,
+  inRange,
 } from './models';
 import { Reg } from './reg';
 
@@ -36,6 +39,27 @@ export const TempHumMaxSamples = 16000;
 export const maxSamplesFor = (deviceType: number) =>
   CapacityByType[deviceType] ?? (deviceType >> 8 === 0x02 ? TempHumMaxSamples : DefaultMaxSamples);
 
+/**
+ * The profile of a Modbus logger, from what it reports (reg 17: humidity and, through the
+ * capacity table, the memory size) and the line's limits (docs/devices.md).
+ */
+export function modbusProfile(deviceType: number, hasHumidity: boolean): DeviceProfile {
+  return {
+    line: 'modbus',
+    channels: { temperature: true, humidity: hasHumidity },
+    resolution: { temperature: 0.1, humidity: hasHumidity ? 0.1 : null },
+    interval: { minSeconds: 1, maxSeconds: C.MaxIntervalSeconds },
+    thresholds: {
+      temperature: { min: ThresholdLimits.TempMin, max: ThresholdLimits.TempMax },
+      humidity: hasHumidity ? { min: ThresholdLimits.HumMin, max: ThresholdLimits.HumMax } : null,
+    },
+    nameMaxBytes: C.NameBytes,
+    battery: 'percent',
+    liveRefreshSeconds: 30, // when not recording (docs/protocol.md)
+    maxSamples: maxSamplesFor(deviceType),
+  };
+}
+
 /** Consecutive failed download batches tolerated (each followed by a re-seek). */
 const MaxBatchFailures = 3;
 
@@ -51,6 +75,11 @@ export class LoggerDevice {
   get info(): DeviceInfo {
     if (!this._info) throw new Error('Not connected.');
     return this._info;
+  }
+
+  /** Limits, resolution and capacity: the source of limits for every feature. Like C#, from the device type (0 before connect). */
+  get profile(): DeviceProfile {
+    return modbusProfile(this._info?.deviceType ?? 0, this.hasHumidity);
   }
 
   get isConnected() {
@@ -184,7 +213,7 @@ export class LoggerDevice {
    * keeps what the device holds.
    */
   async setThresholds(t: Thresholds): Promise<void> {
-    validateThresholds(t);
+    validateThresholds(t, this.profile);
     if ((await this.readLoggingConfig()).isLogging)
       throw new RefusedError('Recording is running; stop it before changing thresholds.');
     const lower = await this.modbus.readHoldingRegisters(Reg.LowerThreshold, 2);
@@ -319,7 +348,7 @@ export class LoggerDevice {
 
   /** Pure calculation, no device I/O. */
   estimateCapture(config: LoggingConfig, storedSamples: number): CaptureEstimate {
-    const max = maxSamplesFor(this.info.deviceType);
+    const max = this.profile.maxSamples;
     const full = config.intervalSeconds * max;
     const start = config.scheduledStart;
     return {
@@ -345,15 +374,22 @@ export class RefusedError extends Error {
   override name = 'RefusedError';
 }
 
-function validateThresholds(t: Thresholds) {
-  const check = (name: string, v: number, lo: number, hi: number) => {
-    if (Number.isNaN(v) || v < lo || v > hi) throw new RangeError(`${name} must be between ${lo} and ${hi}.`);
+/**
+ * Checks against the profile's limits. A temperature-only logger has no humidity limits in its
+ * profile, yet its humidity bits are written when a value is given, so such a value is checked
+ * against the line's humidity range, as before the profile.
+ */
+function validateThresholds(t: Thresholds, profile: DeviceProfile) {
+  const check = (name: string, v: number, r: ValueRange) => {
+    if (!inRange(r, v)) throw new RangeError(`${name} must be between ${r.min} and ${r.max}.`);
   };
-  check('Lower temperature', t.tempMin, ThresholdLimits.TempMin, ThresholdLimits.TempMax);
-  check('Upper temperature', t.tempMax, ThresholdLimits.TempMin, ThresholdLimits.TempMax);
+  const temp = profile.thresholds.temperature;
+  const hum = profile.thresholds.humidity ?? { min: ThresholdLimits.HumMin, max: ThresholdLimits.HumMax };
+  check('Lower temperature', t.tempMin, temp);
+  check('Upper temperature', t.tempMax, temp);
   if (t.tempMin > t.tempMax) throw new RangeError(`The lower temperature (${t.tempMin}) is above the upper (${t.tempMax}).`);
-  if (t.humMin !== null) check('Lower humidity', t.humMin, ThresholdLimits.HumMin, ThresholdLimits.HumMax);
-  if (t.humMax !== null) check('Upper humidity', t.humMax, ThresholdLimits.HumMin, ThresholdLimits.HumMax);
+  if (t.humMin !== null) check('Lower humidity', t.humMin, hum);
+  if (t.humMax !== null) check('Upper humidity', t.humMax, hum);
   if (t.humMin !== null && t.humMax !== null && t.humMin > t.humMax)
     throw new RangeError(`The lower humidity (${t.humMin}) is above the upper (${t.humMax}).`);
 }

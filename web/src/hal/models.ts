@@ -95,7 +95,8 @@ export interface Thresholds {
 }
 
 /**
- * Threshold limits: the widest measuring range of any model (TERMIO 1 / 2: −100 … 300 °C,
+ * The Modbus line's threshold limits, used for its DeviceProfile (read the limits from the
+ * profile, not from here): the widest measuring range of any model (TERMIO 1 / 2: −100 … 300 °C,
  * docs/devices.md). Wider than the vendor app's edit dialogs (−99 … 200 °C), which clamp a
  * stored value outside them when opened; the encoding carries ±399.9.
  */
@@ -132,7 +133,40 @@ export interface DeviceInfo {
   hasHumidity: boolean;
 }
 
-/** Estimated capture window, from a per-model capacity constant × interval. */
+/** Which of Termoprodukt's two protocols a logger speaks (docs/hal-split.md). */
+export type LoggerLine = 'modbus' | 'xml';
+
+/** An inclusive range of allowed values. */
+export interface ValueRange {
+  min: number;
+  max: number;
+}
+
+export const inRange = (r: ValueRange, v: number) => !Number.isNaN(v) && v >= r.min && v <= r.max;
+
+/**
+ * What a connected logger allows and how its values look: data only, for every feature, so limits
+ * and formats come from one place and the UI follows the device, not its model or protocol. Built
+ * per device at connect (docs/hal-split.md, "Profile and features"). Humidity values are null on
+ * temperature-only loggers. Mirrors DeviceProfile.cs.
+ */
+export interface DeviceProfile {
+  line: LoggerLine;
+  channels: Channels;
+  /** Smallest step the logger sends: °C and %RH. */
+  resolution: { temperature: number; humidity: number | null };
+  interval: { minSeconds: number; maxSeconds: number };
+  thresholds: { temperature: ValueRange; humidity: ValueRange | null };
+  nameMaxBytes: number;
+  /** A level 0–100 % (Modbus) or only a low flag (XML). */
+  battery: 'percent' | 'lowFlag';
+  /** How often the live value changes when not recording. */
+  liveRefreshSeconds: number;
+  /** How many samples the memory holds. */
+  maxSamples: number;
+}
+
+/** Estimated capture window, from the profile's capacity × interval. */
 export interface CaptureEstimate {
   maxSamples: number;
   storedSamples: number;

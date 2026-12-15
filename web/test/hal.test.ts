@@ -6,7 +6,7 @@ import { linkVerdict, runLinkTest } from '../src/hal/link-test';
 import { LoggerDevice, RefusedError, createLoggerDevice, maxSamplesFor } from '../src/hal/logger-device';
 import { MockTransport } from '../src/hal/mock-transport';
 import { ModbusClient, ModbusError, buildRequest } from '../src/hal/modbus';
-import { MemoryFullPolicy, StartMode, isContinuous, isLogging, rangeForTimes, sampleTime, wentAboveMax, wentBelowMin } from '../src/hal/models';
+import { MemoryFullPolicy, StartMode, inRange, isContinuous, isLogging, rangeForTimes, sampleTime, wentAboveMax, wentBelowMin } from '../src/hal/models';
 import { Reg } from '../src/hal/reg';
 import { naive } from '../src/hal/time';
 import type { HidTransport } from '../src/hal/transport';
@@ -222,6 +222,42 @@ describe('calibration and thresholds', () => {
     await expect(d.setThresholds({ tempMin: -100.1, tempMax: 1, humMin: null, humMax: null })).rejects.toBeInstanceOf(RangeError);
     mock.registers[Reg.State] = Reg.StateLogging;
     await expect(d.setThresholds({ tempMin: 1, tempMax: 5, humMin: null, humMax: null })).rejects.toBeInstanceOf(RefusedError);
+  });
+});
+
+describe('device profile', () => {
+  it('temperature-only logger: Modbus limits, capacity from the device type', async () => {
+    const p = (await connect(mockUnit(0x0310))).profile;
+    expect(p).toEqual({
+      line: 'modbus',
+      channels: { temperature: true, humidity: false },
+      resolution: { temperature: 0.1, humidity: null },
+      interval: { minSeconds: 1, maxSeconds: 0xffffff },
+      thresholds: { temperature: { min: -100, max: 300 }, humidity: null },
+      nameMaxBytes: 44,
+      battery: 'percent',
+      liveRefreshSeconds: 30,
+      maxSamples: 32000,
+    });
+  });
+
+  it('humidity logger: humidity resolution and limits, 16000 samples', async () => {
+    const p = (await connect(mockUnit(0x0210))).profile;
+    expect(p.channels.humidity).toBe(true);
+    expect(p.resolution.humidity).toBe(0.1);
+    expect(p.thresholds.humidity).toEqual({ min: 0, max: 100 });
+    expect(p.maxSamples).toBe(16000);
+  });
+
+  it('the capture estimate uses the profile capacity', async () => {
+    const d = await connect(mockUnit(0x0210));
+    const c = d.estimateCapture({ startMode: StartMode.Button, scheduledStart: null, intervalSeconds: 60, memoryFull: MemoryFullPolicy.Stop, isLogging: false }, 0);
+    expect(c.maxSamples).toBe(d.profile.maxSamples);
+  });
+
+  it('value ranges are inclusive and refuse NaN', () => {
+    const r = { min: -100, max: 300 };
+    expect([-100, 300, -100.1, NaN].map((v) => inRange(r, v))).toEqual([true, true, false, false]);
   });
 });
 

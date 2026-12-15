@@ -2,11 +2,12 @@
 // second fields, the start time to offer, the shortcut start times, what counts as an edit, and
 // the capacity estimate that follows the edits.
 
+import { MaxIntervalSeconds } from '../hal/codec';
 import { type LoggingConfig, MemoryFullPolicy, StartMode } from '../hal/models';
 import { formatDateTime, formatDuration, formatTimeSpan, naive, naiveNow, parseNaive, toInputValue } from '../hal/time';
 
-/** The interval is stored as seconds × 256 in 32 bits: at most 2^24 − 1 s (about 194 days). */
-export const MaxIntervalSeconds = 0xffffff;
+/** The interval's upper limit as the logger stores it. */
+export { MaxIntervalSeconds };
 
 /** The interval fields as typed: days, hours, minutes, seconds ('' for empty). */
 export type IntervalParts = [string, string, string, string];

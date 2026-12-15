@@ -19,6 +19,9 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     public bool IsConnected { get; private set; }
     public DeviceInfo Info { get; private set; }
 
+    /// <summary>From <see cref="Info"/>'s device type and the variant; like <see cref="Info"/>, a default before connect.</summary>
+    public DeviceProfile Profile => ModbusProfile.For(Info.DeviceType, HasHumidity);
+
     public virtual async Task ConnectAsync(CancellationToken ct = default)
     {
         Info = await Task.Run(ReadDeviceInfo, ct).ConfigureAwait(false);
@@ -124,19 +127,26 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         }, ct).ConfigureAwait(false);
     }
 
-    private static void ValidateThresholds(Thresholds t)
+    /// <summary>
+    /// Checks against the profile's limits. A temperature-only logger has no humidity limits in
+    /// its profile, yet its humidity bits are written when a value is given, so such a value is
+    /// checked against the line's humidity range, as before the profile.
+    /// </summary>
+    private void ValidateThresholds(Thresholds t)
     {
-        static void Check(string name, float v, float lo, float hi)
+        static void Check(string name, float v, ValueRange range)
         {
-            if (float.IsNaN(v) || v < lo || v > hi)
-                throw new ArgumentOutOfRangeException(name, v, $"{name} must be between {lo} and {hi}.");
+            if (!range.Contains(v))
+                throw new ArgumentOutOfRangeException(name, v, $"{name} must be between {range.Min} and {range.Max}.");
         }
-        Check("TempMin", t.TempMin, ThresholdLimits.TempMin, ThresholdLimits.TempMax);
-        Check("TempMax", t.TempMax, ThresholdLimits.TempMin, ThresholdLimits.TempMax);
+        var temp = Profile.TemperatureThresholds;
+        var hum = Profile.HumidityThresholds ?? new ValueRange(ThresholdLimits.HumMin, ThresholdLimits.HumMax);
+        Check("TempMin", t.TempMin, temp);
+        Check("TempMax", t.TempMax, temp);
         if (t.TempMin > t.TempMax)
             throw new ArgumentException($"TempMin ({t.TempMin}) is above TempMax ({t.TempMax}).");
-        if (t.HumMin is { } hMin) Check("HumMin", hMin, ThresholdLimits.HumMin, ThresholdLimits.HumMax);
-        if (t.HumMax is { } hMax) Check("HumMax", hMax, ThresholdLimits.HumMin, ThresholdLimits.HumMax);
+        if (t.HumMin is { } hMin) Check("HumMin", hMin, hum);
+        if (t.HumMax is { } hMax) Check("HumMax", hMax, hum);
         if (t.HumMin is { } a && t.HumMax is { } b && a > b)
             throw new ArgumentException($"HumMin ({a}) is above HumMax ({b}).");
     }
@@ -269,7 +279,7 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
 
     public virtual CaptureEstimate EstimateCapture(LoggingConfig config, int storedSamples)
     {
-        int max = DeviceCapacity.MaxSamplesFor(Info.DeviceType);
+        int max = Profile.MaxSamples;
         TimeSpan full = config.Interval * max;
         DateTime? start = config.ScheduledStart;
         DateTime? end = config.MemoryFull == MemoryFullPolicy.Overwrite || start is null

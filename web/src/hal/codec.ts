@@ -127,6 +127,9 @@ export function encodeInterval(seconds: number): [number, number] {
   return [hiWord(raw), loWord(raw)];
 }
 
+/** The interval is stored as seconds × 256 in 32 bits: at most 2^24 − 1 s (about 194 days). */
+export const MaxIntervalSeconds = 0xffffff;
+
 /** Bytes the name block holds (22 words). */
 export const NameBytes = 44;
 

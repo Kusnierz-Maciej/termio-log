@@ -32,7 +32,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Progress (2026-12-15)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 142, web 226, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 150, web 230, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -42,6 +42,14 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 142, web 226, 
   there when a file holds several recordings; with one only when `CsvFormat.RecordingColumn` /
   `recordingColumn` is on (off by default, not part of any preset), so Modbus CSVs are unchanged.
   Readers take it by name; without it every sample is recording 1.
+- **`DeviceProfile`** (`Model/DeviceProfile.cs`, `ModbusProfile.For`; TS
+  `DeviceProfile` in `models.ts`, `modbusProfile` in `logger-device.ts`): `Profile` on the device,
+  derived from `Info` (default before connect, like `Info`). Threshold validation and the capture
+  estimate read it; `ThresholdLimits` / `DeviceCapacity` stay as the Modbus profile's inputs. The
+  pages and CLI do not use it yet (Live thresholds use `ThresholdLimits`, Device page `NameBytes`,
+  Recording page `MaxIntervalSeconds`, now in `codec.ts`); the CLI does not check interval or name
+  length at all (the HAL truncates): fix both with the UI step. Temperature-only loggers still
+  accept humidity threshold values (checked 0…100, written to the humidity bits), as before.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -102,9 +110,7 @@ when plugged in directly). Whether the FT260 needs the same is unknown.
 Follow `roadmap.md`, "XML line and HAL split". In short:
 
 1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
-   CSV column ✅. Next, in this order: **`DeviceProfile`** (Modbus fills it from reg 17 and
-   `DeviceCapacity`; replaces `ThresholdLimits` and other constants as the source of limits),
-   then the **optional feature objects** (`StartMode`, `MemoryFull`, `PartialDownload`,
+   CSV column ✅, `DeviceProfile` ✅. Next, in this order: the **optional feature objects** (`StartMode`, `MemoryFull`, `PartialDownload`,
    `CaptureEstimate`, `OffsetCalibration`, `RawAccess`), `LiveReading` with `AlarmState` /
    `Battery`, the Modbus mock reg 0, the device-level fake, then the UI by features and profile
    and the download UI with save options. The roadmap checkboxes are the list. C# and TS

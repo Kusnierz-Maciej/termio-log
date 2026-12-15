@@ -189,19 +189,24 @@ Two kinds of difference, two mechanisms:
   included, so limits and formats come from one place:
 
 ```ts
-interface DeviceProfile {
+interface DeviceProfile {   // web/src/hal/models.ts; C#: Model/DeviceProfile.cs
   line: 'modbus' | 'xml';
   channels: { temperature: true; humidity: boolean };
-  resolution: { temperature: number; humidity?: number };  // 0.1 (Modbus) vs 0.01 / 0.001 (XML)
-  interval: { min: number; max: number };                    // seconds
-  thresholds: { temperature: [number, number]; humidity?: [number, number] };
-  nameMaxBytes: number;                                      // 44 on Modbus, ? on XML
+  resolution: { temperature: number; humidity: number | null };  // 0.1 (Modbus) vs 0.01 / 0.001 (XML)
+  interval: { minSeconds: number; maxSeconds: number };          // Modbus 1 … 2^24 − 1
+  thresholds: { temperature: ValueRange; humidity: ValueRange | null };
+  nameMaxBytes: number;                                          // 44 on Modbus, ? on XML
   battery: 'percent' | 'lowFlag';
-  liveRefreshSeconds: number;                                // how often the live value changes:
-                                                             // Modbus 30 when idle; XML 0.5 (TERMIO-1),
-                                                             // Termio-2 0.5 or 30 ❓ (to test)
+  liveRefreshSeconds: number;                                    // how often the live value changes:
+                                                                 // Modbus 30 when idle; XML 0.5 (TERMIO-1),
+                                                                 // Termio-2 0.5 or 30 ❓ (to test)
+  maxSamples: number;                                            // Modbus: DeviceCapacity; XML: free_records ❓
 }
 ```
+
+Modbus builds it with `ModbusProfile.For(deviceType, hasHumidity)` (TS `modbusProfile`), from
+`Info`: like `Info`, it is a default before connect rather than an error, so pure calls such as
+`EstimateCapture` keep working on an unconnected device.
 
 Humidity is profile data, not a feature: it changes many places at once (columns, thresholds,
 charts, CSV).
