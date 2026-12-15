@@ -25,11 +25,12 @@ without breaking either, in both the CLI (C#, `src/TermioLog.Hal`) and the web a
 | Download | streamed in batches of 62, seekable (partial download, resume) | one `f` file with everything, not seekable |
 | Capacity | per-model constant (`DeviceCapacity`) | `free_records` from the device |
 
-## Option A — common interface + capabilities (recommended)
+## Option A — common interface + optional features (recommended)
 
-One interface for what both lines do, in protocol-neutral terms, plus small optional interfaces
-for what only one line has. Callers test `device is IErasable e` (C#) or a `capabilities` flag
-(TS) and show or hide the feature.
+One interface for what both lines do, in protocol-neutral terms; a **profile** with the values
+that differ between devices (for every feature, common or not); and **optional feature objects**
+for what only one line has. A feature object is there when the device supports it and
+`null` / `undefined` when not (details in "Profile and features" below).
 
 ### The recording model (answer to "download for Modbus = the first and only recording")
 
@@ -64,7 +65,8 @@ recording (decision 2 below); the reader accepts today's files as recording 1.
 public interface ILoggerDevice : IAsyncDisposable
 {
     bool IsConnected { get; }
-    DeviceInfo Info { get; }                 // Name, Model, Firmware, SerialNumber, Channels, Line (Modbus/Xml)
+    DeviceInfo Info { get; }                 // Name, Model, Firmware, SerialNumber
+    DeviceProfile Profile { get; }           // line, channels, resolution, limits (below)
     Task ConnectAsync(CancellationToken ct = default);
 
     Task<LiveReading> ReadLiveAsync(CancellationToken ct = default);   // temp, hum?, AlarmState, IsLogging, Battery?
@@ -83,6 +85,18 @@ public interface ILoggerDevice : IAsyncDisposable
 
     Task<IReadOnlyList<Recording>> ListRecordingsAsync(CancellationToken ct = default);
     IAsyncEnumerable<Sample> DownloadAsync(IProgress<DownloadProgress>? progress = null, CancellationToken ct = default);
+
+    // Optional features: null = not supported by this logger
+    IStartModeFeature? StartMode { get; }
+    ITriggerFeature? Triggers { get; }
+    IMemoryFullFeature? MemoryFull { get; }
+    IPartialDownloadFeature? PartialDownload { get; }
+    ICaptureEstimateFeature? CaptureEstimate { get; }
+    IOffsetCalibrationFeature? OffsetCalibration { get; }
+    IDisplayMinMaxFeature? DisplayMinMax { get; }
+    IEraseFeature? Erase { get; }
+    ILowBatteryFeature? LowBattery { get; }
+    IRawAccessFeature? RawAccess { get; }
 }
 ```
 
@@ -93,20 +107,20 @@ public interface ILoggerDevice : IAsyncDisposable
 `ListRecordingsAsync` on XML needs the whole `f` file; the XML device can download once and
 serve both calls from that, or `DownloadAsync` can come first and fill the list.
 
-### Optional interfaces
+### Optional features
 
-| Interface | Modbus | XML | Replaces today's |
-|---|---|---|---|
-| `IStartModeSettings` — start mode button / computer / scheduled | ✅ | — | `SetStartAsync`, `LoggingConfig.StartMode` |
-| `ITriggerSettings` — start and stop triggers, start / stop time | — | ✅ | — |
-| `IMemoryFullPolicy` — stop / overwrite | ✅ | ✅ if `logmode` is that ❓ | `SetMemoryFullPolicyAsync` |
-| `ISeekableDownload` — download from sample N (partial, resume) | ✅ | — | `range` argument in web `download()` |
-| `ICaptureEstimate` — capacity × interval | ✅ (constant) | ✅ (`free_records`) | `EstimateCapture` |
-| `IOffsetCalibration` — offset per channel | ✅ | — | `Read/Set/UnsetCalibrationAsync` |
-| `IDisplayMinMax` — the display's MIN / MAX | — | ✅ | — |
-| `IErasable` — erase all data | — | ✅ | — |
-| `ILowBatteryFlag` — read and clear | — | ✅ | — |
-| `IRawAccess` — registers or tree paths, for the Service page | ✅ registers | ✅ tree + `X` / `x` | diagnostics |
+| Feature | Modbus | XML | Replaces today's | UI |
+|---|---|---|---|---|
+| `StartMode` — button / computer / scheduled | ✅ | — | `SetStartAsync`, `LoggingConfig.StartMode` | start mode select |
+| `Triggers` — start and stop triggers, start / stop time | — | ✅ | — | trigger checkboxes, start / stop time |
+| `MemoryFull` — stop / overwrite | ✅ | ❓ (`logmode`) | `SetMemoryFullPolicyAsync` | stop / overwrite when full |
+| `PartialDownload` — from sample N, resume | ✅ | — | `range` argument in web `download()` | "download from sample N" |
+| `CaptureEstimate` — memory fill, end time | ✅ (capacity constant) | ✅ (`free_records`) | `EstimateCapture` | memory fill and end estimate |
+| `OffsetCalibration` — offset per channel | ✅ | — | `Read/Set/UnsetCalibrationAsync` | Service page calibration |
+| `DisplayMinMax` — the display's MIN / MAX | — | ✅ | — | MIN / MAX on the Live page |
+| `Erase` — erase all data | — | ✅ | — | "erase data" (confirmation, refused while recording) |
+| `LowBattery` — flag, clear | — | ✅ | — | low-battery warning and "clear" |
+| `RawAccess` — registers or tree, `X` / `x` | ✅ registers | ✅ tree | diagnostics | Service page tools |
 
 XML calibration (`x0` / `x1`, service mode `v`) stays out until its meaning is known.
 
@@ -116,7 +130,7 @@ XML calibration (`x0` / `x1`, service mode `v`) stays out until its meaning is k
 Transport     IByteTransport ── HidByteTransport (7878, 1 byte/report) │ Ft260Transport (0403:6030)
 Protocol      ModbusClient                                             │ XmodemCommandClient (O/E/P, XMODEM-CRC)
 Device        ModbusLoggerDevice (+ TempHum variant)                   │ XmlLoggerDevice (tree paths)
-              └──────────────── ILoggerDevice + optional interfaces ───┘
+              └────────── ILoggerDevice + profile + optional features ─┘
 Factory       LoggerDeviceFactory: picks by USB VID/PID, then (Modbus) by reg 17
 ```
 
@@ -152,45 +166,69 @@ parameter layer can be added under the device classes later without changing `IL
 Order of work:
 
 1. **Now, Modbus only, no behaviour change:** introduce `Recording` and the recording number in
-   `Sample` and the CSV (reader accepts old files); move `StartMode`, `MemoryFull`, calibration,
-   seek and capture estimate behind the optional interfaces; replace `StateWord` in
-   `LiveReading` with `AlarmState`; add the capability set and drive the UI by it. Same in `web/src/hal`. All existing tests keep passing (a test
-   that changes must be a deliberate contract change, named in the commit).
+   `Sample` and the CSV (reader accepts old files); add `DeviceProfile`; move start mode, memory
+   full, calibration, partial download and capture estimate into feature objects; replace
+   `StateWord` in `LiveReading` with `AlarmState`; drive the UI by profile and features. Same in
+   `web/src/hal`. All existing tests keep passing (a test that changes must be a deliberate
+   contract change, named in the commit).
 2. **With a TERMIO-1 at hand:** FT260 transport and a read-only dump (`xml-protocol.md`, safety
    rules), saved as test vectors.
-3. **Then:** `XmlLoggerDevice` against the vectors, the factory, the UI showing features by
-   capability.
+3. **Then:** `XmlLoggerDevice` against the vectors, the factory, the UI showing what the
+   device's features and profile allow.
 
-## Capabilities: how the UI knows what to show
+## Profile and features: how the UI knows what to show
 
-The code uses the optional interfaces; the UI (CLI and web) needs a plain list. Each device
-reports a **capability set**, only for what is not common (everything in `ILoggerDevice` is
-always there):
+Two kinds of difference, two mechanisms:
 
-| Capability | Modbus | XML | UI |
-|---|---|---|---|
-| `Humidity` | humidity models | if `sensor1` exists ❓ | humidity fields, columns, thresholds |
-| `StartMode` | ✅ | — | start mode select (button / computer / scheduled) |
-| `StartStopTriggers` | — | ✅ | start and stop trigger checkboxes, start / stop time |
-| `MemoryFullPolicy` | ✅ | ❓ (`logmode`) | stop / overwrite when full |
-| `PartialDownload` | ✅ | — | "download from sample N", resume |
-| `CaptureEstimate` | ✅ | ✅ | memory fill and end estimate |
-| `OffsetCalibration` | ✅ | — | Service page calibration |
-| `DisplayMinMax` | — | ✅ | MIN / MAX from the display on the Live page |
-| `Erase` | — | ✅ | "erase data" button (with confirmation, refused while recording) |
-| `LowBatteryFlag` | — | ✅ | low-battery warning and "clear" |
-| `BatteryPercent` | ✅ | — | battery percentage |
-| `RawRegisters` / `RawTree` | ✅ / — | — / ✅ | Service page tools |
+- **Whether** a feature exists → an optional feature object, only for features that are not
+  common. Common features stay plain methods: making them optional would add a null check to
+  every call for nothing. If a future model lacks one, it moves to the optional features: a
+  deliberate contract change that the compiler shows everywhere.
+- **How** a feature behaves → `DeviceProfile`, data only, for **all** features, common ones
+  included, so limits and formats come from one place:
 
-One source of truth, so the flags cannot drift from the code:
+```ts
+interface DeviceProfile {
+  line: 'modbus' | 'xml';
+  channels: { temperature: true; humidity: boolean };
+  resolution: { temperature: number; humidity?: number };  // 0.1 (Modbus) vs 0.01 / 0.001 (XML)
+  interval: { min: number; max: number };                    // seconds
+  thresholds: { temperature: [number, number]; humidity?: [number, number] };
+  nameMaxBytes: number;                                      // 44 on Modbus, ? on XML
+  battery: 'percent' | 'lowFlag';
+}
+```
 
-- **C#:** the set is derived from the interfaces the device implements
-  (`device is IErasable` → `Erase`), exposed as `DeviceInfo.Capabilities`. The CLI uses it to hide
-  or refuse commands (`erase` on a Modbus logger: "not supported by this logger").
-- **TS:** optional methods on the device (`erase?(): Promise<void>`) and a type guard
-  `has(device, 'erase')`; `device.capabilities` lists them for the Vue pages, which show or
-  hide cards and buttons with `v-if`. The mock device can switch capabilities on and off, so the
-  demo and the tests cover both lines.
+Humidity is profile data, not a feature: it changes many places at once (columns, thresholds,
+charts, CSV).
+
+Usage, the same shape in both codebases:
+
+```csharp
+if (device.Erase is { } erase) await erase.EraseAsync(ct);
+else Ui.Fail("This logger cannot erase its data.");
+```
+
+```ts
+if (device.erase) await device.erase.run();
+// Vue: <EraseCard v-if="device.erase" :feature="device.erase" />
+```
+
+- **No separate flag list to keep in sync:** a feature is supported exactly when its object is
+  there. For logs, the CSV header or diagnostics, the list of supported features is the names
+  of the feature properties that are not null.
+- **TS needs no type guards:** optional properties narrow on their own with `if (device.erase)`.
+- **Mock device:** sets or leaves out feature objects and picks a profile, so the demo and the
+  tests cover both lines.
+
+Rejected:
+
+- **An interface per feature, checked with `is`** (`device is IErasable`): works in C#, but TS
+  interfaces do not exist at run time, so TS would need hand-written guards and the two
+  codebases would stop looking alike; the UI list would have to be derived from types; and
+  it cannot carry limits.
+- **Flags only, unsupported methods throw:** errors only at run time, and the flags can drift
+  from the code.
 
 ## Decisions (2026-12-15)
 
@@ -203,7 +241,8 @@ One source of truth, so the flags cannot drift from the code:
    `recording` column) or **one file per recording**. Untagged recordings get a name from their
    start time.
 3. **Partial download only where the logger supports it.** It exists to save download time; the
-   XML logger cannot read a part, so the option is hidden there (`PartialDownload` capability) and
+   XML logger cannot read a part, so the option is hidden there (no `PartialDownload` feature) and
    it downloads everything. Trimming after the download covers the rest.
-4. **The UI chooses by capabilities** (table above), not by model or protocol.
+4. **The UI chooses by features and profile** (above), not by model or protocol: optional
+   feature objects for what exists, the profile for limits and formats of every feature.
 
