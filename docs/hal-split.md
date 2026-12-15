@@ -196,6 +196,9 @@ interface DeviceProfile {
   thresholds: { temperature: [number, number]; humidity?: [number, number] };
   nameMaxBytes: number;                                      // 44 on Modbus, ? on XML
   battery: 'percent' | 'lowFlag';
+  liveRefreshSeconds: number;                                // how often the live value changes:
+                                                             // Modbus 30 when idle; XML 0.5 (TERMIO-1),
+                                                             // Termio-2 0.5 or 30 ❓ (to test)
 }
 ```
 

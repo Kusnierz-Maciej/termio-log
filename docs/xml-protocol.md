@@ -285,6 +285,10 @@ Read-only first, like the Modbus dump-before-write routine:
 - How to tell the model (TERMIO-1 / 2 / 15 / 31 / PLUS) and its limits from the device: a
   `devinfo` value, the `c` configuration, or the tree's `min` / `max` / `step` properties.
 - Which hardware revisions of TERMIO-15 / TERMIOPLUS are XML and which Modbus.
+- How often the live value (`status/sensor0/value/aktual`) changes: TERMIO-1 samples 2 × per
+  second; for the Termio-2 the shop and LogSoft's manual say every 30 s or 1 min, the owner
+  understands the new one does 2 × per second. To be tested (`roadmap.md`, Phase 3); the web
+  app's Live page should poll at that rate (`DeviceProfile.liveRefreshSeconds`).
 - The "external USB reader" of the older XML loggers: FT232 (`"Logger"` description, D2XX) or
   FT260? LogSoft supports both. An FT232 reader is a serial port, not HID, so WebHID cannot open
   it (Web Serial could).

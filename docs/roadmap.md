@@ -167,6 +167,67 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       `no`. Verified on hardware (2026-12-06). CSV files write `# Revision: 1:30` (after v0.4.1;
       older `# Firmware: 286` files still read).
 
+## XML line and HAL split (plan, 2026-12-15)
+
+Second protocol (XML over XMODEM, FTDI FT260, `xml-protocol.md`) beside the Modbus one, behind
+one HAL (`hal-split.md`). Hardware on order: a Termio-2 (expected XML) and a current-production
+TERMIOPLUS (protocol unknown). Each phase in C# (`src/TermioLog.Hal`, CLI) and TS (`web/src/hal`,
+web app) together, on its own branch.
+
+### Phase 1 — HAL split, Modbus only, no behaviour change (no new hardware needed)
+- [ ] `Recording` record; `Sample` gets the recording number; Modbus returns one recording with
+      `TimesReconstructed = true`.
+- [ ] CSV: `recording` column; the reader accepts today's files as recording 1. Writer option
+      "one file / one file per recording".
+- [ ] `DeviceProfile` (line, channels, resolution, interval limits, threshold limits, name
+      length, battery kind, live refresh); Modbus fills it from reg 17 and `DeviceCapacity`.
+- [ ] Optional feature objects: `StartMode`, `MemoryFull`, `PartialDownload`,
+      `CaptureEstimate`, `OffsetCalibration`, `RawAccess` on the Modbus device; the rest `null`.
+- [ ] `LiveReading`: `AlarmState` and `Battery` instead of `StateWord` (raw word stays on the
+      Modbus device for diagnostics).
+- [ ] CLI and web pages show or refuse by feature and profile, not by model; mock/demo device can
+      switch features and profile, tests cover "XML-like" and Modbus shapes.
+- [ ] Download UI: after download, one chart per recording with trimming and a tag; save toggle
+      single / multi file (`hal-split.md`, decisions).
+- [ ] All existing tests pass; contract changes named in the commits. Verify on both Modbus units.
+
+### Phase 2 — XML groundwork without hardware
+- [ ] Byte transport interface shared by both lines; `Ft260Transport` (HidSharp, WebHID):
+      output report `0xFE` `[len, data]`, input `0xF0`–`0xFE`, UART setup by feature report `0xA1`
+      per FTDI AN_394 (layout to confirm on hardware).
+- [ ] `XmodemCommandClient`: command → `O`/`E`/`P`, XMODEM-CRC receive and send (CRC-16/XMODEM,
+      128-byte blocks, byte filter as LogSoft), plain-text replies for `X` / `x`.
+- [ ] Parsers: `tploggerconf`, `tploggerdata` (types, props), `files` (base64, **big-endian**
+      int32 / 1000, several recordings, events), `errors`.
+- [ ] Unit tests from LogSoft's code and the vendor's examples (synthetic vectors).
+- [ ] Read-only dump command (CLI and Service page): allow-list `c a d x X f` only, saves raw
+      bytes and decoded XML as JSON test data. Refuses everything else.
+
+### Phase 3 — first session with the new loggers (read-only)
+- [ ] USB ID, manufacturer, product, report descriptor of both units (`ioreg`); hub needed?
+- [ ] New TERMIOPLUS: if `7878:7000` → `termiolog test`, diagnostics dump, compare device type,
+      revision and registers with our 2020 unit. If `0403:6030` → XML dump as below.
+- [ ] Termio-2: FT260 UART setup from WebHID and HidSharp; dumps of `c`, `a`, `d`, `x`, `X`, `f`;
+      save to `testdata/`.
+- [ ] **Live refresh rate**: poll `d` every 0.5 s for 2 min while warming the probe by hand; log
+      the time of every change of `status/sensor0/value/aktual` and compare with the display. Is it
+      2 × per second (owner), or 30 s (shop)? Same check while recording, as was done for Modbus
+      (`protocol.md`, "The live reading changes only when the logger measures").
+- [ ] Find the model and limits in the tree (`devinfo`, `min` / `max` / `step` props); fill the
+      per-model table; update `xml-protocol.md` and `devices.md` (✅ for verified).
+- [ ] Then single writes with read-back (`s`: name, clock, one threshold), then `R` / `S` / `A`.
+
+### Phase 4 — XML device in the apps
+- [ ] `XmlLoggerDevice` (C#, TS) against the Phase 3 vectors; factory picks the line by USB ID.
+- [ ] WebHID filter with both IDs; Live page polls at the profile's live refresh rate.
+- [ ] Erase, low-battery clear, display MIN / MAX, start / stop triggers in the UI.
+- [ ] Docs (`cli.md`, README, `devices.md`), release.
+
+### Later / undecided
+- [ ] FT232 external reader (older XML loggers): Web Serial in the browser, `System.IO.Ports` in
+      the CLI. Only if such a reader turns up.
+- [ ] XML calibration (`x0` / `x1`, service mode `v`): only once its meaning is known.
+
 ## Known unknowns (need real hardware / vendor)
 - **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.
 - **Device-type → capacity** for other models — `DeviceCapacity` knows only `0x0310` = 32000
@@ -188,9 +249,7 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - **Other models' device types** (TERMIO 1 / 2, TERMIOPLUS-E; the TERMIOPLUS is `0x0210`): needed before limits
   per model (ranges, capacity, fastest interval) replace the one envelope in `devices.md`.
 
-- **XML logger line** (TERMIO-1, FT260 `0403:6030`, LogSoft): a second protocol, documented from
-  vendor documents and LogSoft in `xml-protocol.md`, not seen on hardware. Plan for a second HAL
-  behind a common interface: `hal-split.md`. Needs a TERMIO-1 for a read-only dump first.
+- **XML logger line**: see "XML line and HAL split" below.
 
 ## Explicitly out of scope (now)
 - PDF export (CSV only), firmware update, a desktop GUI (the web app covers it).

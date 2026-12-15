@@ -1,80 +1,95 @@
 # Session Handoff
 
-Date: 2026-12-06. Read this first, then `docs/roadmap.md`.
+Date: 2026-12-15. Read this first, then `docs/roadmap.md` ("XML line and HAL split").
 
 ## TL;DR
 
-Reviving a Termoprodukt **Logger** temperature datalogger (obsolete Windows-only software).
-The protocol was reverse-engineered and verified against the live device. Two apps share it:
-the .NET 10 CLI (`termiolog`) and the web app in `web/` (Vue 3 + TypeScript over WebHID, https://termio-log.kusnierz.pl; layout in `docs/development.md`). Reads, writes,
-download and calibration are verified on real hardware (macOS); Windows builds are untested.
+termio-log drives Termoprodukt temperature / humidity loggers without the vendor's Windows-only
+software: a .NET 10 CLI (`termiolog`) and a web app in `web/` (Vue 3 + TypeScript over WebHID,
+https://termio-log.kusnierz.pl). Latest release **v0.13.1** (from `main`). Both share one HAL design
+(C# in `src/TermioLog.Hal`, TS port in `web/src/hal`) and the protocol vectors in
+`testdata/protocol-vectors.json`.
 
-## The one big thing that was figured out
+**Termoprodukt ships two protocols**, and the same model names appear with both:
 
-The device (USB VID `0x7878` / PID `0x7000`, product string `"Logger"`) speaks **Modbus RTU
-over raw HID**:
-- Transport: HID, one UART byte per 2-byte report `[0x00, dataByte]`; on read the data byte is
-  `report[1]`.
-- Framing: standard Modbus RTU, request slave `0xFF` (device answers `0x01`), CRC16 poly
-  `0xA001`.
-- Connect/poll = read 29 holding registers from address 0.
-- **Verified live**: `FF 03 00 00 00 1D 90 1D` → valid CRC response decoding to the real clock.
+| | Modbus line (supported) | XML line (planned) |
+|---|---|---|
+| USB | `7878:7000` "Logger", custom HID, 1 byte per report; on our units an **external reader** (round plug → mini-USB) | FTDI FT260 `0403:6030` (HID ↔ UART 57600 8N1), or an older FT232 reader (serial) |
+| Protocol | Modbus RTU, registers | one-letter commands, XML files over XMODEM-CRC |
+| Vendor app | TempLogger 1.2 (2026), LogSoft v0.46 (older) | LogSoft 96 / 10.1 |
+| Docs | `protocol.md`, `register-map.md` | `xml-protocol.md` (nothing verified on hardware yet) |
 
-Red herrings already ruled out (do not revisit): the `/dev/cu.usbmodem*` serial port is NOT
-this device; LogSoft (`~/Downloads/LogSoft`, decompiled LogSoft 96) speaks the other, XML/XMODEM
-protocol over an FTDI FT260 and does not drive these loggers. It is the protocol of the second
-logger line (TERMIO-1); see `xml-protocol.md` and `hal-split.md`.
+The plan to support both is `hal-split.md` (agreed): a common `ILoggerDevice`, recordings
+(Modbus = one, reconstructed), a per-device `DeviceProfile` and optional feature objects that
+the UI shows or hides. Device facts and the vendor's software list: `devices.md`.
 
-## Reference material
+## Where things are
 
-- **Authoritative source** for the protocol: `~/Downloads/TempLogger` (vendor dump; restored 2026-12-04) — clean decompiled C# of
-  the *newer* working Windows app (Modbus + HidSharp). Key files: `KomunikacjaModbus.cs`,
-  `cModbusSender.cs`, `cModbusCrc16.cs`, and the `CPar*`/`CWrite*` classes (register map).
-- **Our docs** (`docs/`): `protocol.md`, `register-map.md`, `xml-protocol.md`, `hal-split.md`, `feature-audit.md`,
-  `overview.md`, `design-proposal.md`, `roadmap.md`.
+- `main`: released code (v0.13.1).
+- `feat/xml-logger-docs` (pushed, **not merged**): the XML protocol docs, the HAL split plan, the
+  vendor software and product survey, this handoff and the roadmap. Merge it (PR) before or at the
+  start of the implementation, or branch the implementation from it.
 
-## What exists (all builds clean; 24 tests passing)
+## Hardware
 
-Solution `src/TermioLog.slnx`, .NET 10 / C# 14:
+| Unit | Protocol | Notes |
+|---|---|---|
+| TERMIO 15, serial `000033651903`, made 2019 | Modbus, type `0x0310`, rev 1:30 | Temperature only. External reader |
+| TERMIOPLUS, serial `000050052005`, made 2020 | Modbus, type `0x0210`, rev 1:30 | Temperature + humidity. External reader |
+| Reader alone | — | Transparent bridge: no reply without a logger; 2-byte HID feature report reads `00 00`, never written (`protocol.md`) |
+| **Termio-2** (ordered 2026-12-15) | expected XML | Shop: 0.01 °C, from 1 min, sampling every 30 s. The owner says the new one refreshes the live value **2 × per second**: to be tested |
+| **TERMIOPLUS, current production** (ordered 2026-12-15) | **unknown** | Its USB ID tells which protocol today's TERMIOPLUS uses: `7878:7000` Modbus, `0403:6030` XML |
 
-- **`TermioLog.Hal`** — hardware only. Transport (`IHidTransport`, `HidSharpTransport`,
-  `MockTransport`), Modbus (`ModbusClient` + CRC + retry), `Registers/` (`Reg` + `Codec`),
-  domain records (`Model/Models.cs`), device facade: `ILoggerDevice` → base `LoggerDevice` →
-  `Variants/LoggerDeviceTempHum`, selected by `LoggerDeviceFactory`. Capacity per model in
-  `DeviceCapacity` (this unit = 32000 samples). This unit reports device type `0x0310`
-  (reg 17, verified 2026-12-04) → temp-only `LoggerDevice`.
-- **`TermioLog.Application`** — cross-cutting, non-HAL/non-UI. `ISampleExporter` +
-  hand-rolled `CsvSampleExporter`. References HAL for the record types only.
-- **`TermioLog.Console`** — one file per verb in `Commands/` (shared options + device helper in
-  `DeviceCommand.cs`). System.CommandLine 3.0 verbs: `info`, `live`, `clock get/set`,
-  `name get/set`, `interval get/set`, `start`, `log start/stop`, `wrap`, `capacity`, `thresholds`, `calibrate`, `alarms`,
-  `download --out`. Global `--device <productName>`; hidden `--mock` (offline seeded device; documented in docs/cli.md, not shown in `--help`).
-- **`TermioLog.Hal.Tests`** — xUnit; CRC vector, BCD round-trips, clock decode, write→read
-  round-trips, capacity math.
+On Apple Silicon, connect through a USB hub or dock (`protocol.md`, Modbus reader loses bytes
+when plugged in directly). Whether the FT260 needs the same is unknown.
 
-Try it: `dotnet run --project TermioLog.Console -- test` (needs the logger, via a hub on Apple Silicon),
-or offline with the hidden `--mock`: `dotnet run --project TermioLog.Console -- info --mock`
+## Reference material (outside the repo)
+
+- `~/Downloads/TempLogger`: decompiled TempLogger (Modbus). Source of `register-map.md`.
+- `~/Downloads/LogSoft`: decompiled LogSoft 96 (XML). Key files: `Komunikacja.cs` (transports,
+  XMODEM state machine), `HidSharpWrapper.cs`, `LibFT260.cs`, `cBlock.cs`, `cSender.cs`,
+  `cCrc16.cs`, `cDataManager.cs`, `Logi.cs`, `MainForm.cs`.
+- Vendor documents (protocol 2011–2012, FT260 note 2026, bootloader, XMODEM handout): e-mail
+  thread from Termoprodukt R&D, 2026-12-15, in the owner's mailbox. Not stored in the repo, by
+  the owner's choice; `xml-protocol.md` summarises them.
+- LogSoft 10.1 and v0.46: https://termoprodukt.com.pl/oprogramowanie (`LogSoft10_1.zip`,
+  `logsoftv46.zip`). 10.1 is an Inno Setup installer (`innoextract`, installed via Homebrew).
+  Earlier copies were in a session scratchpad and may be gone.
+
+## Working rules (from the owner)
+
+- Summarise every change (what, why, tests, docs) and commit only through the
+  `present-commit-candidate` skill, one commit per run; the owner reviews before each commit.
+- A failing test is a question: change a test only when its behaviour was changed on purpose,
+  and say so.
+- Web UI: stock Bootstrap and library CSS, no custom CSS.
+- Hardware: **dump before write**; read-only first on any new unit. On XML loggers never send
+  `D`, `e`, `v`, `F`, `U`, `?`, `r` (`xml-protocol.md`, safety rules). Only one program can hold a
+  logger at a time (CLI, web app or vendor app).
+- CSV only (no PDF); no host-clock dependency in device logic.
 
 ## Next steps
 
-v0.4.0 is released (2026-12-06; the TUI was removed after v0.3.0). Releases use the repo
-skill `create-release`; Pages publishes from `v*` tags only (environment `github-pages` allows `v*`).
+Follow `roadmap.md`, "XML line and HAL split". In short:
 
-1. Test the trimmed Windows build on the logger when possible (see roadmap).
-2. Humidity (TERMIOPLUS) was tried on a real unit (2026-12-09): device type `0x0210`, humidity
-   has its own alarm arrows (reg 0 bits 11/12). Still open: its capacity (16000 from the manual)
-   and whether the calibration offsets ever take effect (roadmap "Known unknowns").
+1. **Phase 1 — HAL split on Modbus only, no behaviour change** (can start now): recordings,
+   `DeviceProfile`, optional feature objects, UI driven by them; C# and TS together; all existing
+   tests keep passing.
+2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
+   and data parsers, a read-only dump command; unit tests from LogSoft's code.
+3. **Phase 3 — first session with the new loggers**: identify both by USB ID, read-only dumps,
+   live refresh rate test, save everything to `testdata/`, fill the unknowns in
+   `xml-protocol.md`.
+4. **Phase 4 — `XmlLoggerDevice`**, factory by USB ID, UI.
 
-## Known unknowns / cautions
+## Commands
 
-- **Erase**: no firmware command exists — "remove data" = fresh run / wrap-around overwrite
-  only. Do not invent a destructive register write.
-- Device-type → capacity: only `0x0310` = 32000 is confirmed (this unit); other types fall back
-  to 32000. Humidity detection matches the vendor app: reg 17 high byte `0x02` → TempHum.
-- Only one program can hold the logger: the CLI, the web app or the vendor app. In the web app all
-  device calls go through `Session.run()`, one at a time.
+```sh
+dotnet build src/TermioLog.slnx && dotnet test src/TermioLog.slnx
+dotnet run --project src/TermioLog.Console -- test        # read-only link test
+dotnet run --project src/TermioLog.Console -- info --mock # offline
+cd web && npm install && npm test && npm run typecheck && npm run dev
+ioreg -p IOUSB -l -w0 | grep -E '"(USB Product Name|idVendor|idProduct)"'   # which USB ID
+```
 
-## Scope reminders (from the user)
-
-CSV only (no PDF). Standalone device — no host-clock dependency in logic. HAL-first, then
-Console; the web app replaces the Terminal UI.
+Releases: repo skill `create-release`; Pages deploys from `v*` tags only.
