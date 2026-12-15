@@ -7,6 +7,8 @@ from macOS (hidapi) on 2026-12-04 and cross-checked against the reference app so
 ## 1. Transport: raw HID, one byte per report
 
 - Match the device by **product string `"Logger"`** (equivalently VID `0x7878`, PID `0x7000`).
+  On our units this is the **external reader** (round connector to the logger, mini-USB to the
+  computer), a HID ↔ UART bridge; the logger behind it answers Modbus RTU.
 - The HID reports are **2 bytes**: `[reportId = 0x00, dataByte]`.
 - **Write** one Modbus frame byte at a time: for each byte `b`, send the report `{0x00, b}`.
 - **Read** returns 2-byte reports; the meaningful UART byte is **`report[1]`** (index 1).

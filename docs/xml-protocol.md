@@ -86,6 +86,25 @@ reports as in FTDI's AN_394 "User Guide for FT260" ❓:
 - WebHID: `0403:6030` is not on Chrome's HID blocklist as far as known ❓; the page's filter
   would list both `7878:7000` and `0403:6030`.
 
+### In the browser
+
+Expected to work, not tested ❓:
+
+- **FT260 (`0403:6030`) → WebHID**, the same API the web app uses today. The FT260 is a plain HID
+  device, needs no driver, and is not known to be on Chrome's HID blocklist. The UART is set up
+  with `sendFeatureReport` (report `0xA1`), data goes out with `sendReport(0xFE, [len, …])` and
+  comes in as `inputreport` events with IDs `0xF0`–`0xFE`. The picker filter gets a second entry.
+- **FT232 reader (older XML loggers, FTDI description `"Logger"`) → Web Serial**, not WebHID: it
+  is a serial port (macOS and Windows load FTDI's serial driver automatically), opened with
+  `navigator.serial.requestPort` at 57600 8N1. Web Serial is in the same browsers as WebHID
+  (Chrome, Edge, Opera, Brave on desktop), not in Firefox or Safari. WebUSB would not work, the
+  OS driver holds the device.
+- **Timing:** the device's 20 ms inter-character limit matters when we send (`s`, `e`, `v`): a
+  133-byte XMODEM block must go out without a pause, so queue all reports of a block at once, as
+  the Modbus transport already does (`protocol.md`, "No pause inside a request"). FT260 reports
+  carry up to 60 bytes, so a block is three reports.
+- The CLI uses HidSharp for the FT260 and `System.IO.Ports` for an FT232 reader.
+
 ## 2. Command layer
 
 The host sends **one ASCII character** (a command). The device answers with one character:

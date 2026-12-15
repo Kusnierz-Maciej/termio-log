@@ -47,10 +47,14 @@ protocols.
 | `setup_TempLogger_1.2.0.0.zip` (v1.2, 26.01.2026) | "Termio, Termio+" | Modbus, `7878:7000` | The app our register map comes from; released this year, so the Modbus line is still maintained |
 | `logsoftv46.zip` (LogSoft v0.46) | "Termio i Termioplus (z zewnętrznym czytnikiem, funkcją aktywacji)" | Modbus over HID | Native (not .NET) app: `HID.DLL`, a `ModbusProtocol` function, logger activation, classes named like TempLogger's (`CLoggerName`, `CVersionFirmware`, `CActivationDate`). The older Modbus program |
 
-So the Modbus line had an external-reader version (LogSoft v46) and a built-in-USB version
-(TempLogger), and the XML line too (LogSoft 10.1 manual: external FTDI reader; TERMIO-1 ECO:
-built-in micro-USB). Which hardware revision of a given name speaks which protocol is not
-published.
+**Our two units connect through an external reader**: a USB adapter with a round connector on
+the logger side and mini-USB on the computer side, not a USB port in the logger. So the
+`7878:7000` "Logger" HID device is the **reader**; the logger behind it talks to the reader over
+its own link. The XML line had external readers too (LogSoft 10.1 manual: "czytnik USB" with an
+FTDI chip), while the current TERMIO-1 / -2 / Termioplus-E ECO pages list a built-in micro-USB
+port. Which reader or hardware revision of a given name speaks which protocol is not published;
+whether a Modbus logger works with an XML reader or the other way round is unknown (do not try
+it: the protocols are not compatible and the result is untested).
 
 ## Capabilities (manuals)
 
