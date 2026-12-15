@@ -186,8 +186,9 @@ web app) together, on its own branch.
       length, battery kind, live refresh, capacity); Modbus fills it from reg 17 and
       `DeviceCapacity`. The HAL takes threshold limits and capacity from it; the pages and CLI
       switch to it with the "show or refuse by feature and profile" step.
-- [ ] Optional feature objects: `StartMode`, `MemoryFull`, `PartialDownload`,
+- [x] Optional feature objects: `StartMode`, `MemoryFull`, `PartialDownload`,
       `CaptureEstimate`, `OffsetCalibration`, `RawAccess` on the Modbus device; the rest `null`.
+      The old device members they wrap stay until the CLI and pages use the features.
 - [ ] `LiveReading`: `AlarmState` and `Battery` instead of `StateWord` (raw word stays on the
       Modbus device for diagnostics).
 - [ ] CLI and web pages show or refuse by feature and profile, not by model; mock/demo device can

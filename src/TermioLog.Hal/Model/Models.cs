@@ -195,3 +195,15 @@ public readonly record struct CaptureEstimate(
 
 /// <summary>Progress during a data download.</summary>
 public readonly record struct DownloadProgress(int Read, int Total);
+
+/// <summary>How a recording starts: the mode and, in <see cref="StartMode.Scheduled"/> mode, the time.</summary>
+public readonly record struct StartSetting(StartMode Mode, DateTime? ScheduledStart);
+
+/// <summary>Stored samples by position, 1-based and inclusive (the logger's read index).</summary>
+public readonly record struct SampleRange(int First, int Last);
+
+/// <summary>
+/// What a download would give, from the logger's current settings: the stored count, and the time
+/// of sample 1 and the spacing. These need not be the recording's (the logger keeps no copy).
+/// </summary>
+public readonly record struct DownloadPlan(int Total, DateTime Start, TimeSpan Interval);

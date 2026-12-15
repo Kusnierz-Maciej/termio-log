@@ -125,6 +125,21 @@ serve both calls from that, or `DownloadAsync` can come first and fill the list.
 
 XML calibration (`x0` / `x1`, service mode `v`) stays out until its meaning is known.
 
+As built (Phase 1, `Devices/Features.cs`, `LoggerDevice.Features.cs`; TS `hal/features.ts`):
+
+- The Modbus features are thin views over the device's own methods (`SetStartAsync`,
+  `ReadCalibrationAsync` …), so they behave exactly as those do. Those methods leave
+  `ILoggerDevice` once the CLI and the pages call the features (a contract change); they can stay
+  public on the Modbus device.
+- `StartMode`: read / set mode and scheduled time (`StartSetting`). `MemoryFull`: read / set.
+  `PartialDownload`: `ReadPlanAsync` (`DownloadPlan`) and a download by `SampleRange`, indexes and
+  times as in the full download (new in C#; the web app had it). `CaptureEstimate`: the pure
+  estimate. `OffsetCalibration`: read / set / unset.
+- `RawAccess` has one kind per line: Modbus `IRegisterAccess` (TS `kind: 'registers'`),
+  **read-only**; the XML tree access joins it in Phase 2. C#: `device.RawAccess is IRegisterAccess r`.
+- The XML-line features (`Triggers`, `DisplayMinMax`, `Erase`, `LowBattery`) are declared without
+  members (TS: branded) and null on Modbus; their members come with the XML device.
+
 ### Layers
 
 ```

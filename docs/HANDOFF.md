@@ -32,7 +32,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Progress (2026-12-15)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 150, web 230, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 162, web 238, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -50,6 +50,13 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 150, web 230, 
   Recording page `MaxIntervalSeconds`, now in `codec.ts`); the CLI does not check interval or name
   length at all (the HAL truncates): fix both with the UI step. Temperature-only loggers still
   accept humidity threshold values (checked 0…100, written to the humidity bits), as before.
+- **Optional feature objects** (`Devices/Features.cs`, `LoggerDevice.Features.cs`;
+  TS `hal/features.ts`, fields on `LoggerDevice`): `StartMode`, `MemoryFull`, `PartialDownload`,
+  `CaptureEstimate`, `OffsetCalibration`, `RawAccess` (read-only registers) on the Modbus device,
+  as views over its existing methods; `Triggers`, `DisplayMinMax`, `Erase`, `LowBattery` null and
+  without members yet. C# gains `DownloadPlan`, `SampleRange`, `StartSetting`,
+  `ReadDownloadPlanAsync` and a range download (the full download runs through it, same register
+  traffic). Tests: `FeatureTests` (C#), "optional features" (web): additions only.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -61,6 +68,23 @@ Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
   mode or "recording" set reg 0 by hand, see `DownloadTests` and `hal.test.ts`).
 
 Known gaps to keep in mind:
+
+- **Nothing calls the features yet.** The CLI (`StartCommand`, `WrapCommand`, `CalibrateCommand`,
+  `CapacityCommand`) and the pages (`RecordingPage`, `OverviewPage`, `actions.ts`,
+  `CalibrationPanel`, `settings-backup.ts`, `DataPage` / `DownloadDialog`, `diagnostics.ts`)
+  still call `SetStartAsync`, `SetMemoryFullPolicyAsync`, `Read/Set/UnsetCalibrationAsync`,
+  `EstimateCapture`, `download(…, range)`, `readRegisters`. Switch them with the UI step, then
+  drop those members from `ILoggerDevice` (a contract change; tests that call them move to the
+  features).
+- **Modbus-only shapes still on the common interface:** `StartLoggingNowAsync` returns the
+  previous `StartMode`, and `ReadLoggingConfigAsync` returns `LoggingConfig` with start mode,
+  scheduled start and memory-full policy. An XML device has none of these: decide with the UI
+  step (e.g. `ReadIntervalAsync` as in the plan, the rest through the features).
+- **XML feature members** (`Triggers`, `DisplayMinMax`, `Erase`, `LowBattery`) are not defined;
+  the device-level fake needs at least `Erase.run()` and the low-battery flag / clear to test the
+  pages' XML-like shape, so define them when the fake is built.
+- The CLI has no partial download option (the HAL now has it); the web diagnostics dump keeps
+  its own `ModbusClient` (Modbus-only tool), not `RawAccess`.
 
 - Notes on the Data page are keyed by sample index only; with several recordings they need the
   recording too (do it with the download UI step).
@@ -110,9 +134,8 @@ when plugged in directly). Whether the FT260 needs the same is unknown.
 Follow `roadmap.md`, "XML line and HAL split". In short:
 
 1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
-   CSV column ✅, `DeviceProfile` ✅. Next, in this order: the **optional feature objects**
-   (`StartMode`, `MemoryFull`, `PartialDownload`, `CaptureEstimate`, `OffsetCalibration`,
-   `RawAccess`), `LiveReading` with `AlarmState` / `Battery`, the Modbus mock reg 0, the
+   CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅. Next, in this order:
+   **`LiveReading` with `AlarmState` / `Battery`**, the Modbus mock reg 0, the
    device-level fake, then the UI by features and profile and the download UI with save
    options. The roadmap checkboxes are the list. C# and TS together; all existing tests keep
    passing (a changed test = a deliberate contract change, named in the commit).

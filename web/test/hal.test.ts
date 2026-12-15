@@ -408,6 +408,85 @@ describe('download range by time', () => {
   });
 });
 
+describe('optional features', () => {
+  // Mirrors FeatureTests.cs: the Modbus features are there and do what the device's own methods
+  // do; the XML-line ones are null (docs/hal-split.md, "Optional features").
+
+  it.each([0x0310, 0x0210])('a Modbus logger (type %s) has the Modbus features, not the XML ones', async (type) => {
+    const d = await connect(mockUnit(type));
+    expect(d.startMode).not.toBeNull();
+    expect(d.memoryFull).not.toBeNull();
+    expect(d.partialDownload).not.toBeNull();
+    expect(d.captureEstimate).not.toBeNull();
+    expect(d.offsetCalibration).not.toBeNull();
+    expect(d.rawAccess?.kind).toBe('registers');
+    expect([d.triggers, d.displayMinMax, d.erase, d.lowBattery]).toEqual([null, null, null, null]);
+  });
+
+  it('start mode writes the vendor bits and reads them back', async () => {
+    const mock = mockUnit();
+    const d = await connect(mock);
+    const when = naive(2027, 1, 1, 8);
+    await d.startMode.set(StartMode.Scheduled, when);
+    expect([mock.registers[Reg.StartModeBit0], mock.registers[Reg.StartModeBit1]]).toEqual([0, 2]);
+    mock.registers[Reg.State] = StartMode.Scheduled; // the mock does not derive reg 0 from regs 80/81
+    expect(await d.startMode.read()).toEqual({ mode: StartMode.Scheduled, scheduledStart: when });
+    mock.registers[Reg.State] = StartMode.Button;
+    expect(await d.startMode.read()).toEqual({ mode: StartMode.Button, scheduledStart: null });
+  });
+
+  it('memory full writes reg 83 and reads reg 0 bit 3', async () => {
+    const mock = mockUnit();
+    const d = await connect(mock);
+    await d.memoryFull.set(MemoryFullPolicy.Overwrite);
+    expect(mock.registers[Reg.WrapAround]).toBe(1);
+    mock.registers[Reg.State] = 0x0008;
+    expect(await d.memoryFull.read()).toBe(MemoryFullPolicy.Overwrite);
+    mock.registers[Reg.State] = 0x0000;
+    expect(await d.memoryFull.read()).toBe(MemoryFullPolicy.Stop);
+  });
+
+  it('the capture estimate is the device estimate', async () => {
+    const d = await connect(mockUnit(0x0210));
+    const config = { startMode: StartMode.Scheduled, scheduledStart: naive(2026, 1, 1), intervalSeconds: 60, memoryFull: MemoryFullPolicy.Stop, isLogging: false };
+    expect(d.captureEstimate.estimate(config, 100)).toEqual(d.estimateCapture(config, 100));
+  });
+
+  it('offset calibration round-trips and unsets', async () => {
+    const mock = mockUnit(0x0210);
+    mock.load(Reg.TempCorrection, 0xffff, 0xffff);
+    const cal = (await connect(mock)).offsetCalibration;
+    await cal.set({ tempOffset: 1.5, humOffset: -0.5 });
+    const read = await cal.read();
+    expect([read.tempOffset, read.humOffset]).toEqual([1.5, -0.5]);
+    await cal.unset();
+    const unset = await cal.read();
+    expect([unset.tempOffset, unset.humOffset]).toEqual([null, null]);
+  });
+
+  it('raw access reads holding registers', async () => {
+    const mock = mockUnit();
+    mock.load(300, 0x1234, 0xabcd);
+    expect(await (await connect(mock)).rawAccess.readRegisters(300, 2)).toEqual([0x1234, 0xabcd]);
+  });
+
+  it('partial download: the plan, and a range with the full download\'s indexes and times', async () => {
+    const mock = mockUnit();
+    for (let i = 0; i < 150; i++) mock.logRecords.push(C.encodeTempHumPair(i / 10, 0));
+    mock.syncWriteIndexToRecords();
+    mock.load(Reg.StartTime, 2026, 0x0c01, 0x0000, 0x0000);
+    mock.load(Reg.Interval, ...C.encodeInterval(60));
+    const d = await connect(mock);
+    expect(await d.partialDownload.readPlan()).toEqual({ total: 150, start: naive(2026, 12, 1), intervalSeconds: 60 });
+    const progress: number[] = [];
+    const out = [];
+    for await (const s of d.partialDownload.download({ first: 70, last: 140 }, (p) => progress.push(p.total))) out.push(s);
+    expect(out.map((s) => s.index)).toEqual(Array.from({ length: 71 }, (_, i) => i + 70));
+    expect(out[0].timestamp).toEqual(naive(2026, 12, 1, 1, 9));
+    expect(progress.every((t) => t === 71)).toBe(true);
+  });
+});
+
 describe('link test', () => {
   it('a healthy link passes every read', async () => {
     const steps = await runLinkTest(new MockTransport(), 3);

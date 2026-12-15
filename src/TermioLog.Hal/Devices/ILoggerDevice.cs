@@ -75,4 +75,19 @@ public interface ILoggerDevice : IAsyncDisposable
 
     /// <summary>Pure calculation — estimate the capture window from <see cref="DeviceProfile.MaxSamples"/> × interval. No device I/O.</summary>
     CaptureEstimate EstimateCapture(LoggingConfig config, int storedSamples);
+
+    // Optional features (Features.cs): null = this logger cannot do it. The start mode, memory
+    // full, calibration and capture estimate members above are what the Modbus features call;
+    // they leave this interface once the CLI and the pages use the features.
+
+    IStartModeFeature? StartMode { get; }
+    ITriggerFeature? Triggers { get; }
+    IMemoryFullFeature? MemoryFull { get; }
+    IPartialDownloadFeature? PartialDownload { get; }
+    ICaptureEstimateFeature? CaptureEstimate { get; }
+    IOffsetCalibrationFeature? OffsetCalibration { get; }
+    IDisplayMinMaxFeature? DisplayMinMax { get; }
+    IEraseFeature? Erase { get; }
+    ILowBatteryFeature? LowBattery { get; }
+    IRawAccessFeature? RawAccess { get; }
 }

@@ -12,7 +12,7 @@ namespace TermioLog.Hal.Devices;
 /// I/O runs on a worker thread via <see cref="Task.Run(Action)"/> because the underlying
 /// Modbus client is synchronous and blocking.
 /// </summary>
-public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
+public partial class LoggerDevice(IModbusClient modbus) : ILoggerDevice
 {
     protected IModbusClient Modbus { get; } = modbus;
 
@@ -58,7 +58,7 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         var policy = (low & 0x8) != 0 ? MemoryFullPolicy.Overwrite : MemoryFullPolicy.Stop;
 
         var interval = DecodeInterval(Modbus.ReadHoldingRegisters(Reg.Interval, 2));
-        DateTime? scheduled = mode == StartMode.Scheduled
+        DateTime? scheduled = mode == Model.StartMode.Scheduled
             ? DecodeDateTime(Modbus.ReadHoldingRegisters(Reg.StartTime, 4))
             : null;
 
@@ -74,7 +74,7 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     public virtual Task SetStartAsync(StartMode mode, DateTime? scheduledStart = null, CancellationToken ct = default)
         => Task.Run(() =>
     {
-        if (mode == StartMode.Scheduled && scheduledStart is { } start)
+        if (mode == Model.StartMode.Scheduled && scheduledStart is { } start)
             Modbus.WriteMultipleRegisters(Reg.StartTime, EncodeDateTime(start));
         int m = (int)mode;
         Modbus.WriteSingleRegister(Reg.StartModeBit0, (ushort)(m & 1));
@@ -87,8 +87,8 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     public virtual async Task<StartMode> StartLoggingNowAsync(CancellationToken ct = default)
     {
         var previous = (await ReadLoggingConfigAsync(ct).ConfigureAwait(false)).StartMode;
-        if (previous != StartMode.FromComputer)
-            await SetStartAsync(StartMode.FromComputer, ct: ct).ConfigureAwait(false);
+        if (previous != Model.StartMode.FromComputer)
+            await SetStartAsync(Model.StartMode.FromComputer, ct: ct).ConfigureAwait(false);
         await Task.Run(() => Modbus.WriteSingleRegister(Reg.Logging, 1), ct).ConfigureAwait(false);
         return previous;
     }
@@ -215,9 +215,9 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
                 Channels: HasHumidity ? Channels.Temperature | Channels.Humidity : Channels.Temperature,
                 StartedBy: config.StartMode switch
                 {
-                    StartMode.Button => RecordingEvent.Button,
-                    StartMode.FromComputer => RecordingEvent.Computer,
-                    StartMode.Scheduled => RecordingEvent.Clock,
+                    Model.StartMode.Button => RecordingEvent.Button,
+                    Model.StartMode.FromComputer => RecordingEvent.Computer,
+                    Model.StartMode.Scheduled => RecordingEvent.Clock,
                     _ => RecordingEvent.Unknown,
                 },
                 StoppedBy: config.IsLogging ? RecordingEvent.StillRecording : RecordingEvent.Unknown,
@@ -237,16 +237,39 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     /// vendor's "resume") instead of resending blindly. Timestamps: start time (regs 5–8) plus
     /// interval × position, as the vendor app does.
     /// </summary>
-    public virtual async IAsyncEnumerable<Sample> DownloadAsync(
-        IProgress<DownloadProgress>? progress = null,
-        [EnumeratorCancellation] CancellationToken ct = default)
+    public virtual IAsyncEnumerable<Sample> DownloadAsync(
+        IProgress<DownloadProgress>? progress = null, CancellationToken ct = default)
+        => DownloadRangeAsync(null, progress, ct);
+
+    /// <summary>
+    /// Stored count, and the start time (regs 5–8) and interval that time a download (TS
+    /// <c>readDownloadPlan</c>).
+    /// </summary>
+    public virtual async Task<DownloadPlan> ReadDownloadPlanAsync(CancellationToken ct = default)
     {
         int total = await ReadStoredSampleCountAsync(ct).ConfigureAwait(false);
         var config = await ReadLoggingConfigAsync(ct).ConfigureAwait(false);
         DateTime start = await Task.Run(() =>
             DecodeDateTime(Modbus.ReadHoldingRegisters(Reg.StartTime, 4)), ct).ConfigureAwait(false);
+        return new DownloadPlan(total, start, config.Interval);
+    }
 
-        await Task.Run(() => WritePackedIndex(Reg.ReadIndex, 1), ct).ConfigureAwait(false);
+    /// <summary>
+    /// <see cref="DownloadAsync"/>, limited to <paramref name="range"/> when given: readIndex
+    /// starts at its first sample (the same seek as the resume) and the stream stops after its
+    /// last. Indexes and times stay those of the full download; progress counts the range.
+    /// </summary>
+    protected async IAsyncEnumerable<Sample> DownloadRangeAsync(
+        SampleRange? range,
+        IProgress<DownloadProgress>? progress,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var (stored, start, interval) = await ReadDownloadPlanAsync(ct).ConfigureAwait(false);
+        int first = Math.Max(1, range?.First ?? 1);
+        int last = Math.Min(stored, range?.Last ?? stored);
+        int total = Math.Max(0, last - first + 1);
+
+        await Task.Run(() => WritePackedIndex(Reg.ReadIndex, (uint)first), ct).ConfigureAwait(false);
 
         int got = 0, failures = 0;
         while (got < total)
@@ -260,7 +283,7 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
             }
             catch (ModbusException) when (++failures <= MaxBatchFailures)
             {
-                uint resumeAt = (uint)got + 1;
+                uint resumeAt = (uint)(first + got);
                 await Task.Run(() => WritePackedIndex(Reg.ReadIndex, resumeAt), ct).ConfigureAwait(false);
                 continue;
             }
@@ -270,7 +293,8 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
             for (int w = 0; w + 1 < words.Length && got < total; w += 2)
             {
                 var (temp, hum) = DecodeTempHumPair(words[w], words[w + 1]);
-                yield return new Sample(1, got + 1, start + config.Interval * got, temp, HasHumidity ? hum : null);
+                int index = first + got;
+                yield return new Sample(1, index, start + interval * (index - 1), temp, HasHumidity ? hum : null);
                 got++;
             }
             progress?.Report(new DownloadProgress(got, total));

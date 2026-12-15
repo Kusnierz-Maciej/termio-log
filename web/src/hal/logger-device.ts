@@ -2,6 +2,19 @@
 // LoggerDeviceFactory + DeviceCapacity + ModbusProfile from TermioLog.Hal/Devices. Same rules as the C# side.
 
 import * as C from './codec';
+import type {
+  CaptureEstimateFeature,
+  DisplayMinMaxFeature,
+  EraseFeature,
+  LoggerFeatures,
+  LowBatteryFeature,
+  MemoryFullFeature,
+  OffsetCalibrationFeature,
+  PartialDownloadFeature,
+  RawAccessFeature,
+  StartModeFeature,
+  TriggerFeature,
+} from './features';
 import { ModbusClient, ModbusError } from './modbus';
 import {
   type CaptureEstimate,
@@ -63,7 +76,7 @@ export function modbusProfile(deviceType: number, hasHumidity: boolean): DeviceP
 /** Consecutive failed download batches tolerated (each followed by a re-seek). */
 const MaxBatchFailures = 3;
 
-export class LoggerDevice {
+export class LoggerDevice implements LoggerFeatures {
   private _info: DeviceInfo | null = null;
 
   constructor(
@@ -362,6 +375,46 @@ export class LoggerDevice {
       memoryFull: config.memoryFull,
     };
   }
+
+  // ---- optional features (features.ts): thin views over the methods above, as in C# ----
+
+  readonly startMode: StartModeFeature = {
+    read: async () => {
+      const c = await this.readLoggingConfig();
+      return { mode: c.startMode, scheduledStart: c.scheduledStart };
+    },
+    set: (mode, scheduledStart = null) => this.setStart(mode, scheduledStart),
+  };
+
+  readonly memoryFull: MemoryFullFeature = {
+    read: async () => (await this.readLoggingConfig()).memoryFull,
+    set: (policy) => this.setMemoryFullPolicy(policy),
+  };
+
+  readonly partialDownload: PartialDownloadFeature = {
+    readPlan: () => this.readDownloadPlan(),
+    download: (range, onProgress, signal) => this.download(onProgress, signal, range),
+  };
+
+  readonly captureEstimate: CaptureEstimateFeature = {
+    estimate: (config, storedSamples) => this.estimateCapture(config, storedSamples),
+  };
+
+  readonly offsetCalibration: OffsetCalibrationFeature = {
+    read: () => this.readCalibration(),
+    set: (c) => this.setCalibration(c),
+    unset: () => this.unsetCalibration(),
+  };
+
+  readonly rawAccess: RawAccessFeature = {
+    kind: 'registers',
+    readRegisters: (address, count) => this.readRegisters(address, count),
+  };
+
+  readonly triggers: TriggerFeature | null = null;
+  readonly displayMinMax: DisplayMinMaxFeature | null = null;
+  readonly erase: EraseFeature | null = null;
+  readonly lowBattery: LowBatteryFeature | null = null;
 
   private async writePackedIndex(address: number, index: number) {
     const [next] = await this.modbus.readHoldingRegisters(address + 1, 1);
