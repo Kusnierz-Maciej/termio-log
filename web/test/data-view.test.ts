@@ -9,6 +9,7 @@ import { naive } from '../src/hal/time';
 
 const t0 = naive(2026, 12, 5, 1);
 const samples: Sample[] = Array.from({ length: 6 }, (_, i) => ({
+  recording: 1,
   index: i + 1,
   timestamp: new Date(t0.getTime() + i * 60_000),
   temperature: 4 + i / 10,

@@ -31,6 +31,7 @@ export const seenWith = (s: Seen, v: number): Seen => ({ min: Math.min(s.min ?? 
 export function liveSamples(temps: readonly Point[], hums: readonly Point[], info: DeviceInfo | null, hasHumidity: boolean): LoadedSamples | null {
   if (temps.length === 0) return null;
   const samples: Sample[] = temps.map((p, i) => ({
+    recording: 1,
     index: i + 1,
     timestamp: new Date(p.x),
     temperature: p.y,

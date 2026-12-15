@@ -98,7 +98,7 @@ public static class CsvSampleReader
                 throw new FormatException($"Line {lineNo}: not a sample: \"{line}\".");
             hum = h;
         }
-        return new Sample(index, time, temp, hum);
+        return new Sample(1, index, time, temp, hum);   // no recording column yet: recording 1
     }
 
     /// <summary>Split one CSV line, honouring "quoted; fields" with "" for a quote.</summary>

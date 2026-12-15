@@ -184,6 +184,38 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     public virtual Task<int> ReadStoredSampleCountAsync(CancellationToken ct = default) => Task.Run(() =>
         (int)DecodePackedIndex(Modbus.ReadHoldingRegisters(Reg.WriteIndex, 2)), ct);
 
+    /// <summary>
+    /// The one recording a Modbus logger holds: its start (regs 5–8) and interval are the
+    /// current settings, as the download uses them, hence <c>TimesReconstructed</c>. Started by:
+    /// the current start mode; stopped by: still recording, or unknown.
+    /// </summary>
+    public virtual async Task<IReadOnlyList<Recording>> ListRecordingsAsync(CancellationToken ct = default)
+    {
+        int total = await ReadStoredSampleCountAsync(ct).ConfigureAwait(false);
+        if (total == 0) return [];
+        var config = await ReadLoggingConfigAsync(ct).ConfigureAwait(false);
+        DateTime start = await Task.Run(() =>
+            DecodeDateTime(Modbus.ReadHoldingRegisters(Reg.StartTime, 4)), ct).ConfigureAwait(false);
+        return
+        [
+            new Recording(
+                Number: 1,
+                Start: start,
+                Interval: config.Interval,
+                Channels: HasHumidity ? Channels.Temperature | Channels.Humidity : Channels.Temperature,
+                StartedBy: config.StartMode switch
+                {
+                    StartMode.Button => RecordingEvent.Button,
+                    StartMode.FromComputer => RecordingEvent.Computer,
+                    StartMode.Scheduled => RecordingEvent.Clock,
+                    _ => RecordingEvent.Unknown,
+                },
+                StoppedBy: config.IsLogging ? RecordingEvent.StillRecording : RecordingEvent.Unknown,
+                SampleCount: total,
+                TimesReconstructed: true),
+        ];
+    }
+
     /// <summary>Consecutive failed batches tolerated (each followed by a re-seek) before giving up.</summary>
     protected const int MaxBatchFailures = 3;
 
@@ -228,7 +260,7 @@ public class LoggerDevice(IModbusClient modbus) : ILoggerDevice
             for (int w = 0; w + 1 < words.Length && got < total; w += 2)
             {
                 var (temp, hum) = DecodeTempHumPair(words[w], words[w + 1]);
-                yield return new Sample(got + 1, start + config.Interval * got, temp, HasHumidity ? hum : null);
+                yield return new Sample(1, got + 1, start + config.Interval * got, temp, HasHumidity ? hum : null);
                 got++;
             }
             progress?.Report(new DownloadProgress(got, total));

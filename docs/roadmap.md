@@ -175,7 +175,7 @@ TERMIOPLUS (protocol unknown). Each phase in C# (`src/TermioLog.Hal`, CLI) and T
 web app) together, on its own branch.
 
 ### Phase 1 — HAL split, Modbus only, no behaviour change (no new hardware needed)
-- [ ] `Recording` record; `Sample` gets the recording number; Modbus returns one recording with
+- [x] `Recording` record; `Sample` gets the recording number; Modbus returns one recording with
       `TimesReconstructed = true`.
 - [ ] CSV: `recording` column; the reader accepts today's files as recording 1. Writer option
       "one file / one file per recording".

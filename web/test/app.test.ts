@@ -12,8 +12,8 @@ const meta: ExportMetadata = {
   hasHumidity: true,
 };
 const samples: Sample[] = [
-  { index: 1, timestamp: naive(2026, 12, 5, 1), temperature: 4.2, humidity: 55 },
-  { index: 2, timestamp: naive(2026, 12, 5, 1, 1), temperature: -0.5, humidity: 54.9 },
+  { recording: 1, index: 1, timestamp: naive(2026, 12, 5, 1), temperature: 4.2, humidity: 55 },
+  { recording: 1, index: 2, timestamp: naive(2026, 12, 5, 1, 1), temperature: -0.5, humidity: 54.9 },
 ];
 
 describe('CSV', () => {

@@ -189,7 +189,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       hum = number(f[humCol]);
       if (Number.isNaN(hum)) throw bad();
     }
-    samples.push({ index, timestamp: time, temperature: temp, humidity: hum });
+    samples.push({ recording: 1, index, timestamp: time, temperature: temp, humidity: hum });
     const note = noteCol >= 0 ? (f[noteCol] ?? '').trim() : '';
     if (note) notes.set(index, note);
   });

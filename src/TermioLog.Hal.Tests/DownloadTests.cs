@@ -50,6 +50,39 @@ public class DownloadTests
     }
 
     [Fact]
+    public async Task Every_sample_belongs_to_recording_1()
+    {
+        var (device, _) = await NewDevice(70);
+        Assert.All(await DownloadAll(device), s => Assert.Equal(1, s.Recording));
+    }
+
+    [Fact]
+    public async Task Lists_one_recording_timed_from_the_current_settings()
+    {
+        var (device, mock) = await NewDevice(150);
+        mock.Load(Reg.State, (ushort)StartMode.Scheduled);   // the mock does not derive reg 0 from regs 80/81
+        var r = Assert.Single(await device.ListRecordingsAsync());
+        Assert.Equal(new Recording(1, Start, Interval, Channels.Temperature,
+            RecordingEvent.Clock, RecordingEvent.Unknown, 150, TimesReconstructed: true), r);
+    }
+
+    [Fact]
+    public async Task A_running_recording_is_still_recording_and_started_by_its_mode()
+    {
+        var (device, mock) = await NewDevice(10);
+        mock.Load(Reg.State, (ushort)((int)StartMode.FromComputer | Reg.StateLogging));
+        var r = Assert.Single(await device.ListRecordingsAsync());
+        Assert.Equal((RecordingEvent.Computer, RecordingEvent.StillRecording), (r.StartedBy, r.StoppedBy));
+    }
+
+    [Fact]
+    public async Task Lists_no_recording_when_nothing_is_stored()
+    {
+        var (device, _) = await NewDevice(0);
+        Assert.Empty(await device.ListRecordingsAsync());
+    }
+
+    [Fact]
     public async Task Lost_batch_reply_is_recovered_by_reseek_without_skipping()
     {
         // The device served batch 1 and advanced its pointer, but the reply never arrived.

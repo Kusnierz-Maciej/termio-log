@@ -57,6 +57,12 @@ public interface ILoggerDevice : IAsyncDisposable
 
     Task<int> ReadStoredSampleCountAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// The recordings in the logger's memory, oldest first; empty when nothing is stored. Modbus
+    /// loggers hold one, timed from the current settings (<see cref="Recording.TimesReconstructed"/>).
+    /// </summary>
+    Task<IReadOnlyList<Recording>> ListRecordingsAsync(CancellationToken ct = default);
+
     /// <summary>Download all stored samples; streams as they arrive.</summary>
     IAsyncEnumerable<Sample> DownloadAsync(
         IProgress<DownloadProgress>? progress = null, CancellationToken ct = default);

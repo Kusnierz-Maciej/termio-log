@@ -27,7 +27,7 @@ public class CsvReaderTests
     {
         var meta = new ExportMetadata("TEMP LOGGER 1", "000033651903", 286, Start, TimeSpan.FromMinutes(5), humidity);
         var samples = Enumerable.Range(0, 3)
-            .Select(i => new Sample(i + 1, Start.AddMinutes(5 * i), -1.5f + i, humidity ? 40.5f + i : null))
+            .Select(i => new Sample(1, i + 1, Start.AddMinutes(5 * i), -1.5f + i, humidity ? 40.5f + i : null))
             .ToList();
 
         var result = await RoundTrip(meta, samples);
@@ -42,7 +42,7 @@ public class CsvReaderTests
         // The logger's shortest interval is one second: no fractional digits in the file.
         var meta = new ExportMetadata("L", "S", 1, Start, TimeSpan.FromMinutes(1), false);
         using var stream = new MemoryStream();
-        await new CsvSampleExporter(CsvFormat.WithInfoLines).ExportAsync(meta, [new Sample(1, Start, 21.5f, null)], stream);
+        await new CsvSampleExporter(CsvFormat.WithInfoLines).ExportAsync(meta, [new Sample(1, 1, Start, 21.5f, null)], stream);
         var text = Encoding.UTF8.GetString(stream.ToArray());
         Assert.Contains("# Start: 2026-12-04T09:00:00\n", text.Replace("\r", ""));
         Assert.Contains("1,2026-12-04T09:00:00,21.5", text);
@@ -123,8 +123,8 @@ public class CsvReaderTests
 
     private static readonly Sample[] HumSamples =
     [
-        new(1, new DateTime(2026, 12, 5, 1, 0, 0), 4.2f, 55f),
-        new(2, new DateTime(2026, 12, 5, 1, 1, 0), -0.5f, 54.9f),
+        new(1, 1, new DateTime(2026, 12, 5, 1, 0, 0), 4.2f, 55f),
+        new(1, 2, new DateTime(2026, 12, 5, 1, 1, 0), -0.5f, 54.9f),
     ];
 
     [Fact]
@@ -169,7 +169,7 @@ public class CsvReaderTests
     public void Tab_separated_custom_format_reads_back()
     {
         var back = Read("Index\tTimestamp\tTemperature\tHumidity\n1\t2026-12-05T01:00:00\t4,2\t55,0\n");
-        Assert.Equal(new Sample(1, new DateTime(2026, 12, 5, 1, 0, 0), 4.2f, 55f), back.Samples[0]);
+        Assert.Equal(new Sample(1, 1, new DateTime(2026, 12, 5, 1, 0, 0), 4.2f, 55f), back.Samples[0]);
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public class CsvReaderTests
         // No # info lines unless asked for: the column header comes first.
         var meta = new ExportMetadata("L", "S", 286, Start, TimeSpan.FromMinutes(1), false);
         using var stream = new MemoryStream();
-        await new CsvSampleExporter().ExportAsync(meta, [new Sample(1, Start, 21.5f, null)], stream);
+        await new CsvSampleExporter().ExportAsync(meta, [new Sample(1, 1, Start, 21.5f, null)], stream);
         var lines = Encoding.UTF8.GetString(stream.ToArray()).Replace("\r", "").Split('\n');
         Assert.Equal(["Index,Timestamp,Temperature", "1,2026-12-04T09:00:00,21.5"], lines[..2]);
     }

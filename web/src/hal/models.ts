@@ -21,12 +21,52 @@ export enum MemoryFullPolicy {
   Overwrite = 1,
 }
 
+/**
+ * One logged measurement. `recording` is the 1-based number of the Recording it belongs to (always
+ * 1 on Modbus loggers, which hold one); `index` its 1-based position within that recording.
+ */
 export interface Sample {
+  recording: number;
   index: number;
   /** Naive device time. */
   timestamp: Date;
   temperature: number;
   humidity: number | null;
+}
+
+/** The measured channels. */
+export interface Channels {
+  temperature: true;
+  humidity: boolean;
+}
+
+/** What started or stopped a recording, where the logger says so. */
+export type RecordingEvent =
+  | 'unknown'
+  | 'button'
+  | 'clock'
+  | 'powerOn'
+  | 'computer'
+  | 'memoryFull' // stop only
+  | 'powerLoss' // stop only
+  | 'stillRecording'; // stop only: not stopped yet
+
+/**
+ * One recording in the logger's memory: a run of samples with one start and interval. Modbus
+ * loggers hold exactly one and keep no copy of the start and interval it was made with: both come
+ * from the current settings, which `timesReconstructed` says (docs/hal-split.md).
+ */
+export interface Recording {
+  /** 1-based, oldest first. */
+  number: number;
+  /** Naive device time of the first sample. */
+  start: Date;
+  intervalSeconds: number;
+  channels: Channels;
+  startedBy: RecordingEvent;
+  stoppedBy: RecordingEvent;
+  sampleCount: number;
+  timesReconstructed: boolean;
 }
 
 export interface LiveReading {

@@ -11,6 +11,8 @@ import {
   type DownloadProgress,
   type LiveReading,
   type LoggingConfig,
+  type Recording,
+  type RecordingEvent,
   type Sample,
   type SampleRange,
   type Thresholds,
@@ -241,6 +243,34 @@ export class LoggerDevice {
   }
 
   /**
+   * The one recording a Modbus logger holds, timed from the current settings (start regs 5–8,
+   * interval), hence timesReconstructed. Started by: the current start mode; stopped by: still
+   * recording, or unknown. Empty when nothing is stored.
+   */
+  async listRecordings(): Promise<Recording[]> {
+    const { total, start, intervalSeconds } = await this.readDownloadPlan();
+    if (total === 0) return [];
+    const config = await this.readLoggingConfig();
+    const startedBy: Record<StartMode, RecordingEvent> = {
+      [StartMode.Button]: 'button',
+      [StartMode.FromComputer]: 'computer',
+      [StartMode.Scheduled]: 'clock',
+    };
+    return [
+      {
+        number: 1,
+        start,
+        intervalSeconds,
+        channels: { temperature: true, humidity: this.hasHumidity },
+        startedBy: startedBy[config.startMode] ?? 'unknown',
+        stoppedBy: config.isLogging ? 'stillRecording' : 'unknown',
+        sampleCount: total,
+        timesReconstructed: true,
+      },
+    ];
+  }
+
+  /**
    * Stream the stored samples, as the vendor app does: set readIndex = 1, then read reg 144 with
    * count 0 until done. On a failed batch, re-seek to the next missing sample instead of resending.
    * Timestamps: start time (regs 5–8) + interval × position.
@@ -275,6 +305,7 @@ export class LoggerDevice {
         const { temp, hum } = C.decodeTempHumPair(words[w], words[w + 1]);
         const index = first + got;
         yield {
+          recording: 1,
           index,
           timestamp: new Date(start.getTime() + intervalSeconds * 1000 * (index - 1)),
           temperature: temp,

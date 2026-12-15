@@ -267,6 +267,39 @@ describe('download', () => {
     expect(samples[1].timestamp).toEqual(naive(2026, 12, 1, 0, 1));
   });
 
+  it('puts every sample in recording 1', async () => {
+    const samples = await all(await connect(withRecords(70)));
+    expect(samples.every((s) => s.recording === 1)).toBe(true);
+  });
+
+  it('lists one recording, timed from the current settings', async () => {
+    const mock = withRecords(150);
+    mock.registers[Reg.State] = StartMode.Scheduled;
+    expect(await (await connect(mock)).listRecordings()).toEqual([
+      {
+        number: 1,
+        start: naive(2026, 12, 1),
+        intervalSeconds: 60,
+        channels: { temperature: true, humidity: false },
+        startedBy: 'clock',
+        stoppedBy: 'unknown',
+        sampleCount: 150,
+        timesReconstructed: true,
+      },
+    ]);
+  });
+
+  it('a running recording is still recording and started by its mode', async () => {
+    const mock = withRecords(10);
+    mock.registers[Reg.State] = StartMode.FromComputer | Reg.StateLogging;
+    const [r] = await (await connect(mock)).listRecordings();
+    expect([r.startedBy, r.stoppedBy]).toEqual(['computer', 'stillRecording']);
+  });
+
+  it('lists no recording when nothing is stored', async () => {
+    expect(await (await connect(withRecords(0))).listRecordings()).toEqual([]);
+  });
+
   it('recovers a lost batch reply by re-seeking, without skipping', async () => {
     const mock = withRecords(150);
     const d = await connect(mock);

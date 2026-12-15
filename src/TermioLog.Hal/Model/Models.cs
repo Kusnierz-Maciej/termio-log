@@ -24,8 +24,60 @@ public enum MemoryFullPolicy
     Overwrite = 1,
 }
 
-/// <summary>A single logged measurement. Humidity is null on temperature-only models.</summary>
-public readonly record struct Sample(int Index, DateTime Timestamp, float Temperature, float? Humidity);
+/// <summary>
+/// A single logged measurement. <paramref name="Recording"/> is the 1-based number of the
+/// <see cref="Model.Recording"/> it belongs to (always 1 on Modbus loggers, which hold one);
+/// <paramref name="Index"/> is its 1-based position within that recording. Humidity is null on
+/// temperature-only models.
+/// </summary>
+public readonly record struct Sample(int Recording, int Index, DateTime Timestamp, float Temperature, float? Humidity);
+
+/// <summary>The measured channels.</summary>
+[Flags]
+public enum Channels
+{
+    Temperature = 1,
+    Humidity = 2,
+}
+
+/// <summary>What started or stopped a recording, where the logger says so.</summary>
+public enum RecordingEvent
+{
+    /// <summary>The logger does not say.</summary>
+    Unknown = 0,
+    /// <summary>The button on the logger.</summary>
+    Button,
+    /// <summary>A set time on the logger's clock.</summary>
+    Clock,
+    /// <summary>Power-on (XML loggers' start trigger).</summary>
+    PowerOn,
+    /// <summary>A command from the computer.</summary>
+    Computer,
+    /// <summary>Memory full (stop only).</summary>
+    MemoryFull,
+    /// <summary>Power loss (stop only).</summary>
+    PowerLoss,
+    /// <summary>Not stopped: the logger is still recording (stop only).</summary>
+    StillRecording,
+}
+
+/// <summary>
+/// One recording in the logger's memory: a run of samples taken with one start and interval.
+/// Modbus loggers hold exactly one, and keep no copy of the start and interval it was made with:
+/// both come from the current settings, which <paramref name="TimesReconstructed"/> says, so the
+/// UI and the CSV can tell the user instead of hiding it (docs/hal-split.md).
+/// </summary>
+/// <param name="Number">1-based, oldest first.</param>
+/// <param name="Start">Time of the first sample, device clock.</param>
+public sealed record Recording(
+    int Number,
+    DateTime Start,
+    TimeSpan Interval,
+    Channels Channels,
+    RecordingEvent StartedBy,
+    RecordingEvent StoppedBy,
+    int SampleCount,
+    bool TimesReconstructed);
 
 /// <summary>Live instantaneous reading plus device state.</summary>
 /// <param name="BatteryPercent">Battery level, 0–100 %.</param>
