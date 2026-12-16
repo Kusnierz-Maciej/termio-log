@@ -1,5 +1,6 @@
 using TermioLog.Hal.Devices;
 using TermioLog.Hal.Modbus;
+using TermioLog.Hal.Model;
 using TermioLog.Hal.Registers;
 using TermioLog.Hal.Transport;
 
@@ -73,5 +74,145 @@ public class MockTransportTests
         modbus.WriteSingleRegister(Reg.Logging, 1);
         Assert.Equal(reg0, mock[Reg.State]);
         Assert.Equal(5, mock.LogRecords.Count);
+    }
+
+    // --- Recording: time moves only through AdvanceTo ---
+
+    private static readonly DateTime T0 = new(2026, 12, 1, 8, 0, 0);
+    private static readonly TimeSpan Minute = TimeSpan.FromMinutes(1);
+
+    /// <summary>A temperature-only logger at <see cref="T0"/>, 1-minute interval, that measures the minute / 10 °C.</summary>
+    private static async Task<(LoggerDevice device, MockTransport mock)> Recorder()
+    {
+        var mock = new MockTransport
+        {
+            Measure = t => ((ushort)(Codec.EncodeTempHum(t.Minute / 10m) << 1), 0),
+        };
+        var device = new LoggerDevice(new ModbusClient(mock));
+        await device.SetClockAsync(T0);
+        await device.SetIntervalAsync(Minute);
+        return (device, mock);
+    }
+
+    private static async Task<List<Sample>> Download(LoggerDevice device)
+    {
+        var samples = new List<Sample>();
+        await foreach (var s in device.DownloadAsync()) samples.Add(s);
+        return samples;
+    }
+
+    [Fact]
+    public async Task Records_a_sample_every_interval_from_the_start()
+    {
+        var (device, mock) = await Recorder();
+        mock.Measure = null;                                   // the live reading
+        mock.Load(Reg.LiveTempHum, (ushort)(Codec.EncodeTempHum(4.5m) << 1));
+        await device.StartLoggingNowAsync();
+        Assert.Equal(T0, Codec.DecodeDateTime([.. Enumerable.Range(Reg.StartTime, 4).Select(a => mock[a])]));   // start time = clock
+
+        mock.AdvanceTo(T0 + Minute * 2 + TimeSpan.FromSeconds(30));
+        mock.Load(Reg.LiveTempHum, (ushort)(Codec.EncodeTempHum(5.0m) << 1));
+        mock.AdvanceTo(T0 + Minute * 3);
+
+        var samples = await Download(device);
+        Assert.Equal([T0, T0 + Minute, T0 + Minute * 2, T0 + Minute * 3], samples.Select(s => s.Timestamp));
+        Assert.Equal([4.5f, 4.5f, 4.5f, 5.0f], samples.Select(s => s.Temperature));
+        Assert.Equal(T0 + Minute * 3, await device.ReadClockAsync());
+        Assert.True((await device.ReadLiveAsync()).IsLogging);
+    }
+
+    [Fact]
+    public async Task Without_a_recording_time_passes_and_nothing_is_stored()
+    {
+        var (device, mock) = await Recorder();
+        mock.AdvanceTo(T0 + Minute * 10);
+        Assert.Empty(mock.LogRecords);
+        Assert.Equal(T0 + Minute * 10, await device.ReadClockAsync());
+    }
+
+    [Fact]
+    public async Task Scheduled_recording_starts_when_the_clock_passes_its_time()
+    {
+        var (device, mock) = await Recorder();
+        Store(mock, 4);                                        // an old recording
+        await device.SetStartAsync(StartMode.Scheduled, T0 + Minute * 5);
+
+        mock.AdvanceTo(T0 + Minute * 4);
+        Assert.False((await device.ReadLiveAsync()).IsLogging);
+        Assert.Equal(4, mock.LogRecords.Count);
+
+        mock.AdvanceTo(T0 + Minute * 7);
+        Assert.True((await device.ReadLiveAsync()).IsLogging);
+        var samples = await Download(device);
+        Assert.Equal([T0 + Minute * 5, T0 + Minute * 6, T0 + Minute * 7], samples.Select(s => s.Timestamp));
+        Assert.Equal([0.5f, 0.6f, 0.7f], samples.Select(s => s.Temperature));
+        var r = Assert.Single(await device.ListRecordingsAsync());
+        Assert.Equal((RecordingEvent.Clock, RecordingEvent.StillRecording), (r.StartedBy, r.StoppedBy));
+    }
+
+    [Fact]
+    public async Task A_passed_scheduled_time_does_not_start_again_after_a_stop()
+    {
+        var (device, mock) = await Recorder();
+        await device.SetStartAsync(StartMode.Scheduled, T0 + Minute);
+        mock.AdvanceTo(T0 + Minute * 2);
+        await device.StopLoggingNowAsync();
+        mock.AdvanceTo(T0 + Minute * 5);
+        Assert.False((await device.ReadLiveAsync()).IsLogging);
+        Assert.Equal(2, mock.LogRecords.Count);
+    }
+
+    [Fact]
+    public async Task Full_memory_stops_the_recording_when_wrap_is_off()
+    {
+        var (device, mock) = await Recorder();
+        mock.Capacity = 5;
+        await device.StartLoggingNowAsync();
+        mock.AdvanceTo(T0 + Minute * 9);
+        Assert.False((await device.ReadLiveAsync()).IsLogging);
+        Assert.Equal([0f, 0.1f, 0.2f, 0.3f, 0.4f], (await Download(device)).Select(s => s.Temperature));
+    }
+
+    [Fact]
+    public async Task Full_memory_overwrites_the_oldest_when_wrap_is_on()
+    {
+        var (device, mock) = await Recorder();
+        mock.Capacity = 5;
+        await device.SetMemoryFullPolicyAsync(MemoryFullPolicy.Overwrite);
+        await device.StartLoggingNowAsync();
+        mock.AdvanceTo(T0 + Minute * 6);
+        mock.AdvanceTo(T0 + Minute * 9);
+        Assert.True((await device.ReadLiveAsync()).IsLogging);
+        Assert.Equal(5, await device.ReadStoredSampleCountAsync());
+        Assert.Equal([0.5f, 0.6f, 0.7f, 0.8f, 0.9f], mock.LogRecords.Select(r => Codec.DecodeTempHum(r.W0 >> 1)));
+    }
+
+    [Fact]
+    public async Task Wrap_over_more_than_a_memory_keeps_only_the_last_samples()
+    {
+        var (device, mock) = await Recorder();
+        mock.Capacity = 3;
+        await device.SetMemoryFullPolicyAsync(MemoryFullPolicy.Overwrite);
+        await device.StartLoggingNowAsync();
+        mock.AdvanceTo(T0 + Minute * 1);
+        mock.AdvanceTo(T0 + Minute * 9);
+        Assert.Equal([0.7f, 0.8f, 0.9f], mock.LogRecords.Select(r => Codec.DecodeTempHum(r.W0 >> 1)));
+    }
+
+    [Fact]
+    public async Task The_button_starts_a_recording_only_in_button_mode()
+    {
+        var (device, mock) = await Recorder();
+        await device.SetStartAsync(StartMode.FromComputer);
+        mock.PressButton();
+        Assert.False((await device.ReadLiveAsync()).IsLogging);
+
+        await device.SetStartAsync(StartMode.Button);
+        mock.AdvanceTo(T0 + Minute * 3);
+        mock.PressButton();
+        mock.AdvanceTo(T0 + Minute * 4);
+        var samples = await Download(device);
+        Assert.Equal([T0 + Minute * 3, T0 + Minute * 4], samples.Select(s => s.Timestamp));
+        Assert.Equal(RecordingEvent.Button, Assert.Single(await device.ListRecordingsAsync()).StartedBy);
     }
 }

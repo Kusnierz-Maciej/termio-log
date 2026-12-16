@@ -32,7 +32,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Progress (2026-12-16)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 168, web 245, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 176, web 254, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -50,7 +50,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 168, web 245, 
   Recording page `MaxIntervalSeconds`, now in `codec.ts`); the CLI does not check interval or name
   length at all (the HAL truncates): fix both with the UI step. Temperature-only loggers still
   accept humidity threshold values (checked 0…100, written to the humidity bits), as before.
-- **Optional feature objects** (`Devices/Features.cs`, `LoggerDevice.Features.cs`;
+- `fcc95c7` **Optional feature objects** (`Devices/Features.cs`, `LoggerDevice.Features.cs`;
   TS `hal/features.ts`, fields on `LoggerDevice`): `StartMode`, `MemoryFull`, `PartialDownload`,
   `CaptureEstimate`, `OffsetCalibration`, `RawAccess` (read-only registers) on the Modbus device,
   as views over its existing methods; `Triggers`, `DisplayMinMax`, `Erase`, `LowBattery` null and
@@ -64,7 +64,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 168, web 245, 
   takes `battery` and already shows a low flag ("low" / "OK"); the CLI `info` too. Contract
   change: tests that read `StateWord` / `WentAboveMax` / `BatteryPercent` now read the new
   shape (same values); new tests for the state word and both battery kinds.
-- **Modbus mock derives reg 0** (this commit): `MockTransport` (C#) and `mock-transport.ts`
+- `d42d886` **Modbus mock derives reg 0**: `MockTransport` (C#) and `mock-transport.ts`
   act on reg 0 for function-6 writes to regs 80–83: 80 / 81 set start-mode bits 0 / 1, 83 the
   wrap bit, 82 = 0 stops, 82 = 1 starts only in mode 1 and only when not running (sets bit 2,
   clears the arrows, empties the stored samples and the write index, as `register-map.md`
@@ -74,6 +74,19 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 168, web 245, 
   mode, button mode and a running recording through the writes (the running-recording tests now
   start first and store samples after, since a start empties the memory); new
   `MockTransportTests` (C#) and "MockTransport control registers" (web). No HAL change.
+- **The Modbus mock records** (this commit): time moves only when asked, `AdvanceTo(time)` /
+  `advanceTo(time)` (sets regs 1–4). Then a scheduled recording (mode 2) starts when the clock
+  passes regs 5–8, and while recording sample n is measured at start + interval × (n − 1)
+  through `Measure` / `measure` (default: the live regs 15–16, second word 0 on
+  temperature-only models). Full memory (`Capacity` / `capacity`, default the model's
+  `DeviceCapacity`) stops the recording, or with the wrap bit drops the oldest.
+  `PressButton()` / `pressButton()` starts in mode 0. A start now (82 = 1 or the button)
+  copies the clock to regs 5–8. The date and interval codecs moved from `LoggerDevice`
+  (protected) to `Codec` (public), as in TS. The **web demo records** too: `tickDemo` runs
+  `advanceTo(naiveNow())` and the mock measures with the demo's fridge curve. Tests: the
+  `DownloadTests` fixture gets a clock (a start now copies it) and its running-recording test
+  records through `AdvanceTo`; new recording tests in `MockTransportTests` and "MockTransport
+  recording" (web), and a demo test.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -107,17 +120,22 @@ Known gaps to keep in mind:
   `LoggingConfig` is reshaped for XML. The battery colours (< 20 % red, < 50 % yellow) stay in
   the UI (`batteryTone`, CLI `info`), not in the profile. With a low flag there is no "clear"
   yet: it comes with the `LowBattery` feature's members.
-- **From the mock reg 0 step** (for the device-level fake and the UI step): the Modbus mock
-  never starts by itself: no scheduled start at the set time, no button, no new samples while
-  recording, no stop when memory is full. A "started by clock / button" recording that is
-  still running can only be faked by setting reg 0 by hand, and the device-level fake has to
-  hold that state itself (it has no reg 0). The C# mock leaves the start time (regs 5–8) as it
-  was on a start; only the web demo takes the computer's time. Two mock rules are assumptions,
-  not seen on hardware: 82 = 1 while running changes nothing, and 82 = 1 in scheduled mode is
-  ignored (the docs only say mode 0 ignores it). Tests that still set reg 0 by hand do so on
-  purpose: arrows, vendor reg 0 values to decode, the wrap bit read-back and "recording" in the
-  threshold / calibration / alarm-reset guards (`LoggerDeviceRoundTripTests`,
-  `CalibrationThresholdTests`, `FeatureTests` memory full, `hal.test.ts` alarms).
+- **From the mock steps** (for the device-level fake and the UI step): the Modbus mock now
+  starts and records by itself when a test or the demo moves its time. The device-level fake
+  has no registers: it must hold start mode, recording state and samples itself, and can reuse
+  the same rules. Firmware rules the mock **assumes, not seen on hardware**: 82 = 1 while running
+  changes nothing; 82 = 1 in scheduled mode is ignored (the docs only say mode 0 ignores it); a
+  start now copies the clock to regs 5–8 and sample 1 is taken at the start time (implied by the
+  vendor's timestamp rule); the button only starts, in mode 0 (no stop, no long / short press);
+  a passed scheduled time does not start again. **Wrap-around is a real unknown**: the mock drops
+  the oldest and leaves the write index at the capacity and regs 5–8 unchanged, so the HAL's
+  reconstructed times are then off by the overwritten count. What the logger does with the
+  write index and start time after a wrap is not known: check on hardware (16000 samples at 1 s
+  is about 4.5 h on the TERMIOPLUS) before the download UI shows times for a wrapped recording.
+  Tests that still set reg 0 by hand do so on purpose: arrows, vendor reg 0 values to decode,
+  the wrap bit read-back and "recording" in the threshold / calibration / alarm-reset guards
+  (`LoggerDeviceRoundTripTests`, `CalibrationThresholdTests`, `FeatureTests` memory full,
+  `hal.test.ts` alarms).
 - The CLI has no partial download option (the HAL now has it); the web diagnostics dump keeps
   its own `ModbusClient` (Modbus-only tool), not `RawAccess`.
 
@@ -170,9 +188,9 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
 
 1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
    CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅, `LiveReading` ✅, Modbus mock
-   reg 0 ✅. Next, in this order: **the device-level fake**, then the UI by features and
-   profile and the download UI with save options. The roadmap checkboxes are the list. C# and TS together; all existing tests keep
-   passing (a changed test = a deliberate contract change, named in the commit).
+   reg 0 and recording ✅. Next, in this order: **the device-level fake**, then the UI by features and
+   profile and the download UI with save options. The roadmap checkboxes are the list. C# and
+   TS together; all existing tests keep passing (a changed test = a deliberate contract change, named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
    and data parsers, a read-only dump command; unit tests from LogSoft's code.
 3. **Phase 3 — first session with the new loggers**: identify both by USB ID, read-only dumps,

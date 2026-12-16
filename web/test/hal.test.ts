@@ -584,6 +584,19 @@ describe('demo loggers', () => {
     for await (const s of d.download()) expect(s.humidity).toBeNull();
   });
 
+  it('the demo records after a start, with its own readings', async () => {
+    const mock = createDemoTransport();
+    const d = await connect(mock);
+    await d.startLoggingNow();
+    expect(mock.logRecords).toHaveLength(0);
+    const clock = await d.readClock();
+    mock.advanceTo(new Date(clock.getTime() + 2 * 60_000));
+    const samples = [];
+    for await (const s of d.download()) samples.push(s);
+    expect(samples.map((s) => s.timestamp)).toEqual([0, 1, 2].map((m) => new Date(clock.getTime() + m * 60_000)));
+    expect(samples.every((s) => s.temperature > 2 && s.temperature < 7 && s.humidity! > 45 && s.humidity! < 65)).toBe(true);
+  });
+
   it('humidity thresholds of the demo are written and read back', async () => {
     const d = await connect(createDemoTransport());
     await d.setThresholds({ tempMin: -2, tempMax: 8, humMin: 35.5, humMax: 65 });
@@ -638,6 +651,122 @@ describe('MockTransport control registers', () => {
     await modbus.writeSingleRegister(Reg.Logging, 1);
     expect(mock.registers[Reg.State]).toBe(reg0);
     expect(mock.logRecords).toHaveLength(5);
+  });
+});
+
+// Time moves only through advanceTo. Mirrors the recording tests in MockTransportTests.cs.
+describe('MockTransport recording', () => {
+  const T0 = naive(2026, 12, 1, 8);
+  const min = (n: number) => new Date(T0.getTime() + n * 60_000);
+  const tenths = (mock: MockTransport) => mock.logRecords.map(([w0]) => C.decodeTempHum(w0 >> 1));
+
+  /** A temperature-only logger at T0, 1-minute interval, that measures the minute / 10 °C. */
+  async function recorder() {
+    const mock = new MockTransport();
+    mock.measure = (t) => [(C.encodeTempHum(t.getUTCMinutes() / 10) << 1) & 0xffff, 0];
+    const d = new LoggerDevice(new ModbusClient(mock));
+    await d.setClock(T0);
+    await d.setInterval(60);
+    return { d, mock };
+  }
+  async function all(d: LoggerDevice) {
+    const out = [];
+    for await (const s of d.download()) out.push(s);
+    return out;
+  }
+
+  it('records a sample every interval from the start', async () => {
+    const { d, mock } = await recorder();
+    mock.measure = null; // the live reading
+    mock.registers[Reg.LiveTempHum] = C.encodeTempHum(4.5) << 1;
+    await d.startLoggingNow();
+    expect(C.decodeDateTime(Array.from(mock.registers.subarray(Reg.StartTime, Reg.StartTime + 4)))).toEqual(T0); // start time = clock
+    mock.advanceTo(new Date(min(2).getTime() + 30_000));
+    mock.registers[Reg.LiveTempHum] = C.encodeTempHum(5) << 1;
+    mock.advanceTo(min(3));
+    const samples = await all(d);
+    expect(samples.map((s) => s.timestamp)).toEqual([T0, min(1), min(2), min(3)]);
+    expect(samples.map((s) => s.temperature)).toEqual([4.5, 4.5, 4.5, 5]);
+    expect(await d.readClock()).toEqual(min(3));
+    expect((await d.readLive()).isLogging).toBe(true);
+  });
+
+  it('without a recording time passes and nothing is stored', async () => {
+    const { d, mock } = await recorder();
+    mock.advanceTo(min(10));
+    expect(mock.logRecords).toHaveLength(0);
+    expect(await d.readClock()).toEqual(min(10));
+  });
+
+  it('a scheduled recording starts when the clock passes its time', async () => {
+    const { d, mock } = await recorder();
+    for (let i = 0; i < 4; i++) mock.logRecords.push([0, 0]); // an old recording
+    mock.syncWriteIndexToRecords();
+    await d.setStart(StartMode.Scheduled, min(5));
+    mock.advanceTo(min(4));
+    expect((await d.readLive()).isLogging).toBe(false);
+    expect(mock.logRecords).toHaveLength(4);
+    mock.advanceTo(min(7));
+    expect((await d.readLive()).isLogging).toBe(true);
+    const samples = await all(d);
+    expect(samples.map((s) => s.timestamp)).toEqual([min(5), min(6), min(7)]);
+    expect(samples.map((s) => s.temperature)).toEqual([0.5, 0.6, 0.7]);
+    const [r] = await d.listRecordings();
+    expect([r.startedBy, r.stoppedBy]).toEqual(['clock', 'stillRecording']);
+  });
+
+  it('a passed scheduled time does not start again after a stop', async () => {
+    const { d, mock } = await recorder();
+    await d.setStart(StartMode.Scheduled, min(1));
+    mock.advanceTo(min(2));
+    await d.stopLoggingNow();
+    mock.advanceTo(min(5));
+    expect((await d.readLive()).isLogging).toBe(false);
+    expect(mock.logRecords).toHaveLength(2);
+  });
+
+  it('full memory stops the recording when wrap is off', async () => {
+    const { d, mock } = await recorder();
+    mock.capacity = 5;
+    await d.startLoggingNow();
+    mock.advanceTo(min(9));
+    expect((await d.readLive()).isLogging).toBe(false);
+    expect((await all(d)).map((s) => s.temperature)).toEqual([0, 0.1, 0.2, 0.3, 0.4]);
+  });
+
+  it('full memory overwrites the oldest when wrap is on', async () => {
+    const { d, mock } = await recorder();
+    mock.capacity = 5;
+    await d.setMemoryFullPolicy(MemoryFullPolicy.Overwrite);
+    await d.startLoggingNow();
+    mock.advanceTo(min(6));
+    mock.advanceTo(min(9));
+    expect((await d.readLive()).isLogging).toBe(true);
+    expect(await d.readStoredSampleCount()).toBe(5);
+    expect(tenths(mock)).toEqual([0.5, 0.6, 0.7, 0.8, 0.9]);
+  });
+
+  it('wrap over more than a memory keeps only the last samples', async () => {
+    const { d, mock } = await recorder();
+    mock.capacity = 3;
+    await d.setMemoryFullPolicy(MemoryFullPolicy.Overwrite);
+    await d.startLoggingNow();
+    mock.advanceTo(min(1));
+    mock.advanceTo(min(9));
+    expect(tenths(mock)).toEqual([0.7, 0.8, 0.9]);
+  });
+
+  it('the button starts a recording only in button mode', async () => {
+    const { d, mock } = await recorder();
+    await d.setStart(StartMode.FromComputer);
+    mock.pressButton();
+    expect((await d.readLive()).isLogging).toBe(false);
+    await d.setStart(StartMode.Button);
+    mock.advanceTo(min(3));
+    mock.pressButton();
+    mock.advanceTo(min(4));
+    expect((await all(d)).map((s) => s.timestamp)).toEqual([min(3), min(4)]);
+    expect((await d.listRecordings())[0].startedBy).toBe('button');
   });
 });
 

@@ -16,6 +16,7 @@ public class DownloadTests
     {
         var mock = new MockTransport();
         var device = new LoggerDevice(new ModbusClient(mock));
+        await device.SetClockAsync(Start);
         await device.SetStartAsync(StartMode.Scheduled, Start);
         await device.SetIntervalAsync(Interval);
         Store(mock, count);
@@ -76,7 +77,7 @@ public class DownloadTests
     {
         var (device, mock) = await NewDevice(0);
         await device.StartLoggingNowAsync();   // from the computer
-        Store(mock, 10);
+        mock.AdvanceTo(Start + Interval * 9);  // the logger records 10 samples
         var r = Assert.Single(await device.ListRecordingsAsync());
         Assert.Equal((RecordingEvent.Computer, RecordingEvent.StillRecording), (r.StartedBy, r.StoppedBy));
     }

@@ -182,6 +182,10 @@ web app) together, on its own branch.
 - [ ] Save option "one file / one file per recording" and "Include the recording number" (CLI
       option and web Save dialog), with the download UI below.
 - [x] Modbus mock derives reg 0 (start mode, recording, wrap-around) from writes to regs 80–83.
+- [x] Modbus mock records when its time is moved (`AdvanceTo`): scheduled start, button, samples
+      at the interval, memory full (stop or wrap); the web demo records with it.
+- [ ] Wrap-around on hardware: write index and start time after the memory wraps (decides the
+      times of a wrapped recording).
 - [x] `DeviceProfile` (line, channels, resolution, interval limits, threshold limits, name
       length, battery kind, live refresh, capacity); Modbus fills it from reg 17 and
       `DeviceCapacity`. The HAL takes threshold limits and capacity from it; the pages and CLI

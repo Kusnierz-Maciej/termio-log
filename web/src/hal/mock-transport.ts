@@ -1,8 +1,11 @@
 // In-memory fake logger for Demo mode and tests. Mirrors TermioLog.Hal/Transport/MockTransport.cs:
 // a register bank answering functions 3/6/16 with CRC-valid replies, plus the reg-144 stream.
 // Like the firmware, single writes to the control registers 80–83 act on reg 0's low byte (start
-// mode, recording, wrap-around); reg 0 can still be set directly to fake any state.
+// mode, recording, wrap-around); reg 0 can still be set directly to fake any state. Time moves
+// only when asked (advanceTo): then the mock starts a scheduled recording and records samples.
 
+import * as C from './codec';
+import { maxSamplesFor } from './logger-device';
 import { crc16 } from './modbus';
 import { Reg } from './reg';
 import type { HidTransport } from './transport';
@@ -30,6 +33,16 @@ export class MockTransport implements HidTransport {
   /** Optional rule for which register reads are accepted; refused ones get exception 2. */
   acceptRead: ((address: number, count: number) => boolean) | null = null;
 
+  /** Most samples the memory holds; null = the model's (maxSamplesFor, reg 17). */
+  capacity: number | null = null;
+  /**
+   * What the logger measures at a time, as the two words of a stored record. Default: the live
+   * reading (regs 15–16; temperature-only models store the second word as 0).
+   */
+  measure: ((time: Date) => [number, number]) | null = null;
+  /** Samples of this recording dropped by wrap-around. */
+  private overwritten = 0;
+
   constructor(registerCount = 1024) {
     this.registers = new Uint16Array(registerCount);
   }
@@ -40,6 +53,28 @@ export class MockTransport implements HidTransport {
 
   syncWriteIndexToRecords() {
     this.setPackedIndex(Reg.WriteIndex, this.logRecords.length);
+  }
+
+  /**
+   * Let the logger's time run to `time` (regs 1–4, a naive date). In start mode 2 a recording
+   * starts when the clock passes the set start time (regs 5–8). While recording, sample n is
+   * measured at start time + interval × (n − 1), as the download reconstructs it; when the memory
+   * is full, the oldest is overwritten (wrap bit set) or the recording stops.
+   */
+  advanceTo(time: Date) {
+    const before = this.tryDate(Reg.Clock);
+    this.load(Reg.Clock, ...C.encodeDateTime(time));
+    const state = this.registers[Reg.State];
+    const at = this.tryDate(Reg.StartTime);
+    if ((state & 0x3) === 2 && !(state & Reg.StateLogging) && at && before && before < at && at <= time)
+      this.beginRecording(false);
+    this.recordDueSamples(time);
+  }
+
+  /** The button on the logger: starts a recording in start mode 0, when none is running. */
+  pressButton() {
+    const state = this.registers[Reg.State];
+    if ((state & 0x3) === 0 && !(state & Reg.StateLogging)) this.beginRecording(true);
   }
 
   async open() {
@@ -134,15 +169,67 @@ export class MockTransport implements HidTransport {
       case Reg.Logging:
         if (value === 0) state = bit(Reg.StateLogging, false);
         else if ((state & 0x3) === 1 && !(state & Reg.StateLogging)) {
-          state = (state & 0x00ff) | Reg.StateLogging;
-          this.logRecords.length = 0;
-          this.syncWriteIndexToRecords();
+          this.beginRecording(true);
+          return;
         }
         break;
       default:
         return;
     }
     this.registers[Reg.State] = state;
+  }
+
+  /**
+   * A new recording: bit 2 set, arrows cleared, memory emptied. Started now (from the computer or
+   * the button) it takes the clock as its start time; a scheduled one keeps its set time.
+   */
+  private beginRecording(fromClock: boolean) {
+    const r = this.registers;
+    r[Reg.State] = (r[Reg.State] & 0x00ff) | Reg.StateLogging;
+    this.logRecords.length = 0;
+    this.overwritten = 0;
+    this.syncWriteIndexToRecords();
+    if (fromClock) r.copyWithin(Reg.StartTime, Reg.Clock, Reg.Clock + 4);
+  }
+
+  private recordDueSamples(time: Date) {
+    const r = this.registers;
+    const state = r[Reg.State];
+    const start = this.tryDate(Reg.StartTime);
+    if (!(state & Reg.StateLogging) || !start || time < start) return;
+    const intervalMs = C.decodeInterval([r[Reg.Interval], r[Reg.Interval + 1]]) * 1000;
+    if (intervalMs <= 0) return;
+    const capacity = this.capacity ?? maxSamplesFor(r[Reg.DeviceType]);
+    const wrap = (state & 0x0008) !== 0;
+
+    let recorded = this.logRecords.length + this.overwritten;
+    let due = Math.floor((time.getTime() - start.getTime()) / intervalMs) + 1;
+    if (!wrap) due = Math.min(due, capacity);
+    else if (due - recorded > capacity) {
+      // More than a memory's worth: only the last `capacity` samples survive.
+      this.overwritten += this.logRecords.length + (due - recorded - capacity);
+      this.logRecords.length = 0;
+      recorded = due - capacity;
+    }
+    for (let n = recorded; n < due; n++) this.logRecords.push(this.measureAt(new Date(start.getTime() + intervalMs * n)));
+    if (this.logRecords.length > capacity) this.overwritten += this.logRecords.splice(0, this.logRecords.length - capacity).length;
+    if (!wrap && this.logRecords.length >= capacity) r[Reg.State] = state & ~Reg.StateLogging;
+    this.syncWriteIndexToRecords();
+  }
+
+  private measureAt(time: Date): [number, number] {
+    if (this.measure) return this.measure(time);
+    const r = this.registers;
+    return [r[Reg.LiveTempHum], r[Reg.DeviceType] >> 8 === 0x02 ? r[Reg.LiveTempHum + 1] : 0];
+  }
+
+  /** The date in regs address..address+3, or null when they hold no valid date (e.g. all zero). */
+  private tryDate(address: number): Date | null {
+    const w = Array.from(this.registers.subarray(address, address + 4));
+    const [month, day, hour, minute, second] = [w[1] >> 8, w[1] & 0xff, w[2] >> 8, w[2] & 0xff, w[3] >> 8];
+    if (w[0] === 0 || hour > 23 || minute > 59 || second > 59) return null;
+    const d = C.decodeDateTime(w);
+    return d.getUTCMonth() + 1 === month && d.getUTCDate() === day ? d : null;
   }
 
   /** Serve a batch from readIndex (1-based) and advance it, like the device. */

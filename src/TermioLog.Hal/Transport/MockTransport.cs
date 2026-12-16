@@ -1,3 +1,4 @@
+using TermioLog.Hal.Devices;
 using TermioLog.Hal.Modbus;
 using TermioLog.Hal.Registers;
 
@@ -9,6 +10,8 @@ namespace TermioLog.Hal.Transport;
 /// layers above behave exactly as against real hardware. Like the firmware, single writes to the
 /// control registers 80–83 act on reg 0's low byte (start mode, recording, wrap-around); see
 /// <see cref="ApplyControlWrite"/>. Reg 0 can still be set directly to fake any state.
+/// Time moves only when a test says so (<see cref="AdvanceTo"/>): then the mock starts a
+/// scheduled recording and records samples, as the logger does.
 /// </summary>
 public sealed class MockTransport : IHidTransport
 {
@@ -55,6 +58,41 @@ public sealed class MockTransport : IHidTransport
 
     /// <summary>Set the write index (regs 11–12) to the number of stored records.</summary>
     public void SyncWriteIndexToRecords() => SetPackedIndex(Reg.WriteIndex, (uint)LogRecords.Count);
+
+    /// <summary>Most samples the memory holds; null = the model's (<see cref="DeviceCapacity"/>, reg 17).</summary>
+    public int? Capacity { get; set; }
+
+    /// <summary>
+    /// What the logger measures at a time, as the two words of a stored record. Default: the live
+    /// reading (regs 15–16; temperature-only models store the second word as 0).
+    /// </summary>
+    public Func<DateTime, (ushort W0, ushort W1)>? Measure { get; set; }
+
+    private long _overwritten;   // samples of this recording dropped by wrap-around
+
+    /// <summary>
+    /// Let the logger's time run to <paramref name="time"/> (regs 1–4). In start mode 2 a recording
+    /// starts when the clock passes the set start time (regs 5–8). While recording, sample n is
+    /// measured at start time + interval × (n − 1), as the download reconstructs it; when the
+    /// memory is full, the oldest is overwritten (wrap bit set) or the recording stops.
+    /// </summary>
+    public void AdvanceTo(DateTime time)
+    {
+        DateTime? before = TryDate(Reg.Clock);
+        Load(Reg.Clock, Codec.EncodeDateTime(time));
+        ushort state = _registers[Reg.State];
+        if ((state & 0x3) == 2 && (state & Reg.StateLogging) == 0
+            && TryDate(Reg.StartTime) is { } at && before is { } b && b < at && at <= time)
+            BeginRecording(fromClock: false);
+        RecordDueSamples(time);
+    }
+
+    /// <summary>The button on the logger: starts a recording in start mode 0, when none is running.</summary>
+    public void PressButton()
+    {
+        ushort state = _registers[Reg.State];
+        if ((state & 0x3) == 0 && (state & Reg.StateLogging) == 0) BeginRecording(fromClock: true);
+    }
 
     /// <summary>Simulate the device losing the next N request frames (no reply), as seen on macOS.</summary>
     public int DropNextFrames { get; set; }
@@ -139,13 +177,65 @@ public sealed class MockTransport : IHidTransport
             case Reg.WrapAround: state = SetBit(state, 0x0008, on); break;
             case Reg.Logging when !on: state = SetBit(state, Reg.StateLogging, false); break;
             case Reg.Logging when (state & 0x3) == 1 && (state & Reg.StateLogging) == 0:
-                state = (ushort)((state & 0x00FF) | Reg.StateLogging);
-                LogRecords.Clear();
-                SyncWriteIndexToRecords();
-                break;
+                BeginRecording(fromClock: true);
+                return;
             default: return;
         }
         _registers[Reg.State] = state;
+    }
+
+    /// <summary>
+    /// A new recording: bit 2 set, arrows cleared, memory emptied. Started now (from the computer
+    /// or the button) it takes the clock as its start time; a scheduled one keeps its set time.
+    /// </summary>
+    private void BeginRecording(bool fromClock)
+    {
+        _registers[Reg.State] = (ushort)((_registers[Reg.State] & 0x00FF) | Reg.StateLogging);
+        LogRecords.Clear();
+        _overwritten = 0;
+        SyncWriteIndexToRecords();
+        if (fromClock) Array.Copy(_registers, Reg.Clock, _registers, Reg.StartTime, 4);
+    }
+
+    private void RecordDueSamples(DateTime time)
+    {
+        ushort state = _registers[Reg.State];
+        if ((state & Reg.StateLogging) == 0 || TryDate(Reg.StartTime) is not { } start || time < start) return;
+        var interval = Codec.DecodeInterval([_registers[Reg.Interval], _registers[Reg.Interval + 1]]);
+        if (interval <= TimeSpan.Zero) return;
+        int capacity = Capacity ?? DeviceCapacity.MaxSamplesFor(_registers[Reg.DeviceType]);
+        bool wrap = (state & 0x0008) != 0;
+
+        long recorded = LogRecords.Count + _overwritten;
+        long due = (time - start).Ticks / interval.Ticks + 1;
+        if (!wrap) due = Math.Min(due, capacity);
+        else if (due - recorded > capacity)
+        {
+            // More than a memory's worth: only the last `capacity` samples survive.
+            _overwritten += LogRecords.Count + (due - recorded - capacity);
+            LogRecords.Clear();
+            recorded = due - capacity;
+        }
+        for (long n = recorded; n < due; n++) LogRecords.Add(MeasureAt(start + interval * n));
+        if (LogRecords.Count > capacity)
+        {
+            int excess = LogRecords.Count - capacity;
+            LogRecords.RemoveRange(0, excess);
+            _overwritten += excess;
+        }
+        if (!wrap && LogRecords.Count >= capacity)
+            _registers[Reg.State] = (ushort)(state & ~Reg.StateLogging);
+        SyncWriteIndexToRecords();
+    }
+
+    private (ushort W0, ushort W1) MeasureAt(DateTime time)
+        => Measure?.Invoke(time) ?? (_registers[Reg.LiveTempHum],
+            _registers[Reg.DeviceType].HiByte() == 0x02 ? _registers[Reg.LiveTempHum + 1] : (ushort)0);
+
+    private DateTime? TryDate(ushort address)
+    {
+        try { return Codec.DecodeDateTime(_registers[address..(address + 4)]); }
+        catch (ArgumentOutOfRangeException) { return null; }
     }
 
     private static ushort SetBit(ushort word, ushort bit, bool on) => (ushort)(on ? word | bit : word & ~bit);

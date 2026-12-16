@@ -364,24 +364,11 @@ public partial class LoggerDevice(IModbusClient modbus) : ILoggerDevice
             HasHumidity: HasHumidity);
     }
 
-    protected static DateTime DecodeDateTime(ushort[] w) => new(
-        year: w[0],
-        month: w[1].HiByte(),
-        day: w[1].LoByte(),
-        hour: w[2].HiByte(),
-        minute: w[2].LoByte(),
-        second: w[3].HiByte());
+    protected static DateTime DecodeDateTime(ushort[] w) => Codec.DecodeDateTime(w);
 
-    protected static ushort[] EncodeDateTime(DateTime dt) =>
-    [
-        (ushort)dt.Year,
-        Codec.MakeWord((byte)dt.Month, (byte)dt.Day),
-        Codec.MakeWord((byte)dt.Hour, (byte)dt.Minute),
-        Codec.MakeWord((byte)dt.Second, 0),
-    ];
+    protected static ushort[] EncodeDateTime(DateTime dt) => Codec.EncodeDateTime(dt);
 
-    protected static TimeSpan DecodeInterval(ushort[] w) =>
-        TimeSpan.FromSeconds(Codec.MakeLong(w[0], w[1]) >> 8);
+    protected static TimeSpan DecodeInterval(ushort[] w) => Codec.DecodeInterval(w);
 
     protected static (float Temp, float Hum) DecodeTempHumPair(ushort w0, ushort w1) => Codec.DecodeTempHumPair(w0, w1);
 

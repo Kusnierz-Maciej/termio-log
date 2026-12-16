@@ -5,9 +5,10 @@
 // humidity model's device type is a stand-in: any 0x02xx means humidity (as in the vendor app);
 // the real TERMIOPLUS value is not known yet.
 
-import { encodeTempHum, encodeTempHumPair } from '../hal/codec';
+import { decodeDateTime, decodeInterval, encodeDateTime, encodeTempHum, encodeTempHumPair } from '../hal/codec';
 import { MockTransport } from '../hal/mock-transport';
 import { Reg } from '../hal/reg';
+import { naiveNow } from '../hal/time';
 
 /** Which simulated logger Demo mode runs. */
 export type DemoModel = 'temp' | 'temp-hum';
@@ -60,52 +61,44 @@ export function createDemoTransport(model: DemoModel = 'temp-hum'): MockTranspor
   mock.syncWriteIndexToRecords();
   // Control registers matching reg 0 (scheduled start, overwrite), as last written.
   mock.load(Reg.StartModeBit0, 0, 2, 0, 1);
-  setDemoClock(mock);
+  mock.load(Reg.Clock, ...encodeDateTime(naiveNow()));
+  mock.measure = (time) => demoReading(mock, time.getTime() / 1000);
   return mock;
 }
 
 /**
- * Keep the demo alive: the clock follows this computer and the reading drifts. The mock itself
- * acts on reg 0 for writes to the control registers (80–83), as the device does: a new recording
- * clears the stored samples and the alarm arrows. Here it also takes this computer's time as its
- * start; no new samples are recorded.
+ * Keep the demo alive: the logger's time follows this computer (the mock then starts a scheduled
+ * recording and records samples, as the device does) and the live reading drifts. Writes to the
+ * control registers (80–83) act on reg 0 in the mock itself.
  */
 export function tickDemo(mock: MockTransport) {
-  setDemoClock(mock);
+  const now = naiveNow();
+  mock.advanceTo(now);
   const r = mock.registers;
   const logging = (r[Reg.State] & Reg.StateLogging) !== 0;
-  if (!logging) recordingSince.delete(mock);
-  else if (!recordingSince.has(mock)) {
-    recordingSince.set(mock, Math.floor(Date.now() / 1000));
-    r.set(r.subarray(Reg.Clock, Reg.Clock + 4), Reg.StartTime);
-  }
 
   // Measure as the logger does: every 30 s (at :10 and :40) when not recording, only at each saved
   // sample while recording; the countdowns in regs 36/37 say how long until the next one.
-  const now = Math.floor(Date.now() / 1000);
-  const interval = Math.max(1, (((r[Reg.Interval] << 16) | r[Reg.Interval + 1]) >>> 8) || 60);
+  const t = now.getTime() / 1000;
+  const interval = Math.max(1, decodeInterval([r[Reg.Interval], r[Reg.Interval + 1]]) || 60);
   let measuredAt: number;
   if (logging) {
-    const since = recordingSince.get(mock) ?? now;
-    const left = interval - ((now - since) % interval);
+    const since = decodeDateTime(Array.from(r.subarray(Reg.StartTime, Reg.StartTime + 4))).getTime() / 1000;
+    const left = interval - ((((t - since) % interval) + interval) % interval);
     if (interval <= 255) r[Reg.SampleCountdown] = left << 8;
-    measuredAt = now - (interval - left);
+    measuredAt = t - (interval - left);
   } else {
-    const left = 30 - ((((now - 10) % 30) + 30) % 30);
+    const left = 30 - ((((t - 10) % 30) + 30) % 30);
     r[Reg.MeasureCountdown] = left << 8;
-    measuredAt = now - (30 - left);
+    measuredAt = t - (30 - left);
   }
-  const temp = Math.round((4.5 + 1.2 * Math.sin(measuredAt / 300) + 0.2 * Math.sin(measuredAt / 40)) * 10) / 10;
-  if (r[Reg.DeviceType] >> 8 === 0x02) {
-    const rh = Math.round((55 + 5 * Math.sin(measuredAt / 420) + 0.8 * Math.sin(measuredAt / 55)) * 10) / 10;
-    r.set(encodeTempHumPair(temp, rh), Reg.LiveTempHum);
-  } else r[Reg.LiveTempHum] = (encodeTempHum(temp) << 1) & 0xffff;
+  r.set(demoReading(mock, measuredAt), Reg.LiveTempHum);
 }
 
-/** When each demo logger's recording started (seconds), for its sample countdown. */
-const recordingSince = new WeakMap<MockTransport, number>();
-
-function setDemoClock(mock: MockTransport) {
-  const n = new Date();
-  mock.load(Reg.Clock, n.getFullYear(), ((n.getMonth() + 1) << 8) | n.getDate(), (n.getHours() << 8) | n.getMinutes(), n.getSeconds() << 8);
+/** What the demo logger measures at a time (seconds): a fridge around 4.5 °C, humidity around 55 %RH. */
+function demoReading(mock: MockTransport, at: number): [number, number] {
+  const temp = Math.round((4.5 + 1.2 * Math.sin(at / 300) + 0.2 * Math.sin(at / 40)) * 10) / 10;
+  if (mock.registers[Reg.DeviceType] >> 8 !== 0x02) return [(encodeTempHum(temp) << 1) & 0xffff, 0];
+  const rh = Math.round((55 + 5 * Math.sin(at / 420) + 0.8 * Math.sin(at / 55)) * 10) / 10;
+  return encodeTempHumPair(temp, rh);
 }

@@ -109,6 +109,23 @@ public static class Codec
         return negative != 0 ? -value : value;
     }
 
+    /// <summary>Device date-time (4 words: year, month/day, hour/minute, second/0).</summary>
+    public static DateTime DecodeDateTime(ushort[] w) => new(
+        year: w[0], month: w[1].HiByte(), day: w[1].LoByte(),
+        hour: w[2].HiByte(), minute: w[2].LoByte(), second: w[3].HiByte());
+
+    /// <summary>Inverse of <see cref="DecodeDateTime"/>.</summary>
+    public static ushort[] EncodeDateTime(DateTime dt) =>
+    [
+        (ushort)dt.Year,
+        MakeWord((byte)dt.Month, (byte)dt.Day),
+        MakeWord((byte)dt.Hour, (byte)dt.Minute),
+        MakeWord((byte)dt.Second, 0),
+    ];
+
+    /// <summary>Interval from regs 9–10: seconds = u32 &gt;&gt; 8.</summary>
+    public static TimeSpan DecodeInterval(ushort[] w) => TimeSpan.FromSeconds(MakeLong(w[0], w[1]) >> 8);
+
     /// <summary>
     /// A temperature + humidity double word (live reading, thresholds, stored samples):
     /// temperature from word 0 shifted right by one, humidity from bits 4..16 of the pair.
