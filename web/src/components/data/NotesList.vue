@@ -1,29 +1,30 @@
 <script setup lang="ts">
 // The notes set on the chart, in time order, with Edit and Remove. Notes outside the trimmed
-// range are greyed: they are not saved.
+// range are greyed: they are not saved. Only the notes of the samples given (one recording's).
 import { BButton } from 'bootstrap-vue-next';
 import { computed } from 'vue';
+import { noteKey } from '../../app/csv';
 import type { Sample } from '../../hal/models';
 import { formatDateTime } from '../../hal/time';
 
 const { samples, notes, from, to } = defineProps<{
   samples: readonly Sample[];
-  notes: ReadonlyMap<number, string>;
+  notes: ReadonlyMap<string, string>;
   /** The trimmed range: positions in samples, inclusive. */
   from: number;
   to: number;
 }>();
-const emit = defineEmits<{ edit: [sample: Sample]; remove: [index: number] }>();
+const emit = defineEmits<{ edit: [sample: Sample]; remove: [key: string] }>();
 
 const rows = computed(() => {
-  const byIndex = new Map(samples.map((s, i) => [s.index, i] as const));
+  const byKey = new Map(samples.map((s, i) => [noteKey(s), i] as const));
   return [...notes.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([index, note]) => {
-      const pos = byIndex.get(index);
-      const sample = pos !== undefined ? samples[pos] : undefined;
-      return { index, note, sample, outside: pos === undefined || pos < from || pos > to };
-    });
+    .filter(([key]) => byKey.has(key))
+    .map(([key, note]) => {
+      const pos = byKey.get(key)!;
+      return { key, note, pos, sample: samples[pos], outside: pos < from || pos > to };
+    })
+    .sort((a, b) => a.pos - b.pos);
 });
 </script>
 
@@ -40,13 +41,13 @@ const rows = computed(() => {
       </tr>
     </thead>
     <tbody>
-      <tr v-for="r in rows" :key="r.index" :class="{ 'text-body-secondary': r.outside }">
-        <td>{{ r.sample ? formatDateTime(r.sample.timestamp) : `#${r.index}` }}</td>
-        <td class="text-end">{{ r.sample ? `${r.sample.temperature.toFixed(1)} °C` : '' }}</td>
+      <tr v-for="r in rows" :key="r.key" :class="{ 'text-body-secondary': r.outside }">
+        <td>{{ formatDateTime(r.sample.timestamp) }}</td>
+        <td class="text-end">{{ `${r.sample.temperature.toFixed(1)} °C` }}</td>
         <td>{{ r.note }}{{ r.outside ? ' (outside the trimmed range: not saved)' : '' }}</td>
         <td class="text-end text-nowrap">
-          <BButton size="sm" variant="outline-secondary" class="me-1" :disabled="!r.sample" @click="emit('edit', r.sample!)">Edit</BButton>
-          <BButton size="sm" variant="outline-danger" @click="emit('remove', r.index)">Remove</BButton>
+          <BButton size="sm" variant="outline-secondary" class="me-1" @click="emit('edit', r.sample)">Edit</BButton>
+          <BButton size="sm" variant="outline-danger" @click="emit('remove', r.key)">Remove</BButton>
         </td>
       </tr>
     </tbody>

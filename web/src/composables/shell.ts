@@ -34,8 +34,8 @@ export interface LoadedSamples {
   meta: ExportMetadata;
   thresholds: Thresholds | null;
   source: 'download' | 'file' | 'live';
-  /** Notes set on the chart (or read from the file), by sample index. */
-  notes: Map<number, string>;
+  /** Notes set on the chart (or read from the file), by noteKey (recording and index). */
+  notes: Map<string, string>;
 }
 
 /**

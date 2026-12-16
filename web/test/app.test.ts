@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CliCsvFormat, CsvFormatError, CsvPresets, DefaultCsvFormat, measurementFromFileName, presetOf, readCsv, writeCsv, type ExportMetadata } from '../src/app/csv';
+import { CliCsvFormat, CsvFormatError, CsvPresets, DefaultCsvFormat, measurementFromFileName, noteKey, presetOf, readCsv, recordingRuns, writeCsv, type ExportMetadata } from '../src/app/csv';
 import type { Sample } from '../src/hal/models';
 import { formatDuration, formatTimeSpan, naive, parseNaive, parseTimeSpan } from '../src/hal/time';
 
@@ -69,7 +69,7 @@ describe('CSV', () => {
   });
 
   it('notes go in a last Note column, quoted when needed, and read back', () => {
-    const notes = new Map([[2, 'door open, "5 min"']]);
+    const notes = new Map([['1:2', 'door open, "5 min"']]);
     const text = writeCsv(meta, samples, notes);
     expect(text).toContain('Index,Timestamp,Temperature,Humidity,Note\r\n');
     expect(text).toContain('1,2026-12-05T01:00:00,4.2,55.0,\r\n');
@@ -87,7 +87,7 @@ describe('CSV', () => {
   });
 
   it('the Excel preset with a decimal comma: semicolons, comma decimals, plain timestamps, BOM', () => {
-    const text = writeCsv(meta, samples, new Map([[2, 'door; open']]), CsvPresets['excel-comma']);
+    const text = writeCsv(meta, samples, new Map([['1:2', 'door; open']]), CsvPresets['excel-comma']);
     expect(text.startsWith('\uFEFFIndex;Timestamp;Temperature;Humidity;Note\r\n')).toBe(true);
     expect(text).toContain('Index;Timestamp;Temperature;Humidity;Note\r\n');
     expect(text).toContain('2;2026-12-05 01:01:00;-0,5;54,9;"door; open"\r\n');
@@ -95,7 +95,7 @@ describe('CSV', () => {
 
   it('every preset reads back unchanged', () => {
     for (const format of Object.values(CsvPresets)) {
-      const notes = new Map([[1, 'a, b; c']]);
+      const notes = new Map([['1:1', 'a, b; c']]);
       const back = readCsv(writeCsv(meta, samples, notes, format));
       expect(back.samples).toEqual(samples);
       expect(back.notes).toEqual(notes);
@@ -106,7 +106,7 @@ describe('CSV', () => {
   });
 
   it('every custom format the dialog allows reads back unchanged', () => {
-    const notes = new Map([[2, 'door; open, "5 min"']]);
+    const notes = new Map([['1:2', 'door; open, "5 min"']]);
     for (const separator of [',', ';', '\t'] as const)
       for (const decimal of ['.', ','] as const)
         for (const timestamps of ['iso', 'spreadsheet'] as const)
@@ -131,9 +131,29 @@ describe('CSV', () => {
 
   it('several recordings always get the column, before Note, and read back', () => {
     const two: Sample[] = [samples[0], { ...samples[1], recording: 2, index: 1 }];
-    const text = writeCsv(meta, two, new Map([[1, 'n']]));
+    const text = writeCsv(meta, two, new Map([['1:1', 'n']]));
     expect(text.split('\r\n')[0]).toBe('Index,Timestamp,Temperature,Humidity,Recording,Note');
     expect(readCsv(text).samples).toEqual(two);
+  });
+
+  it('a note belongs to its recording, though indices start again in each', () => {
+    const two: Sample[] = [samples[0], { ...samples[1], recording: 2, index: 1 }];
+    const notes = new Map([[noteKey(two[1]), 'second']]);
+    const lines = writeCsv(meta, two, notes).split('\r\n');
+    expect(lines[1].endsWith(',1,')).toBe(true);
+    expect(lines[2].endsWith(',2,second')).toBe(true);
+    expect(readCsv(lines.join('\r\n')).notes).toEqual(new Map([['2:1', 'second']]));
+  });
+
+  it('recording runs: the first and last position of each recording, in order', () => {
+    const at = (recording: number, index: number): Sample => ({ ...samples[0], recording, index });
+    expect(recordingRuns([])).toEqual([]);
+    expect(recordingRuns(samples)).toEqual([{ recording: 1, first: 0, last: samples.length - 1 }]);
+    expect(recordingRuns([at(1, 1), at(1, 2), at(2, 1), at(3, 1), at(3, 2)])).toEqual([
+      { recording: 1, first: 0, last: 1 },
+      { recording: 2, first: 2, last: 2 },
+      { recording: 3, first: 3, last: 4 },
+    ]);
   });
 
   it('a file without the column is recording 1; a bad recording number is an error', () => {
@@ -153,10 +173,10 @@ describe('CSV', () => {
   });
 
   it('a temperature-only file with notes is not taken for humidity', () => {
-    const back = readCsv(writeCsv({ ...meta, hasHumidity: false }, samples, new Map([[1, 'start']])));
+    const back = readCsv(writeCsv({ ...meta, hasHumidity: false }, samples, new Map([['1:1', 'start']])));
     expect(back.meta.hasHumidity).toBe(false);
     expect(back.samples[0].humidity).toBeNull();
-    expect(back.notes.get(1)).toBe('start');
+    expect(back.notes.get('1:1')).toBe('start');
   });
 
   it('a temperature-only logger writes no Humidity column, in any format', () => {
@@ -181,9 +201,9 @@ describe('CSV', () => {
   });
 
   it('a humidity file with notes keeps both columns apart', () => {
-    const back = readCsv(writeCsv(meta, samples, new Map([[2, 'door, open']])));
+    const back = readCsv(writeCsv(meta, samples, new Map([['1:2', 'door, open']])));
     expect(back.samples[1].humidity).toBe(54.9);
-    expect(back.notes.get(2)).toBe('door, open');
+    expect(back.notes.get('1:2')).toBe('door, open');
   });
 
   it('older files with fractional seconds still read back', () => {

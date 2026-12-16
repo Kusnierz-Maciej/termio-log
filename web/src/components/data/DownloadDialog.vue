@@ -130,7 +130,7 @@ async function download(range?: SampleRange): Promise<LoadedSamples | null> {
         // Not the thresholds: the logger only has the current ones, not those of the recording.
         thresholds: null,
         source: 'download' as const,
-        notes: new Map<number, string>(),
+        notes: new Map<string, string>(),
       };
     });
   } catch (e) {

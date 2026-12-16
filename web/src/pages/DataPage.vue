@@ -7,7 +7,7 @@
 import type { Chart } from 'chart.js';
 import { BButton, BDropdown, BDropdownItem, BFormInput, BInputGroup, BModal } from 'bootstrap-vue-next';
 import { computed, onActivated, shallowRef, useTemplateRef, watch } from 'vue';
-import { type CsvFormat, CsvPresets, DefaultCsvFormat, measurementFromFileName, presetOf, readCsv, writeCsv } from '../app/csv';
+import { type CsvFormat, CsvPresets, DefaultCsvFormat, measurementFromFileName, noteKey, presetOf, readCsv, writeCsv } from '../app/csv';
 import { csvFileName, nearest, parseCsvFormat, type PresetName, presetValues, replaceText, sampleText, summaryRows, trimToTimes } from '../app/data-view';
 import CsvFormatDialog from '../components/data/CsvFormatDialog.vue';
 import DownloadDialog from '../components/data/DownloadDialog.vue';
@@ -36,8 +36,8 @@ const { connected, features } = useSession();
 const shell = usePage();
 const loaded = shell.lastSamples;
 
-/** Notes by sample index; a new map on every change (also kept in the loaded samples). */
-const notes = shallowRef<ReadonlyMap<number, string>>(new Map());
+/** Notes by noteKey; a new map on every change (also kept in the loaded samples). */
+const notes = shallowRef<ReadonlyMap<string, string>>(new Map());
 /** The file the samples came from, or a label (Live readings). */
 const fileName = shallowRef<string | undefined>();
 /** Trimmed range: positions in the loaded samples, inclusive. */
@@ -166,8 +166,8 @@ function draw() {
   setSeriesShown(c, shown);
   overviewPoints = shown.temp ? [...temps] : [...hums];
   const markers = samples
-    .filter((s) => notes.value.has(s.index))
-    .map((s) => ({ x: s.timestamp.getTime(), y: s.temperature, hum: s.humidity, label: notes.value.get(s.index)! }));
+    .filter((s) => notes.value.has(noteKey(s)))
+    .map((s) => ({ x: s.timestamp.getTime(), y: s.temperature, hum: s.humidity, label: notes.value.get(noteKey(s))! }));
   setAnnotations(c, null, markers); // no thresholds: see DownloadDialog
   overview.value?.sync();
 }
@@ -232,8 +232,8 @@ function undoTrim() {
 /** An empty note removes it. */
 function setNote(s: Sample, text: string) {
   const next = new Map(notes.value);
-  if (text) next.set(s.index, text);
-  else next.delete(s.index);
+  if (text) next.set(noteKey(s), text);
+  else next.delete(noteKey(s));
   notes.value = next;
   if (loaded.value) loaded.value.notes = next;
   saved.value = false;
@@ -242,7 +242,7 @@ function setNote(s: Sample, text: string) {
 async function clickedAt(x: number) {
   const pos = nearest(all.value, x, from.value, to.value);
   const s = all.value[pos];
-  const existing = notes.value.get(s.index) ?? '';
+  const existing = notes.value.get(noteKey(s)) ?? '';
   const r = await askWithInput(formatDateTime(s.timestamp), sampleText(s), { label: 'Note', value: existing, placeholder: 'e.g. door opened' }, [
     { label: existing ? 'Save note' : 'Add note' },
     { label: 'Trim start here', variant: 'outline-secondary' },
@@ -256,16 +256,16 @@ async function clickedAt(x: number) {
 }
 
 async function editNote(s: Sample) {
-  const r = await askWithInput(formatDateTime(s.timestamp), sampleText(s), { label: 'Note', value: notes.value.get(s.index) ?? '' }, [
+  const r = await askWithInput(formatDateTime(s.timestamp), sampleText(s), { label: 'Note', value: notes.value.get(noteKey(s)) ?? '' }, [
     { label: 'Save note' },
     { label: 'Cancel', variant: 'outline-secondary' },
   ]);
   if (r.button === 0) setNote(s, r.value);
 }
 
-function removeNote(index: number) {
+function removeNote(key: string) {
   const next = new Map(notes.value);
-  next.delete(index);
+  next.delete(key);
   notes.value = next;
   if (loaded.value) loaded.value.notes = next;
   saved.value = false;

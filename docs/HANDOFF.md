@@ -32,7 +32,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Progress (2026-12-16)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 209, web 309, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 311, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -166,7 +166,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 209, web 309, 
   Start demo in the dialog (the defaults: Modbus, temperature & humidity); two new tests for the
   choice and the XML humidity model. README updated. Checked in tests (happy-dom), not yet looked
   at in a browser.
-- **Modbus-only members off the common interface** (this commit, C# and TS): `ILoggerDevice` /
+- `8f224fd` **Modbus-only members off the common interface** (C# and TS): `ILoggerDevice` /
   `CommonLoggerDevice` lose `ReadLoggingConfigAsync`, `SetStartAsync`, `SetMemoryFullPolicyAsync`,
   `Read/Set/UnsetCalibrationAsync` and `EstimateCapture` (reached through `StartMode`,
   `MemoryFull`, `OffsetCalibration`, `CaptureEstimate`), and gain `ReadIntervalAsync` /
@@ -184,6 +184,16 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 209, web 309, 
   (`hal.test.ts`, `LoggerDeviceRoundTripTests`, both fake test files), the XML-like summary has no
   start time (`fake-device.test.ts`, `FakeLoggerDeviceTests`), and tests that called the removed
   members go through the features or the helper (same values).
+- **Save per recording, groundwork** (this commit, C# and TS): notes on the Data page are kept by
+  `noteKey` (recording and index, `"2:15"`), as indices start again in each recording; before,
+  a note on sample 1 of recording 2 also landed on sample 1 of recording 1 in a file with both.
+  `recordingRuns(samples)` (TS, `app/csv.ts`) and `RecordingFiles.Split` (C#,
+  `Application/Export/RecordingFiles.cs`) give each recording's samples; `RecordingFiles.PathFor`
+  names a recording's file from the output path and its start (`data-20261214-0800.csv`, "-2"
+  when two start in the same minute). `NotesList` lists only the notes of the samples it gets.
+  Contract change (tests): the CSV tests in `app.test.ts` give notes by key (`'1:2'`, not `2`),
+  same files written. New: a note stays with its recording, recording runs,
+  `RecordingFilesTests`. The page and CLI use them in the next commits.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 

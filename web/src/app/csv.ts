@@ -3,7 +3,8 @@
 // header, one sample per line, '.' decimals, ISO timestamps to the second.
 //
 // Notes (markers set on the chart) go in an extra last column, "Note", written only when there are
-// any; it is empty on most lines. The C# reader finds the columns by name and ignores it.
+// any; it is empty on most lines. The C# reader finds the columns by name and ignores it. Notes are
+// kept by noteKey (recording and index: indices start again in each recording).
 //
 // Recordings: a file with several recordings has a "Recording" column (the 1-based recording
 // number), after Humidity and before Note, so the first three columns stay where they were. A
@@ -29,8 +30,32 @@ export interface ExportMetadata {
   measurement?: string;
 }
 
-/** Notes by sample index (Sample.index). */
-export type Notes = ReadonlyMap<number, string>;
+/** Notes by noteKey of their sample. */
+export type Notes = ReadonlyMap<string, string>;
+
+/** The key of a sample's note: its recording and index ("2:15"), as indices start again in each recording. */
+export const noteKey = (s: { recording: number; index: number }) => `${s.recording}:${s.index}`;
+
+/** One recording's run in a list of samples: positions of its first and last sample, inclusive. */
+export interface RecordingRun {
+  recording: number;
+  first: number;
+  last: number;
+}
+
+/**
+ * The recordings in samples, in order: each run of samples with the same recording number (samples
+ * come oldest recording first). Empty for no samples.
+ */
+export function recordingRuns(samples: readonly Sample[]): RecordingRun[] {
+  const runs: RecordingRun[] = [];
+  samples.forEach((s, i) => {
+    const last = runs.at(-1);
+    if (last && last.recording === s.recording) last.last = i;
+    else runs.push({ recording: s.recording, first: i, last: i });
+  });
+  return runs;
+}
 
 export interface CsvFormat {
   separator: ',' | ';' | '\t';
@@ -86,7 +111,7 @@ export function writeCsv(
   const sep = format.separator;
   const time = (d: Date) => (format.timestamps === 'iso' ? formatIso(d) : formatIso(d).replace('T', ' '));
   const num = (v: number) => (format.decimal === ',' ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
-  const withNotes = samples.some((s) => notes.get(s.index));
+  const withNotes = samples.some((s) => notes.get(noteKey(s)));
   const withRecording = !!format.recordingColumn || samples.some((s) => s.recording !== samples[0].recording);
   const lines: string[] = [];
   if (format.infoLines) {
@@ -100,7 +125,7 @@ export function writeCsv(
     const f = [String(s.index), time(s.timestamp), num(s.temperature)];
     if (meta.hasHumidity) f.push(num(s.humidity ?? 0));
     if (withRecording) f.push(String(s.recording));
-    if (withNotes) f.push(field(notes.get(s.index) ?? '', sep));
+    if (withNotes) f.push(field(notes.get(noteKey(s)) ?? '', sep));
     lines.push(f.join(sep));
   }
   return (format.bom ? '\uFEFF' : '') + lines.join('\r\n') + '\r\n';
@@ -141,7 +166,7 @@ export class CsvFormatError extends Error {
  * line that does not parse is an error with its line number, so a damaged file is never shown
  * as if it were complete.
  */
-export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]; notes: Map<number, string> } {
+export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]; notes: Map<string, string> } {
   let name = '';
   let measurement = '';
   let serial = '';
@@ -153,7 +178,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
   let noteCol = -1;
   let recCol = -1;
   const samples: Sample[] = [];
-  const notes = new Map<number, string>();
+  const notes = new Map<string, string>();
   let sep = ',';
   const number = (v: string) => (v.trim() === '' ? Number.NaN : Number(sep === ',' ? v : v.replace(',', '.')));
 
@@ -208,7 +233,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
     if (!/^\d+$/.test(recText) || recording < 1) throw bad();
     samples.push({ recording, index, timestamp: time, temperature: temp, humidity: hum });
     const note = noteCol >= 0 ? (f[noteCol] ?? '').trim() : '';
-    if (note) notes.set(index, note);
+    if (note) notes.set(noteKey({ recording, index }), note);
   });
 
   if (hasHumidity === null) throw new CsvFormatError('No column header (Index,Timestamp,Temperature...): not a TermioLog CSV file.');
