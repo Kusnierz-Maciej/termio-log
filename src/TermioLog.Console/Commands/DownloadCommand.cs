@@ -23,33 +23,66 @@ internal static class DownloadCommand
         var timestamps = new Option<CsvTimestamps?>("--timestamps") { Description = "Timestamps, over the preset: Iso (2026-12-05T01:00:00) or Spreadsheet (2026-12-05 01:00:00)." };
         var bom = new Option<bool?>("--bom") { Description = "Start with a UTF-8 byte-order mark, so Excel reads ° correctly (true/false, over the preset)." };
         var infoLines = new Option<bool>("--info-lines") { Description = "Start with # info lines (logger, serial, start, interval), so the file reads back with the logger's details." };
-        var cmd = new Command("download", "Download all stored samples to CSV.") { output, preset, separator, decimalSep, timestamps, bom, infoLines };
+        var perRecording = new Option<bool>("--per-recording")
+        {
+            Description = "One file per recording, named from --out and the recording's start (readings.csv → readings-20261214-0800.csv). Default: one file, with a Recording column when it holds several.",
+        };
+        var recordingColumn = new Option<bool>("--recording-column")
+        {
+            Description = "Include the recording number: a Recording column also in a file with one recording (a file with several always has it).",
+        };
+        var cmd = new Command("download", "Download all stored samples to CSV.")
+        {
+            output, preset, separator, decimalSep, timestamps, bom, infoLines, perRecording, recordingColumn,
+        };
         cmd.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
             var file = parse.GetValue(output)!;
             // Check the layout before downloading, so a bad combination fails at once.
             var format = BuildFormat(parse.GetValue(preset), parse.GetValue(separator), parse.GetValue(decimalSep),
-                parse.GetValue(timestamps), parse.GetValue(bom), parse.GetValue(infoLines));
+                parse.GetValue(timestamps), parse.GetValue(bom), parse.GetValue(infoLines), parse.GetValue(recordingColumn));
             var samples = Ui.Interactive
                 ? await DownloadWithProgressBarAsync(device, ct)
                 : await CollectAsync(device, progress: null, ct);
 
             var info = device.Info;
-            var config = await device.ReadLoggingConfigAsync(ct);
+            var interval = await device.ReadIntervalAsync(ct);
+            var exporter = new CsvSampleExporter(format);
             // Start = first sample's timestamp (logging start, regs 5–8), not only a scheduled start.
-            DateTime? start = samples.Count > 0 ? samples[0].Timestamp : null;
-            var meta = new ExportMetadata(info.Name, info.SerialNumber, info.FirmwareVersion,
-                start, config.Interval, info.HasHumidity);
+            ExportMetadata Meta(IReadOnlyList<Sample> part, TimeSpan iv) => new(info.Name, info.SerialNumber, info.FirmwareVersion,
+                part.Count > 0 ? part[0].Timestamp : null, iv, info.HasHumidity);
 
-            await using var stream = file.Create();
-            await new CsvSampleExporter(format).ExportAsync(meta, samples, stream, ct);
-            Ui.Success($"Wrote {samples.Count} sample{(samples.Count == 1 ? "" : "s")} to {file.FullName}.");
+            if (!parse.GetValue(perRecording))
+            {
+                await using var stream = file.Create();
+                await exporter.ExportAsync(Meta(samples, interval), samples, stream, ct);
+                Ui.Success($"Wrote {Plural(samples.Count, "sample")} to {file.FullName}.");
+                return;
+            }
+
+            var parts = RecordingFiles.Split(samples);
+            if (parts.Count == 0)
+            {
+                Ui.Warn("No samples stored: no files written.");
+                return;
+            }
+            // Several recordings: each file gets its recording's own interval.
+            var recordings = parts.Count > 1 ? await device.ListRecordingsAsync(ct) : [];
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var part in parts)
+            {
+                string path = RecordingFiles.PathFor(file.FullName, part[0].Timestamp, taken);
+                var iv = recordings.FirstOrDefault(r => r.Number == part[0].Recording)?.Interval ?? interval;
+                await using var stream = File.Create(path);
+                await exporter.ExportAsync(Meta(part, iv), part, stream, ct);
+                Ui.Success($"Wrote recording {part[0].Recording}: {Plural(part.Count, "sample")} to {path}.");
+            }
         }));
         return cmd;
     }
 
     /// <summary>The preset (default: iso, as in the web app), with any of the separate options on top.</summary>
-    internal static CsvFormat BuildFormat(string? preset, string? separator, string? decimalSep, CsvTimestamps? timestamps, bool? bom, bool infoLines)
+    internal static CsvFormat BuildFormat(string? preset, string? separator, string? decimalSep, CsvTimestamps? timestamps, bool? bom, bool infoLines, bool recordingColumn = false)
     {
         var f = preset is null ? CsvFormat.Default : CsvFormat.Presets[preset];
         if (separator is not null) f = f with { Separator = separator switch { "semicolon" => ';', "tab" => '\t', _ => ',' } };
@@ -57,10 +90,13 @@ internal static class DownloadCommand
         if (timestamps is { } t) f = f with { Timestamps = t };
         if (bom is { } b) f = f with { Bom = b };
         if (infoLines) f = f with { InfoLines = true };
+        if (recordingColumn) f = f with { RecordingColumn = true };
         if (!f.IsValid)
             throw new ArgumentException("The column separator and the decimal separator must differ (e.g. --decimal comma needs --separator semicolon or tab).");
         return f;
     }
+
+    private static string Plural(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
 
     private static async Task<List<Sample>> DownloadWithProgressBarAsync(ILoggerDevice device, CancellationToken ct)
     {

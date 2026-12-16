@@ -194,7 +194,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 318, 
   Contract change (tests): the CSV tests in `app.test.ts` give notes by key (`'1:2'`, not `2`),
   same files written. New: a note stays with its recording, recording runs,
   `RecordingFilesTests`. The page and CLI use them in the next commits.
-- **Download UI, web** (this commit): the Data page gives each recording a **tab** (stock
+- `d0228b5` **Download UI, web**: the Data page gives each recording a **tab** (stock
   Bootstrap `nav-tabs`, shown only with several recordings), each with its own trim and
   measurement name (the "tag" of `hal-split.md`; an unnamed tab shows its start). Save gets a
   toggle **One file / File per recording** (`termiolog.saveMode`, only with several recordings):
@@ -208,6 +208,14 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 318, 
   demo and one on the Modbus demo (`pages-xml-demo.test.ts`), `summaryRows` and `csvExample`
   cases (`data-view.test.ts`); additions only (the XML demo test file's chart stand-in now keeps
   the chart, and its `afterEach` clears `localStorage`).
+- **Download, CLI** (this commit): `download --per-recording` writes one file per recording,
+  named by `RecordingFiles.PathFor` from `--out` and the recording's start; each file has its
+  recording's interval (`ListRecordingsAsync`, read only with several recordings) and start.
+  `--recording-column` is "Include the recording number". The command reads the interval with
+  `ReadIntervalAsync` (not the settings summary). Without the new options the files are as
+  before (checked on `--mock`: same header and rows). Checked on `--mock-xml` (one file with the
+  Recording column; two files with `--per-recording`). No Console test project: the naming and
+  splitting are tested in `RecordingFilesTests`. Docs: `cli.md`.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -358,9 +366,8 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
    CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅, `LiveReading` ✅, Modbus mock
    reg 0 and recording ✅, device-level fake ✅, web pages on the common interface ✅, XML-only UI
    (web) ✅, CLI by features and profile ✅, demo dialog ✅, Modbus-only members off the common
-   interface ✅. Next: the download UI with save options (one chart per recording, trimming, a
-   tag; one file / one file per recording; "Include the recording number"), then hardware checks
-   on both Modbus units. The roadmap checkboxes are the list. C# and
+   interface ✅, download UI with save options (web and CLI) ✅. Next: hardware checks on both
+   Modbus units (the last Phase 1 item), then Phase 2. The roadmap checkboxes are the list. C# and
    TS together; all existing tests keep passing (a changed test = a deliberate contract change, named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
    and data parsers, a read-only dump command; unit tests from LogSoft's code.

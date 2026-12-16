@@ -179,7 +179,7 @@ web app) together, on its own branch.
       `TimesReconstructed = true`.
 - [x] CSV: `Recording` column (always with several recordings; with one only when asked,
       `CsvFormat.RecordingColumn`, off by default); the reader accepts today's files as recording 1.
-- [ ] Save option "one file / one file per recording" and "Include the recording number" (CLI
+- [x] Save option "one file / one file per recording" and "Include the recording number" (CLI
       option and web Save dialog), with the download UI below.
 - [x] Modbus mock derives reg 0 (start mode, recording, wrap-around) from writes to regs 80–83.
 - [x] Modbus mock records when its time is moved (`AdvanceTo`): scheduled start, button, samples
@@ -206,8 +206,9 @@ web app) together, on its own branch.
       display MIN / MAX in `live`, and `--mock-xml`).
 - [x] Drop the Modbus-only members from the common interface (`ReadIntervalAsync` instead of
       `LoggingConfig`, as planned).
-- [ ] Download UI: after download, one chart per recording with trimming and a tag; save toggle
-      single / multi file (`hal-split.md`, decisions).
+- [x] Download UI: after download, one chart per recording with trimming and a tag; save toggle
+      single / multi file (`hal-split.md`, decisions). Web: a tab per recording on the Data page;
+      CLI: `download --per-recording`, `--recording-column`.
 - [ ] All existing tests pass; contract changes named in the commits. Verify on both Modbus units.
 
 ### Phase 2 — XML groundwork without hardware

@@ -109,6 +109,8 @@ only when the file holds several recordings; a file without it reads as recordin
 | `--timestamps Iso\|Spreadsheet` | `2026-12-05T01:00:00` or `2026-12-05 01:00:00` |
 | `--bom true\|false` | UTF-8 byte-order mark, so Excel reads `°` correctly |
 | `--info-lines` | `# Logger/Serial/Revision/Start/Interval` lines before the column header, so the file reads back with the logger's details (the web app's *Info lines* option) |
+| `--recording-column` | The Recording column also in a file with one recording (the web app's *Include the recording number*) |
+| `--per-recording` | One file per recording, named from `--out` and the recording's start: `readings.csv` → `readings-20261214-0800.csv` (`-2` when two start in the same minute). Each file has its recording's start and interval. Without it: one file. |
 
 The separate options apply over the preset. Up to v0.7.0 the CLI always wrote the info lines;
 add `--info-lines` for those files.
@@ -145,6 +147,9 @@ termiolog download --out readings.csv
 # ... for Excel with a decimal comma, or with the logger's details on top
 termiolog download --out readings.csv --preset excel-comma
 termiolog download --out readings.csv --info-lines
+
+# a logger that keeps several recordings: one file each
+termiolog download --out readings.csv --per-recording
 
 # try the humidity commands without a humidity logger
 termiolog live --mock-humidity
