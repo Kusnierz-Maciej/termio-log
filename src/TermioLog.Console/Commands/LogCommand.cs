@@ -28,9 +28,10 @@ internal static class LogCommand
     }
 
     /// <summary>
-    /// Switch the start mode to FromComputer if needed, start recording, and wait until the device
-    /// reports it. Shared by <c>log start</c> and <c>start --now</c>. Asks first when stored
-    /// samples would be replaced, unless <paramref name="yes"/>.
+    /// Switch the start mode to FromComputer if needed (a logger with a start mode), start
+    /// recording, and wait until the device reports it. Shared by <c>log start</c> and
+    /// <c>start --now</c>. Asks first when stored samples would be replaced, unless
+    /// <paramref name="yes"/>.
     /// </summary>
     internal static async Task StartNowAsync(ILoggerDevice device, bool yes, CancellationToken ct)
     {
@@ -38,15 +39,16 @@ internal static class LogCommand
             return;
 
         var previous = await device.StartLoggingNowAsync(ct);
-        if (previous != StartMode.FromComputer)
+        if (device.StartMode is not null && previous != StartMode.FromComputer)
             Ui.Warn($"Start mode was {previous}; switched to FromComputer so recording can start now.");
 
         // The device sets its logging bit a moment after the command; poll briefly.
         for (int attempt = 0; attempt < 6; attempt++)
         {
-            if ((await device.ReadLoggingConfigAsync(ct)).IsLogging)
+            if ((await device.ReadLiveAsync(ct)).IsLogging)
             {
-                Ui.Success("Recording started.");
+                Ui.Success(device.Profile.MultipleRecordings
+                    ? "Recording started (added after the recordings stored)." : "Recording started.");
                 return;
             }
             await Task.Delay(500, ct);
@@ -56,11 +58,12 @@ internal static class LogCommand
 
     /// <summary>
     /// A new recording replaces the stored samples. If there are any, say how many and ask.
-    /// Returns false (and says so) when the user declines.
+    /// Returns false (and says so) when the user declines. Nothing to ask on a logger that keeps
+    /// several recordings (<see cref="DeviceProfile.MultipleRecordings"/>): a start adds one.
     /// </summary>
     internal static async Task<bool> ConfirmReplaceStoredAsync(ILoggerDevice device, string what, bool yes, CancellationToken ct)
     {
-        if (yes) return true;
+        if (yes || device.Profile.MultipleRecordings) return true;
         int stored = await device.ReadStoredSampleCountAsync(ct);
         if (stored == 0) return true;
         Ui.Warn($"{what}, which replaces the {stored} sample{(stored == 1 ? "" : "s")} stored on the logger.");

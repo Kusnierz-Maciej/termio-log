@@ -9,9 +9,10 @@ internal static class CapacityCommand
         var cmd = new Command("capacity", "Estimate recording capacity / projected end.");
         cmd.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
+            var capture = DeviceCommand.Require(device.CaptureEstimate, "This logger cannot estimate its capacity.");
             var config = await device.ReadLoggingConfigAsync(ct);
             int stored = await device.ReadStoredSampleCountAsync(ct);
-            var est = device.EstimateCapture(config, stored);
+            var est = capture.Estimate(config, stored);
             Ui.KeyValues(
                 ("Interval", Ui.V(est.Interval)),
                 ("Max samples", Ui.V(est.MaxSamples)),

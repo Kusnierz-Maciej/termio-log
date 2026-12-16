@@ -1,5 +1,6 @@
 using TermioLog.Application.Devices;
 using TermioLog.Hal.Devices;
+using TermioLog.Hal.Model;
 
 namespace TermioLog.Hal.Tests;
 
@@ -29,5 +30,25 @@ public class MockDeviceTests
         Assert.Null((await device.ReadLiveAsync()).Humidity);
         await foreach (var s in device.DownloadAsync())
             Assert.Null(s.Humidity);
+    }
+
+    [Fact]
+    public async Task Xml_mock_is_the_XML_like_fake_seeded_as_the_web_demo()
+    {
+        await using var device = await DeviceConnection.OpenAsync(DeviceSource.MockXml, "Logger", default);
+        Assert.Equal(LoggerLine.Xml, device.Profile.Line);
+        Assert.True(device.Profile.MultipleRecordings);
+        Assert.NotNull(device.Triggers);
+        Assert.NotNull(device.Erase);
+        Assert.NotNull(device.LowBattery);
+        Assert.NotNull(device.DisplayMinMax);
+        Assert.Null(device.StartMode);
+        Assert.Null(device.MemoryFull);
+        Assert.Null(device.OffsetCalibration);
+        Assert.Equal("MOCK XML", await device.ReadNameAsync());
+        Assert.Equal([1440, 48], (await device.ListRecordingsAsync()).Select(r => r.SampleCount));
+        Assert.True((await device.ReadLiveAsync()).Battery.Low);
+        Assert.Equal(11.08f, (await device.DisplayMinMax!.ReadAsync()).TempMax);
+        Assert.Throws<NotSupportedException>(() => DeviceConnection.CreateTransport(DeviceSource.MockXml));
     }
 }

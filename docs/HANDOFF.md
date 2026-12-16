@@ -32,7 +32,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Progress (2026-12-16)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 307, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 209, web 307, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -126,7 +126,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 307, 
   has no live chart). Contract change: the TS profile test gains `multipleRecordings: false`.
   Tests: `pages-xml-demo.test.ts` (Overview, Recording, Data, Device, Live, Service on the
   XML-like demo); the Modbus page tests are unchanged.
-- **XML-only UI** (this commit, web only: the CLI step follows): each control shows by feature,
+- `f2cdb7e` **XML-only UI** (web only; the CLI got the same controls in the next commit): each control shows by feature,
   none on the Modbus demo. **Recording page**: with `triggers`, a triggers editor in place of the
   start mode (start by button / clock / power-on, stop by button / clock, a time field per clock
   trigger with the start-time shortcuts; locked while recording). Rules in `app/triggers.ts`: a
@@ -142,6 +142,20 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 307, 
   humidity logger) beside the min / max seen since the page opened. Tests: `triggers.test.ts`
   and 10 new cases in `pages-xml-demo.test.ts` (one checks the Modbus demo shows none of them);
   additions only, no C# change.
+- **CLI by features and profile** (this commit): `start --mode/--at`, `wrap`, `calibrate` and
+  `capacity` go through `StartMode`, `MemoryFull`, `OffsetCalibration` and `CaptureEstimate`, and
+  a logger without the feature gets a plain refusal (`DeviceCommand.Require`). `name set` and
+  `interval set` are checked against the profile before writing (`ProfileChecks` in
+  `TermioLog.Application`; whole seconds, min / max interval, name bytes in UTF-8). `log start` /
+  `start --now`: no "replace stored samples?" with `MultipleRecordings`, the "start mode
+  switched" warning only with a start mode, and the wait reads `LiveReading.IsLogging`. New
+  commands for the XML features: `triggers get|set` (`--start button,clock,power-on`,
+  `--stop button,clock`, `--start-at`, `--stop-at`; refused while recording; rules and the
+  "Starts by" / "Stops by" lines in `TriggerRules`, as `app/triggers.ts`), `erase [--yes]`
+  (asks, refused while recording), `battery clear`; `live` adds the display MIN / MAX. New
+  hidden `--mock-xml` (`DeviceSource.MockXml`, `DeviceConnection.CreateXmlMock`: the fake seeded
+  as the web demo; `test` refuses it). Docs: `cli.md`. Tests: `ProfileChecksTests`, a
+  `MockDeviceTests` case; additions only, the Modbus mock commands behave as before.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -153,11 +167,11 @@ Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
 Known gaps to keep in mind:
 
-- **The CLI does not call the features yet** (the web pages do): `StartCommand`, `WrapCommand`,
-  `CalibrateCommand`, `CapacityCommand` still call `SetStartAsync`, `SetMemoryFullPolicyAsync`,
-  `Read/Set/UnsetCalibrationAsync`, `EstimateCapture`. Switch them, check name and interval by
-  profile, then drop those members from `ILoggerDevice` / `CommonLoggerDevice` (a contract
-  change; tests that call them move to the features).
+- **Next: drop the Modbus-only members** from `ILoggerDevice` / `CommonLoggerDevice`: nothing in
+  the CLI calls `SetStartAsync`, `SetMemoryFullPolicyAsync`, `Read/Set/UnsetCalibrationAsync` or
+  `EstimateCapture` any more (the web pages neither); the HAL tests still do and move to the
+  features (a contract change). `ReadLoggingConfigAsync` is still used by `interval get`,
+  `capacity` and the pages: replace it with `ReadIntervalAsync` as planned.
 - **Modbus-only shapes still on the common interface:** `StartLoggingNowAsync` returns the
   previous `StartMode`, and `ReadLoggingConfigAsync` returns `LoggingConfig` with start mode,
   scheduled start and memory-full policy. An XML device has none of these: decide with the UI
@@ -193,8 +207,8 @@ Known gaps to keep in mind:
   `hal.test.ts` alarms).
 - **From the device-level fake and the web pages step** (for the rest of the UI step):
   - XML-only UI: done (see Progress); its own gaps are listed under "From the XML-only UI step".
-  - The CLI goes through `DeviceConnection` / `MockTransport` for `--mock`; nothing uses the
-    fake there yet (an `--mock xml` option would let the CLI be tested in the XML shape).
+  - The CLI has `--mock-xml` now (the fake). Each CLI call starts a fresh mock, so a `triggers
+    set` does not carry over to the next command (as for `--mock`).
   - On the XML-like demo, the link test and the diagnostics dump fail with "simulated without a
     link" (no transport underneath). Decide whether they hide by feature, or wait for the XML
     transport (Phase 2).
@@ -215,6 +229,13 @@ Known gaps to keep in mind:
     Decide what the Device page and the CLI `info` show for an XML logger.
   - `XmlLikeProfile` values (name 32 bytes, interval up to 24 h, capacity 16000 / 32000,
     humidity resolution 0.1) are guesses: replace them from the first dump.
+- **From the CLI step:** `info` on an XML logger still shows the Modbus-shaped `Model` ("0000")
+  and `Revision` ("0:0"); decide with the `DeviceInfo` reshape. `capacity` on a logger with
+  triggers says "unknown (no scheduled start)" even with a clock start trigger (it reads the
+  `LoggingConfig` stand-in); fix with the reshape. `interval set` on Modbus still does not warn
+  that stored samples get the new interval's times (the web page asks); `triggers set` takes the
+  computer's time for "in the future", as the web page. `start --at` (Modbus) still has its own
+  future check, separate from `TriggerRules`.
 - The CLI has no partial download option (the HAL now has it); the web diagnostics dump keeps
   its own `ModbusClient` (Modbus-only tool), not `RawAccess`.
 
@@ -288,8 +309,8 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
 1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
    CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅, `LiveReading` ✅, Modbus mock
    reg 0 and recording ✅, device-level fake ✅, web pages on the common interface ✅, XML-only UI
-   (web) ✅. Next, in this order: **the CLI by features and profile** (perhaps `--mock xml` with
-   the fake) and dropping the Modbus-only members from the common interface,
+   (web) ✅, CLI by features and profile ✅. Next, in this order: dropping the Modbus-only members
+   from the common interface (`ReadIntervalAsync` instead of `LoggingConfig`),
    then the download UI with save options. The roadmap checkboxes are the list. C# and
    TS together; all existing tests keep passing (a changed test = a deliberate contract change, named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree

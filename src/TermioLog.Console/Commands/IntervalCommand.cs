@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Globalization;
+using TermioLog.Application.Devices;
 
 namespace TermioLog.Console.Commands;
 
@@ -18,6 +19,7 @@ internal static class IntervalCommand
         set.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
             var ts = TimeSpan.Parse(parse.GetValue(value)!, CultureInfo.InvariantCulture);
+            ProfileChecks.CheckInterval(device.Profile, ts);
             await device.SetIntervalAsync(ts, ct);
             Ui.Success($"Interval set to {ts}.");
         }));

@@ -1,4 +1,5 @@
 using System.CommandLine;
+using TermioLog.Application.Devices;
 
 namespace TermioLog.Console.Commands;
 
@@ -16,7 +17,9 @@ internal static class NameCommand
         var set = new Command("set", "Set the device name.") { value };
         set.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
-            await device.SetNameAsync(parse.GetValue(value)!, ct);
+            string name = parse.GetValue(value)!;
+            ProfileChecks.CheckName(device.Profile, name);
+            await device.SetNameAsync(name, ct);
             Ui.Success("Name set.");
         }));
 

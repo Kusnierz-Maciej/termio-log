@@ -48,16 +48,21 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 | `start --at "yyyy-MM-dd HH:mm:ss"` | Start recording at that time (switches to Scheduled) |
 | `start --now` | Switch to start-from-computer and start recording now |
 | `log start` / `log stop` | Start or stop recording now |
+| `triggers get` / `triggers set --start … --stop … [--start-at …] [--stop-at …]` | Loggers with triggers (XML line): what starts (button, clock, power-on) and stops (button, clock) a recording |
 | `wrap Overwrite\|Stop` | What to do when memory is full |
 | `thresholds get` / `thresholds set` | Read or set the min/max alarm thresholds |
 | `calibrate get` / `calibrate save` | Read or write the calibration corrections (service setting) |
 | `alarms get` / `alarms reset` | Show or clear the latched alarm arrows (↑ / ↓) |
+| `battery clear` | Loggers that report only a low-battery flag: clear it, e.g. after a new battery |
 | `capacity` | Show free capacity and when the recording will end |
 | `download --out <file.csv>` | Download all stored samples to CSV (layout: see [CSV files](#csv-files)) |
+| `erase [--yes]` | Loggers that can: erase every recording stored (asks first; not while recording) |
 
 Global options: `--device <name>` sets the HID product name (default `Logger`),
 `--mock` uses a simulated temperature-only device, so you can try the tool without a logger, and
-`--mock-humidity` a simulated temperature + humidity one (TERMIOPLUS) (neither is shown in `--help`).
+`--mock-humidity` a simulated temperature + humidity one (TERMIOPLUS), and `--mock-xml` a
+simulated logger shaped like the XML line (triggers, erase, low-battery flag, display MIN / MAX,
+several recordings; no `test`) (none is shown in `--help`).
 Add `--help` to any command for its options.
 
 Humidity loggers (TERMIOPLUS, called TERMIO+ on the unit) work as well, tried on one on
@@ -72,8 +77,15 @@ Humidity has its own alarm arrows: `alarms get` then names the quantity, e.g.
 Only one program should use the logger at a time: with the web page connected, the tool gets
 the page's replies too. It rejects them and retries, but may then fail with "No valid response".
 
-A new recording replaces the samples stored on the logger. There is no separate erase: the
-firmware has no command for it, so starting a new recording is how old data goes away.
+Commands follow what the connected logger can do, not its model: a command for something it
+cannot do (e.g. `wrap` or `start --mode` on a logger with triggers, `triggers` or `erase` on a
+Modbus logger) says so and changes nothing. `name set` and `interval set` refuse a value outside
+the logger's limits (name length in bytes, shortest and longest interval) before writing, and
+`live` adds the display's MIN / MAX on a logger that keeps them.
+
+On the loggers this tool supports today (Modbus), a new recording replaces the samples stored on
+the logger. There is no separate erase: the firmware has no command for it, so starting a new
+recording is how old data goes away.
 `start --now`, `log start` and `start --at` therefore ask first when there are stored samples
 (download them before you say yes). Add `--yes` (`-y`) to skip the question, e.g. in scripts:
 without a terminal to ask on, these commands refuse rather than guess.

@@ -34,10 +34,12 @@ internal static class StartCommand
                 await LogCommand.StartNowAsync(device, parse.GetValue(yes), ct);
                 return;
             }
+            var startMode = DeviceCommand.Require(device.StartMode,
+                "This logger has no start mode: choose how it starts and stops with `termiolog triggers set`.");
             DateTime? when = parse.GetValue(at) is { } s ? DateTime.Parse(s, CultureInfo.InvariantCulture) : null;
             // --at alone means a scheduled start.
             var m = parse.GetValue(mode) ?? StartMode.Scheduled;
-            var previous = (await device.ReadLoggingConfigAsync(ct)).StartMode;
+            var previous = (await startMode.ReadAsync(ct)).Mode;
 
             // A scheduled start begins a new recording by itself at that time, replacing what is
             // stored. Button and FromComputer only take effect on a later, deliberate start.
@@ -46,7 +48,7 @@ internal static class StartCommand
                     parse.GetValue(yes), ct))
                 return;
 
-            await device.SetStartAsync(m, when, ct);
+            await startMode.SetAsync(m, when, ct);
             if (previous != m)
                 Ui.Warn($"Start mode was {previous}; switched to {m}.");
             Ui.Success($"Start mode set to {m}{(when is { } w ? $" at {w:yyyy-MM-dd HH:mm:ss}" : "")}.");

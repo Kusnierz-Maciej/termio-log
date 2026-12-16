@@ -202,8 +202,10 @@ web app) together, on its own branch.
       the demo runs the XML-like fake; page tests cover the XML-like shape beside the Modbus ones.
 - [x] XML-only UI: triggers editor, erase, low-battery clear, display MIN / MAX (web; the CLI
       gets them with the next step).
-- [ ] CLI shows or refuses by feature and profile; then drop the Modbus-only members from the
-      common interface (`ReadIntervalAsync` instead of `LoggingConfig`, as planned).
+- [x] CLI shows or refuses by feature and profile (with `triggers`, `erase`, `battery clear`,
+      display MIN / MAX in `live`, and `--mock-xml`).
+- [ ] Drop the Modbus-only members from the common interface (`ReadIntervalAsync` instead of
+      `LoggingConfig`, as planned).
 - [ ] Download UI: after download, one chart per recording with trimming and a tag; save toggle
       single / multi file (`hal-split.md`, decisions).
 - [ ] All existing tests pass; contract changes named in the commits. Verify on both Modbus units.

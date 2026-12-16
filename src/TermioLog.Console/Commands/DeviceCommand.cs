@@ -17,14 +17,29 @@ internal static class DeviceCommand
     public static readonly Option<bool> MockHumidityOption =
         new("--mock-humidity") { Description = "Use an in-memory simulated temperature + humidity device.", Recursive = true, Hidden = true };
 
-    /// <summary>The device the options choose: <c>--mock-humidity</c>, <c>--mock</c>, or the real logger.</summary>
+    /// <summary>
+    /// Like <c>--mock</c>, with a simulated XML-like logger (the device-level fake): triggers instead
+    /// of a start mode, erase, a low-battery flag, display MIN / MAX, several recordings.
+    /// </summary>
+    public static readonly Option<bool> MockXmlOption =
+        new("--mock-xml") { Description = "Use an in-memory simulated XML-like device.", Recursive = true, Hidden = true };
+
+    /// <summary>The device the options choose: <c>--mock-xml</c>, <c>--mock-humidity</c>, <c>--mock</c>, or the real logger.</summary>
     public static DeviceSource Source(ParseResult parse) =>
-        parse.GetValue(MockHumidityOption) ? DeviceSource.MockHumidity
+        parse.GetValue(MockXmlOption) ? DeviceSource.MockXml
+        : parse.GetValue(MockHumidityOption) ? DeviceSource.MockHumidity
         : parse.GetValue(MockOption) ? DeviceSource.Mock
         : DeviceSource.Hardware;
 
     public static readonly Option<string> DeviceOption =
         new("--device") { Description = "HID product name of the logger.", DefaultValueFactory = _ => "Logger", Recursive = true };
+
+    /// <summary>
+    /// An optional feature the command needs (docs/hal-split.md): refused with
+    /// <paramref name="missing"/> when this logger does not have it, whatever its model or line.
+    /// </summary>
+    public static T Require<T>(T? feature, string missing) where T : class =>
+        feature ?? throw new NotSupportedException(missing);
 
     /// <summary>Open the device, run <paramref name="body"/>, dispose; maps errors to exit codes.</summary>
     public static async Task<int> Run(ParseResult parse, CancellationToken ct, Func<ILoggerDevice, Task> body)

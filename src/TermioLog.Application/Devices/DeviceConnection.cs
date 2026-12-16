@@ -1,4 +1,5 @@
 using TermioLog.Hal.Devices;
+using TermioLog.Hal.Model;
 using TermioLog.Hal.Registers;
 using TermioLog.Hal.Transport;
 
@@ -12,6 +13,11 @@ public enum DeviceSource
     Mock,
     /// <summary>Simulated temperature + humidity logger (TERMIOPLUS), like the web app's demo.</summary>
     MockHumidity,
+    /// <summary>
+    /// Simulated XML-like logger: the device-level fake (<see cref="FakeLoggerDevice"/>), with its
+    /// triggers, erase, low-battery flag and display MIN / MAX, like the web app's <c>?demo=xml</c>.
+    /// </summary>
+    MockXml,
 }
 
 /// <summary>
@@ -28,6 +34,12 @@ public static class DeviceConnection
 
     public static async Task<ILoggerDevice> OpenAsync(DeviceSource source, string productName, CancellationToken ct)
     {
+        if (source == DeviceSource.MockXml)
+        {
+            var fake = CreateXmlMock(DateTime.Now);
+            await fake.ConnectAsync(ct).ConfigureAwait(false);
+            return fake;
+        }
         IHidTransport transport = CreateTransport(source);
         return await LoggerDeviceFactory.CreateAsync(transport, productName, ct).ConfigureAwait(false);
     }
@@ -37,8 +49,39 @@ public static class DeviceConnection
     {
         DeviceSource.Mock => CreateSeededMock(humidity: false),
         DeviceSource.MockHumidity => CreateSeededMock(humidity: true),
+        DeviceSource.MockXml => throw new NotSupportedException(
+            "The simulated XML-like logger has no link underneath: there is nothing to test or dump."),
         _ => new HidSharpTransport(),
     };
+
+    /// <summary>
+    /// The XML-like fake as the web demo seeds it: temperature only, two finished recordings (a day
+    /// at 1 min two days before <paramref name="now"/>, an afternoon at 5 min the day after), the
+    /// low-battery flag set, an upper-alarm arrow and display MIN / MAX; its clock at
+    /// <paramref name="now"/>, not running on (each CLI call starts afresh).
+    /// </summary>
+    public static FakeLoggerDevice CreateXmlMock(DateTime now)
+    {
+        var fake = new FakeLoggerDevice(FakeShape.XmlLike);
+        static (float, float?) Fridge(DateTime t)
+        {
+            double s = (t - DateTime.UnixEpoch).TotalSeconds;
+            return ((float)Math.Round(4.5 + 1.2 * Math.Sin(s / 300) + 0.2 * Math.Sin(s / 40), 2), null);
+        }
+        var start1 = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0).AddDays(-2);
+        fake.AddRecording(start1, TimeSpan.FromMinutes(1),
+            Enumerable.Range(0, 1440).Select(i => Fridge(start1.AddMinutes(i))), RecordingEvent.Button, RecordingEvent.Button);
+        var start2 = start1.AddDays(1).AddHours(6);
+        fake.AddRecording(start2, TimeSpan.FromMinutes(5),
+            Enumerable.Range(0, 48).Select(i => Fridge(start2.AddMinutes(5 * i))), RecordingEvent.Computer, RecordingEvent.Computer);
+        fake.Measure = Fridge;
+        fake.Alarms = new AlarmState(TempAboveMax: true, TempBelowMin: false, HumAboveMax: false, HumBelowMin: false);
+        fake.BatteryLow = true;
+        fake.DisplayValues = new MinMaxValues(2.31f, 11.08f, null, null);
+        fake.SetNameAsync("MOCK XML").GetAwaiter().GetResult();
+        fake.SetClockAsync(now).GetAwaiter().GetResult();
+        return fake;
+    }
 
     /// <summary>
     /// A mock preloaded from the real 29-register capture (see docs/protocol.md) plus a plausible

@@ -14,10 +14,12 @@ internal static class LiveCommand
         cmd.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
             var thresholds = await device.ReadThresholdsAsync(ct);
+            // The display's MIN / MAX, on a logger that keeps them (displayMinMax).
+            async Task<MinMaxValues?> Display() => device.DisplayMinMax is { } d ? await d.ReadAsync(ct) : null;
 
             if (!parse.GetValue(watch))
             {
-                Ui.Out.MarkupLine(Line(await device.ReadLiveAsync(ct), thresholds));
+                Ui.Out.MarkupLine(Line(await device.ReadLiveAsync(ct), thresholds, await Display()));
                 return;
             }
 
@@ -26,34 +28,39 @@ internal static class LiveCommand
                 // Redirected: one line per reading, as before.
                 while (!ct.IsCancellationRequested)
                 {
-                    Ui.Out.MarkupLine(Line(await device.ReadLiveAsync(ct), thresholds));
+                    Ui.Out.MarkupLine(Line(await device.ReadLiveAsync(ct), thresholds, await Display()));
                     await Task.Delay(1000, ct);
                 }
                 return;
             }
 
-            await Ui.Out.Live(Panel(await device.ReadLiveAsync(ct), thresholds))
+            await Ui.Out.Live(Panel(await device.ReadLiveAsync(ct), thresholds, await Display()))
                 .AutoClear(false)
                 .StartAsync(async ctx =>
                 {
                     while (!ct.IsCancellationRequested)
                     {
                         await Task.Delay(1000, ct);
-                        ctx.UpdateTarget(Panel(await device.ReadLiveAsync(ct), thresholds));
+                        ctx.UpdateTarget(Panel(await device.ReadLiveAsync(ct), thresholds, await Display()));
                     }
                 });
         }));
         return cmd;
     }
 
-    private static string Line(LiveReading r, Thresholds t)
+    private static string Line(LiveReading r, Thresholds t, MinMaxValues? display)
     {
         string hum = r.Humidity is { } h ? $"  humidity {Humidity(h, t)}" : "";
         string alarms = r.Alarms.Any ? $"  alarms [red]{Markup.Escape(Alarms.Describe(r.Alarms))}[/]" : "";
-        return $"{DateTime.Now:HH:mm:ss}  temp {Temperature(r.Temperature, t)}{hum}{alarms}";
+        string shown = display is { } d ? $"  display {DisplayText(d)}" : "";
+        return $"{DateTime.Now:HH:mm:ss}  temp {Temperature(r.Temperature, t)}{hum}{alarms}{shown}";
     }
 
-    private static IRenderable Panel(LiveReading r, Thresholds t)
+    /// <summary>"MIN 2.3 MAX 11.1 °C", plus humidity when the logger has it.</summary>
+    private static string DisplayText(MinMaxValues d) =>
+        $"MIN {d.TempMin:0.0} MAX {d.TempMax:0.0} °C" + (d.HumMin is { } lo && d.HumMax is { } hi ? $", MIN {lo:0.0} MAX {hi:0.0} %RH" : "");
+
+    private static IRenderable Panel(LiveReading r, Thresholds t, MinMaxValues? display)
     {
         var grid = new Grid().AddColumn(new GridColumn().PadRight(2)).AddColumn();
         grid.AddRow(new Markup("[grey]Temperature[/]"), new Markup($"[bold]{Temperature(r.Temperature, t)}[/]  [grey](alarm {t.TempMin:0.0} .. {t.TempMax:0.0} °C)[/]"));
@@ -61,6 +68,8 @@ internal static class LiveCommand
             grid.AddRow(new Markup("[grey]Humidity[/]"), new Markup($"[bold]{Humidity(h, t)}[/]" +
                 (t.HumMin is { } lo && t.HumMax is { } hi ? $"  [grey](alarm {lo:0.0} .. {hi:0.0} %RH)[/]" : "")));
         grid.AddRow(new Markup("[grey]Alarms[/]"), new Markup(Alarms.Markup(r.Alarms)));
+        if (display is { } d)
+            grid.AddRow(new Markup("[grey]Display[/]"), new Markup(DisplayText(d)));
         grid.AddRow(new Markup("[grey]Updated[/]"), new Markup($"{DateTime.Now:HH:mm:ss}  [grey](Ctrl+C to stop)[/]"));
         return new Panel(grid).Header("Live").Border(BoxBorder.Rounded);
     }

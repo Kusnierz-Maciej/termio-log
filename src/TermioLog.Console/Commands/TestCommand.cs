@@ -36,6 +36,11 @@ internal static class TestCommand
         string product = parse.GetValue(DeviceCommand.DeviceOption)!;
         var source = DeviceCommand.Source(parse);
         bool mock = source != DeviceSource.Hardware;
+        if (source == DeviceSource.MockXml)
+        {
+            Ui.Error("The simulated XML-like logger has no link underneath: there is nothing to test.");
+            return 1;
+        }
         using var transport = DeviceConnection.CreateTransport(source);
 
         try

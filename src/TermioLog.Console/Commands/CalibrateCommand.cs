@@ -1,5 +1,6 @@
 using System.CommandLine;
 using Spectre.Console;
+using TermioLog.Hal.Devices;
 using TermioLog.Hal.Model;
 using TermioLog.Hal.Registers;
 
@@ -17,7 +18,7 @@ internal static class CalibrateCommand
 
         var get = new Command("get", "Read the calibration corrections, with raw register values.");
         get.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
-            Print(await device.ReadCalibrationAsync(ct))));
+            Print(await Feature(device).ReadAsync(ct))));
 
         var temp = new Option<float?>("--temp") { Description = $"Temperature correction, °C ({Codec.CorrectionMin}..{Codec.CorrectionMax}, 0.1 steps)." };
         var hum = new Option<float?>("--hum") { Description = $"Humidity correction, %RH ({Codec.CorrectionMin}..{Codec.CorrectionMax}); humidity models only." };
@@ -27,12 +28,13 @@ internal static class CalibrateCommand
             { temp, hum, unset, yes };
         save.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
+            var calibration = Feature(device);
             float? newTemp = parse.GetValue(temp), newHum = parse.GetValue(hum);
             if (parse.GetValue(unset))
             {
                 if (newTemp is not null || newHum is not null)
                     throw new ArgumentException("--unset cannot be combined with --temp/--hum.");
-                await Unset(device, parse.GetValue(yes), ct);
+                await Unset(calibration, parse.GetValue(yes), ct);
                 return;
             }
             if (newTemp is null && newHum is null)
@@ -40,7 +42,7 @@ internal static class CalibrateCommand
             if (newHum is not null && !device.Info.HasHumidity)
                 throw new ArgumentException("This logger has no humidity sensor.");
 
-            var current = await device.ReadCalibrationAsync(ct);
+            var current = await calibration.ReadAsync(ct);
             // Only the values given are written; validate them before asking.
             ushort? newTempRaw = newTemp is { } t ? Codec.EncodeCorrection(current.TempRaw ?? 0, t) : null;
             ushort? newHumRaw = newHum is { } h ? Codec.EncodeCorrection(current.HumRaw ?? 0, h) : null;
@@ -58,9 +60,9 @@ internal static class CalibrateCommand
                 Ui.Out.WriteLine("Not written.");
                 return;
             }
-            await device.SetCalibrationAsync(new Calibration(newTemp, newHum), ct);
+            await calibration.SetAsync(new Calibration(newTemp, newHum), ct);
             Ui.Success("Saved. Device now reports:");
-            Print(await device.ReadCalibrationAsync(ct));
+            Print(await calibration.ReadAsync(ct));
             Ui.Warn("This may have no effect: on a tested TERMIOPLUS even +10 changed neither the readings, "
                 + "the recorded samples nor the display. Check the logger's display.");
         }));
@@ -70,9 +72,13 @@ internal static class CalibrateCommand
         return cmd;
     }
 
-    private static async Task Unset(Hal.Devices.ILoggerDevice device, bool yes, CancellationToken ct)
+    /// <summary>The offset calibration feature, or a refusal on a logger without it.</summary>
+    private static IOffsetCalibrationFeature Feature(ILoggerDevice device) =>
+        DeviceCommand.Require(device.OffsetCalibration, "This logger has no offset calibration.");
+
+    private static async Task Unset(IOffsetCalibrationFeature calibration, bool yes, CancellationToken ct)
     {
-        var current = await device.ReadCalibrationAsync(ct);
+        var current = await calibration.ReadAsync(ct);
         Ui.Out.MarkupLine("[bold]Current[/]");
         Print(current);
         Ui.Out.MarkupLine("[bold]Will write[/]");
@@ -87,9 +93,9 @@ internal static class CalibrateCommand
             Ui.Out.WriteLine("Not written.");
             return;
         }
-        await device.UnsetCalibrationAsync(ct);
+        await calibration.UnsetAsync(ct);
         Ui.Success("Saved. Device now reports:");
-        Print(await device.ReadCalibrationAsync(ct));
+        Print(await calibration.ReadAsync(ct));
     }
 
     private static void Print(Calibration c)
