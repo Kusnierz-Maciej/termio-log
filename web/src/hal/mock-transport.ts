@@ -1,5 +1,7 @@
 // In-memory fake logger for Demo mode and tests. Mirrors TermioLog.Hal/Transport/MockTransport.cs:
 // a register bank answering functions 3/6/16 with CRC-valid replies, plus the reg-144 stream.
+// Like the firmware, single writes to the control registers 80–83 act on reg 0's low byte (start
+// mode, recording, wrap-around); reg 0 can still be set directly to fake any state.
 
 import { crc16 } from './modbus';
 import { Reg } from './reg';
@@ -94,6 +96,7 @@ export class MockTransport implements HidTransport {
         break;
       case 6:
         if (addr < this.registers.length) this.registers[addr] = count;
+        this.applyControlWrite(addr, count);
         this.respond(rx.slice(0, 6));
         break;
       case 16: {
@@ -106,6 +109,40 @@ export class MockTransport implements HidTransport {
       }
     }
     this.rx = [];
+  }
+
+  /**
+   * Firmware behaviour of the control registers (register-map.md, "Control registers"): regs 80
+   * and 81 set start-mode bits 0 and 1, reg 83 the wrap-around bit 3. Reg 82 = 1 starts a recording
+   * only in start mode 1 (From computer) and only when none is running: it sets bit 2, clears the
+   * alarm arrows (high byte) and resets the write index (no samples stored). Reg 82 = 0 stops a
+   * running recording; the stored samples stay.
+   */
+  private applyControlWrite(addr: number, value: number) {
+    let state = this.registers[Reg.State];
+    const bit = (b: number, on: boolean) => (on ? state | b : state & ~b);
+    switch (addr) {
+      case Reg.StartModeBit0:
+        state = bit(0x0001, value !== 0);
+        break;
+      case Reg.StartModeBit1:
+        state = bit(0x0002, value !== 0);
+        break;
+      case Reg.WrapAround:
+        state = bit(0x0008, value !== 0);
+        break;
+      case Reg.Logging:
+        if (value === 0) state = bit(Reg.StateLogging, false);
+        else if ((state & 0x3) === 1 && !(state & Reg.StateLogging)) {
+          state = (state & 0x00ff) | Reg.StateLogging;
+          this.logRecords.length = 0;
+          this.syncWriteIndexToRecords();
+        }
+        break;
+      default:
+        return;
+    }
+    this.registers[Reg.State] = state;
   }
 
   /** Serve a batch from readIndex (1-based) and advance it, like the device. */

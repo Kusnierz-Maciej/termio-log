@@ -6,7 +6,9 @@ namespace TermioLog.Hal.Transport;
 /// <summary>
 /// In-memory fake device for offline Console use and tests. It holds a register bank and
 /// answers Modbus function 3/6/16 requests with correctly framed, CRC-valid responses, so the
-/// layers above behave exactly as against real hardware.
+/// layers above behave exactly as against real hardware. Like the firmware, single writes to the
+/// control registers 80–83 act on reg 0's low byte (start mode, recording, wrap-around); see
+/// <see cref="ApplyControlWrite"/>. Reg 0 can still be set directly to fake any state.
 /// </summary>
 public sealed class MockTransport : IHidTransport
 {
@@ -94,6 +96,7 @@ public sealed class MockTransport : IHidTransport
             {
                 ushort value = (ushort)((_rxFromHost[4] << 8) | _rxFromHost[5]);
                 if (addr < _registers.Length) _registers[addr] = value;
+                ApplyControlWrite(addr, value);
                 Respond([.. _rxFromHost.Take(6)]); // echo request body, CRC re-appended
                 break;
             }
@@ -117,6 +120,35 @@ public sealed class MockTransport : IHidTransport
         }
         _rxFromHost.Clear();
     }
+
+    /// <summary>
+    /// Firmware behaviour of the control registers (register-map.md, "Control registers"): regs
+    /// 80 and 81 set start-mode bits 0 and 1, reg 83 the wrap-around bit 3. Reg 82 = 1 starts a
+    /// recording only in start mode 1 (From computer) and only when none is running: it sets bit 2,
+    /// clears the alarm arrows (high byte) and resets the write index (no samples stored). Reg 82 = 0
+    /// stops a running recording; the stored samples stay.
+    /// </summary>
+    private void ApplyControlWrite(ushort addr, ushort value)
+    {
+        ushort state = _registers[Reg.State];
+        bool on = value != 0;
+        switch (addr)
+        {
+            case Reg.StartModeBit0: state = SetBit(state, 0x0001, on); break;
+            case Reg.StartModeBit1: state = SetBit(state, 0x0002, on); break;
+            case Reg.WrapAround: state = SetBit(state, 0x0008, on); break;
+            case Reg.Logging when !on: state = SetBit(state, Reg.StateLogging, false); break;
+            case Reg.Logging when (state & 0x3) == 1 && (state & Reg.StateLogging) == 0:
+                state = (ushort)((state & 0x00FF) | Reg.StateLogging);
+                LogRecords.Clear();
+                SyncWriteIndexToRecords();
+                break;
+            default: return;
+        }
+        _registers[Reg.State] = state;
+    }
+
+    private static ushort SetBit(ushort word, ushort bit, bool on) => (ushort)(on ? word | bit : word & ~bit);
 
     /// <summary>Like the device: serve a batch from readIndex (1-based) and advance it.</summary>
     private byte[] BuildStreamResponse(byte slave)

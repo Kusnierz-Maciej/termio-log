@@ -149,8 +149,7 @@ describe('device', () => {
   });
 
   it('start now switches to FromComputer, writes reg 82 and reports the previous mode', async () => {
-    const mock = mockUnit();
-    mock.registers[Reg.State] = 0x0000; // button mode
+    const mock = mockUnit(); // reg 0 = 0: button mode
     const d = await connect(mock);
     expect(await d.startLoggingNow()).toBe(StartMode.Button);
     expect(mock.registers[Reg.StartModeBit0]).toBe(1);
@@ -295,10 +294,14 @@ describe('alarms', () => {
 });
 
 describe('download', () => {
-  function withRecords(n: number) {
-    const mock = mockUnit();
+  /** The logger records n samples: temperature i/10 °C. */
+  function store(mock: MockTransport, n: number) {
     for (let i = 0; i < n; i++) mock.logRecords.push(C.encodeTempHumPair(i / 10, 0));
     mock.syncWriteIndexToRecords();
+  }
+  function withRecords(n: number) {
+    const mock = mockUnit();
+    store(mock, n);
     mock.load(Reg.StartTime, 2026, 0x0c01, 0x0000, 0x0000);
     mock.load(Reg.Interval, ...C.encodeInterval(60));
     return mock;
@@ -323,9 +326,9 @@ describe('download', () => {
   });
 
   it('lists one recording, timed from the current settings', async () => {
-    const mock = withRecords(150);
-    mock.registers[Reg.State] = StartMode.Scheduled;
-    expect(await (await connect(mock)).listRecordings()).toEqual([
+    const d = await connect(withRecords(150));
+    await d.setStart(StartMode.Scheduled);
+    expect(await d.listRecordings()).toEqual([
       {
         number: 1,
         start: naive(2026, 12, 1),
@@ -340,9 +343,11 @@ describe('download', () => {
   });
 
   it('a running recording is still recording and started by its mode', async () => {
-    const mock = withRecords(10);
-    mock.registers[Reg.State] = StartMode.FromComputer | Reg.StateLogging;
-    const [r] = await (await connect(mock)).listRecordings();
+    const mock = withRecords(0);
+    const d = await connect(mock);
+    await d.startLoggingNow(); // from the computer
+    store(mock, 10);
+    const [r] = await d.listRecordings();
     expect([r.startedBy, r.stoppedBy]).toEqual(['computer', 'stillRecording']);
   });
 
@@ -443,9 +448,8 @@ describe('optional features', () => {
     const when = naive(2027, 1, 1, 8);
     await d.startMode.set(StartMode.Scheduled, when);
     expect([mock.registers[Reg.StartModeBit0], mock.registers[Reg.StartModeBit1]]).toEqual([0, 2]);
-    mock.registers[Reg.State] = StartMode.Scheduled; // the mock does not derive reg 0 from regs 80/81
     expect(await d.startMode.read()).toEqual({ mode: StartMode.Scheduled, scheduledStart: when });
-    mock.registers[Reg.State] = StartMode.Button;
+    await d.startMode.set(StartMode.Button);
     expect(await d.startMode.read()).toEqual({ mode: StartMode.Button, scheduledStart: null });
   });
 
@@ -584,6 +588,56 @@ describe('demo loggers', () => {
     const d = await connect(createDemoTransport());
     await d.setThresholds({ tempMin: -2, tempMax: 8, humMin: 35.5, humMax: 65 });
     expect(await d.readThresholds()).toEqual({ tempMin: -2, tempMax: 8, humMin: 35.5, humMax: 65 });
+  });
+});
+
+// The mock acts on reg 0 for writes to the control registers 80–83, as the firmware does
+// (register-map.md, "Control registers"). Mirrors MockTransportTests.cs.
+describe('MockTransport control registers', () => {
+  function newMock(reg0 = 0) {
+    const mock = new MockTransport();
+    mock.registers[Reg.State] = reg0;
+    return { mock, modbus: new ModbusClient(mock) };
+  }
+  function store(mock: MockTransport, n: number) {
+    for (let i = 0; i < n; i++) mock.logRecords.push([0, 0]);
+    mock.syncWriteIndexToRecords();
+  }
+  const writeIndex = (mock: MockTransport) => C.decodePackedIndex([mock.registers[Reg.WriteIndex], mock.registers[Reg.WriteIndex + 1]]);
+
+  it('start mode and wrap writes set the low byte and keep the arrows', async () => {
+    const { mock, modbus } = newMock(0x0600);
+    await modbus.writeSingleRegister(Reg.StartModeBit0, 0);
+    await modbus.writeSingleRegister(Reg.StartModeBit1, 2);
+    await modbus.writeSingleRegister(Reg.WrapAround, 1);
+    expect(mock.registers[Reg.State]).toBe(0x060a);
+    await modbus.writeSingleRegister(Reg.StartModeBit0, 1);
+    await modbus.writeSingleRegister(Reg.StartModeBit1, 0);
+    await modbus.writeSingleRegister(Reg.WrapAround, 0);
+    expect(mock.registers[Reg.State]).toBe(0x0601);
+  });
+
+  it('start in from-computer mode clears the arrows and the samples; stop keeps them', async () => {
+    const { mock, modbus } = newMock(0x0609); // from computer, overwrite, ↑ and ↓ latched
+    store(mock, 5);
+    await modbus.writeSingleRegister(Reg.Logging, 1);
+    expect(mock.registers[Reg.State]).toBe(0x000d);
+    expect(mock.logRecords).toHaveLength(0);
+    expect(writeIndex(mock)).toBe(0);
+    store(mock, 3);
+    await modbus.writeSingleRegister(Reg.Logging, 1); // already running: nothing changes
+    expect(mock.logRecords).toHaveLength(3);
+    await modbus.writeSingleRegister(Reg.Logging, 0);
+    expect(mock.registers[Reg.State]).toBe(0x0009);
+    expect(mock.logRecords).toHaveLength(3);
+  });
+
+  it.each([0x0600, 0x0602])('start is ignored unless in from-computer mode (reg 0 %s)', async (reg0) => {
+    const { mock, modbus } = newMock(reg0);
+    store(mock, 5);
+    await modbus.writeSingleRegister(Reg.Logging, 1);
+    expect(mock.registers[Reg.State]).toBe(reg0);
+    expect(mock.logRecords).toHaveLength(5);
   });
 });
 

@@ -58,23 +58,27 @@ export function createDemoTransport(model: DemoModel = 'temp-hum'): MockTranspor
     mock.logRecords.push([w0, w1]);
   }
   mock.syncWriteIndexToRecords();
-  // Control registers matching reg 0 (scheduled start, overwrite), mirrored by tickDemo.
+  // Control registers matching reg 0 (scheduled start, overwrite), as last written.
   mock.load(Reg.StartModeBit0, 0, 2, 0, 1);
   setDemoClock(mock);
   return mock;
 }
 
 /**
- * Keep the demo alive: the clock follows this computer, the reading drifts, and the control
- * registers (80–83) act on reg 0 as on the device. A new recording clears the stored samples and
- * the alarm arrows; no new samples are recorded.
+ * Keep the demo alive: the clock follows this computer and the reading drifts. The mock itself
+ * acts on reg 0 for writes to the control registers (80–83), as the device does: a new recording
+ * clears the stored samples and the alarm arrows. Here it also takes this computer's time as its
+ * start; no new samples are recorded.
  */
 export function tickDemo(mock: MockTransport) {
   setDemoClock(mock);
   const r = mock.registers;
-  const wasLogging = (r[Reg.State] & Reg.StateLogging) !== 0;
-  const logging = r[Reg.Logging] !== 0;
-  if (logging && !wasLogging) recordingSince.set(mock, Math.floor(Date.now() / 1000));
+  const logging = (r[Reg.State] & Reg.StateLogging) !== 0;
+  if (!logging) recordingSince.delete(mock);
+  else if (!recordingSince.has(mock)) {
+    recordingSince.set(mock, Math.floor(Date.now() / 1000));
+    r.set(r.subarray(Reg.Clock, Reg.Clock + 4), Reg.StartTime);
+  }
 
   // Measure as the logger does: every 30 s (at :10 and :40) when not recording, only at each saved
   // sample while recording; the countdowns in regs 36/37 say how long until the next one.
@@ -96,15 +100,6 @@ export function tickDemo(mock: MockTransport) {
     const rh = Math.round((55 + 5 * Math.sin(measuredAt / 420) + 0.8 * Math.sin(measuredAt / 55)) * 10) / 10;
     r.set(encodeTempHumPair(temp, rh), Reg.LiveTempHum);
   } else r[Reg.LiveTempHum] = (encodeTempHum(temp) << 1) & 0xffff;
-
-  let state = (r[Reg.State] & 0xff00) | (r[Reg.StartModeBit0] & 1) | (r[Reg.StartModeBit1] & 2) | (logging ? 4 : 0) | (r[Reg.WrapAround] ? 8 : 0);
-  if (logging && !wasLogging) {
-    state &= 0x00ff;
-    mock.logRecords.length = 0;
-    mock.syncWriteIndexToRecords();
-    r.set(r.subarray(Reg.Clock, Reg.Clock + 4), Reg.StartTime);
-  }
-  r[Reg.State] = state;
 }
 
 /** When each demo logger's recording started (seconds), for its sample countdown. */

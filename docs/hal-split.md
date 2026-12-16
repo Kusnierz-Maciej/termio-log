@@ -300,6 +300,6 @@ Rejected:
 6. **Mocks.** The XML line gets its own transport mock (FT260 stream, commands, XMODEM, XML tree),
    built in Phase 2 beside the Modbus one. Phase 1 tests the UI with a device-level fake that
    switches profile and features (Modbus-like or XML-like), no protocol underneath. The Modbus
-   mock should derive reg 0 (start mode, recording) from writes to regs 80–82, as the firmware
-   does, instead of tests setting it by hand.
+   mock derives reg 0 (start mode, recording, wrap-around) from writes to regs 80–83, as the
+   firmware does, instead of tests setting it by hand (done in Phase 1).
 

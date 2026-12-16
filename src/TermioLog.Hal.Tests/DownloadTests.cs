@@ -18,10 +18,16 @@ public class DownloadTests
         var device = new LoggerDevice(new ModbusClient(mock));
         await device.SetStartAsync(StartMode.Scheduled, Start);
         await device.SetIntervalAsync(Interval);
+        Store(mock, count);
+        return (device, mock);
+    }
+
+    /// <summary>The logger records <paramref name="count"/> samples: temperature i/10 °C.</summary>
+    private static void Store(MockTransport mock, int count)
+    {
         for (int i = 0; i < count; i++)
             mock.LogRecords.Add(((ushort)(Codec.EncodeTempHum(i / 10m) << 1), 0));
         mock.SyncWriteIndexToRecords();
-        return (device, mock);
     }
 
     private static async Task<List<Sample>> DownloadAll(LoggerDevice device)
@@ -59,8 +65,7 @@ public class DownloadTests
     [Fact]
     public async Task Lists_one_recording_timed_from_the_current_settings()
     {
-        var (device, mock) = await NewDevice(150);
-        mock.Load(Reg.State, (ushort)StartMode.Scheduled);   // the mock does not derive reg 0 from regs 80/81
+        var (device, _) = await NewDevice(150);   // scheduled start
         var r = Assert.Single(await device.ListRecordingsAsync());
         Assert.Equal(new Recording(1, Start, Interval, Channels.Temperature,
             RecordingEvent.Clock, RecordingEvent.Unknown, 150, TimesReconstructed: true), r);
@@ -69,8 +74,9 @@ public class DownloadTests
     [Fact]
     public async Task A_running_recording_is_still_recording_and_started_by_its_mode()
     {
-        var (device, mock) = await NewDevice(10);
-        mock.Load(Reg.State, (ushort)((int)StartMode.FromComputer | Reg.StateLogging));
+        var (device, mock) = await NewDevice(0);
+        await device.StartLoggingNowAsync();   // from the computer
+        Store(mock, 10);
         var r = Assert.Single(await device.ListRecordingsAsync());
         Assert.Equal((RecordingEvent.Computer, RecordingEvent.StillRecording), (r.StartedBy, r.StoppedBy));
     }

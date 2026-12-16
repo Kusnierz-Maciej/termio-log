@@ -181,7 +181,7 @@ web app) together, on its own branch.
       `CsvFormat.RecordingColumn`, off by default); the reader accepts today's files as recording 1.
 - [ ] Save option "one file / one file per recording" and "Include the recording number" (CLI
       option and web Save dialog), with the download UI below.
-- [ ] Modbus mock derives reg 0 (start mode, recording) from writes to regs 80–82.
+- [x] Modbus mock derives reg 0 (start mode, recording, wrap-around) from writes to regs 80–83.
 - [x] `DeviceProfile` (line, channels, resolution, interval limits, threshold limits, name
       length, battery kind, live refresh, capacity); Modbus fills it from reg 17 and
       `DeviceCapacity`. The HAL takes threshold limits and capacity from it; the pages and CLI

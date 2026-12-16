@@ -51,16 +51,16 @@ public class FeatureTests
         await d.StartMode!.SetAsync(StartMode.Scheduled, when);
 
         Assert.Equal((0, 2), (mock[Reg.StartModeBit0], mock[Reg.StartModeBit1]));
-        mock.Load(Reg.State, (ushort)StartMode.Scheduled);   // the mock does not derive reg 0 from regs 80/81
         Assert.Equal(new StartSetting(StartMode.Scheduled, when), await d.StartMode.ReadAsync());
     }
 
     [Fact]
     public async Task Start_mode_has_no_time_unless_scheduled()
     {
-        var (d, mock) = await Connect();
-        mock.Load(Reg.State, (ushort)StartMode.Button);
-        Assert.Equal(new StartSetting(StartMode.Button, null), await d.StartMode!.ReadAsync());
+        var (d, _) = await Connect();
+        await d.StartMode!.SetAsync(StartMode.Scheduled, Start);
+        await d.StartMode.SetAsync(StartMode.Button);
+        Assert.Equal(new StartSetting(StartMode.Button, null), await d.StartMode.ReadAsync());
     }
 
     [Fact]
