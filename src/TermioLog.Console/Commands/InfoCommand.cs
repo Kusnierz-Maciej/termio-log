@@ -12,11 +12,13 @@ internal static class InfoCommand
             var info = device.Info;
             var clock = await device.ReadClockAsync(ct);
             var live = await device.ReadLiveAsync(ct);
-            string battery = live.BatteryPercent switch
+            string battery = live.Battery switch
             {
-                < 20 => $"[red]{live.BatteryPercent} %[/]",
-                < 50 => $"[yellow]{live.BatteryPercent} %[/]",
-                _ => $"[green]{live.BatteryPercent} %[/]",
+                { Percent: < 20 and var p } => $"[red]{p} %[/]",
+                { Percent: < 50 and var p } => $"[yellow]{p} %[/]",
+                { Percent: { } p } => $"[green]{p} %[/]",
+                { Low: true } => "[red]low[/]",
+                _ => "[green]OK[/]",
             };
             Ui.KeyValues(
                 ("Name", $"[bold]{Ui.V(info.Name)}[/]"),
@@ -29,7 +31,7 @@ internal static class InfoCommand
                 ("Humidity", info.HasHumidity ? "yes" : "no"),
                 ("Clock", $"{clock:yyyy-MM-dd HH:mm:ss}"),
                 ("Battery", battery),
-                ("Alarms", Alarms.Markup(live)));
+                ("Alarms", Alarms.Markup(live.Alarms)));
         }));
         return cmd;
     }

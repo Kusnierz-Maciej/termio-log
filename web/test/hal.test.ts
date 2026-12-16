@@ -6,7 +6,7 @@ import { linkVerdict, runLinkTest } from '../src/hal/link-test';
 import { LoggerDevice, RefusedError, createLoggerDevice, maxSamplesFor } from '../src/hal/logger-device';
 import { MockTransport } from '../src/hal/mock-transport';
 import { ModbusClient, ModbusError, buildRequest } from '../src/hal/modbus';
-import { MemoryFullPolicy, StartMode, inRange, isContinuous, isLogging, rangeForTimes, sampleTime, wentAboveMax, wentBelowMin } from '../src/hal/models';
+import { MemoryFullPolicy, StartMode, inRange, isContinuous, rangeForTimes, sampleTime } from '../src/hal/models';
 import { Reg } from '../src/hal/reg';
 import { naive } from '../src/hal/time';
 import type { HidTransport } from '../src/hal/transport';
@@ -266,7 +266,21 @@ describe('alarms', () => {
     const mock = mockUnit();
     mock.registers[Reg.State] = 0x0604;
     const live = await (await connect(mock)).readLive();
-    expect([wentAboveMax(live), wentBelowMin(live), isLogging(live)]).toEqual([true, true, true]);
+    expect([live.alarms.tempAboveMax, live.alarms.tempBelowMin, live.isLogging]).toEqual([true, true, true]);
+  });
+
+  it('keeps the raw state word on the Modbus device, for diagnostics', async () => {
+    const mock = mockUnit();
+    mock.registers[Reg.State] = 0x1a0d;
+    const d = await connect(mock);
+    expect(await d.readStateWord()).toBe(0x1a0d);
+    expect((await d.readLive()).alarms).toEqual({ tempAboveMax: false, tempBelowMin: true, humAboveMax: true, humBelowMin: true });
+  });
+
+  it('reports the battery as a percentage', async () => {
+    const mock = mockUnit();
+    mock.registers[Reg.BatteryStatus] = 0x4b00;
+    expect((await (await connect(mock)).readLive()).battery).toEqual({ kind: 'percent', percent: 75 });
   });
 
   it('reset clears only the high byte of reg 0, and is refused while recording', async () => {

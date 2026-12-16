@@ -86,12 +86,12 @@ public class ProtocolVectorTests
         var thresholds = await device.ReadThresholdsAsync();
         DateTime Time(string name) => DateTime.Parse(d.GetProperty(name).GetString()!, CultureInfo.InvariantCulture);
 
-        Assert.Equal(d.GetProperty("stateWord").GetInt32(), live.StateWord);
+        Assert.Equal(d.GetProperty("stateWord").GetInt32(), await ((LoggerDevice)device).ReadStateWordAsync());
         Assert.Equal(d.GetProperty("startMode").GetInt32(), (int)config.StartMode);
         Assert.Equal(d.GetProperty("memoryFullOverwrite").GetBoolean(), config.MemoryFull == MemoryFullPolicy.Overwrite);
         Assert.Equal(d.GetProperty("isLogging").GetBoolean(), config.IsLogging);
-        Assert.Equal(d.GetProperty("wentAboveMax").GetBoolean(), live.WentAboveMax);
-        Assert.Equal(d.GetProperty("wentBelowMin").GetBoolean(), live.WentBelowMin);
+        Assert.Equal(d.GetProperty("wentAboveMax").GetBoolean(), live.Alarms.TempAboveMax);
+        Assert.Equal(d.GetProperty("wentBelowMin").GetBoolean(), live.Alarms.TempBelowMin);
         Assert.Equal(Time("clock"), await device.ReadClockAsync());
         Assert.Equal(Time("scheduledStart"), config.ScheduledStart);
         Assert.Equal(d.GetProperty("intervalSeconds").GetInt32(), (int)config.Interval.TotalSeconds);
@@ -101,7 +101,7 @@ public class ProtocolVectorTests
         Assert.Equal(d.GetProperty("tempMin").GetSingle(), thresholds.TempMin, 0.001f);
         Assert.Equal(d.GetProperty("tempMax").GetSingle(), thresholds.TempMax, 0.001f);
         Assert.Equal(d.GetProperty("firmwareVersion").GetInt32(), device.Info.FirmwareVersion);
-        Assert.Equal(d.GetProperty("batteryPercent").GetInt32(), live.BatteryPercent);
+        Assert.Equal(Battery.FromPercent(d.GetProperty("batteryPercent").GetInt32()), live.Battery);
         Assert.Equal(Time("productionDate"), device.Info.ProductionDate);
         Assert.Equal(d.GetProperty("isActivated").GetBoolean(), device.Info.IsActivated);
     }

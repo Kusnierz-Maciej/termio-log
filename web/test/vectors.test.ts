@@ -4,7 +4,7 @@ import vectors from '../../testdata/protocol-vectors.json';
 import * as C from '../src/hal/codec';
 import { createLoggerDevice } from '../src/hal/logger-device';
 import { ModbusClient, buildRequest, crc16, toHex } from '../src/hal/modbus';
-import { MemoryFullPolicy, wentAboveMax, wentBelowMin } from '../src/hal/models';
+import { MemoryFullPolicy } from '../src/hal/models';
 import { formatDate, formatIso } from '../src/hal/time';
 import type { HidTransport } from '../src/hal/transport';
 
@@ -48,12 +48,12 @@ describe('shared protocol vectors', () => {
     const config = await device.readLoggingConfig();
     const thresholds = await device.readThresholds();
 
-    expect(live.stateWord).toBe(d.stateWord);
+    expect(await device.readStateWord()).toBe(d.stateWord);
     expect(config.startMode).toBe(d.startMode);
     expect(config.memoryFull === MemoryFullPolicy.Overwrite).toBe(d.memoryFullOverwrite);
     expect(config.isLogging).toBe(d.isLogging);
-    expect(wentAboveMax(live)).toBe(d.wentAboveMax);
-    expect(wentBelowMin(live)).toBe(d.wentBelowMin);
+    expect(live.alarms.tempAboveMax).toBe(d.wentAboveMax);
+    expect(live.alarms.tempBelowMin).toBe(d.wentBelowMin);
     expect(formatIso(await device.readClock())).toBe(d.clock);
     expect(formatIso(config.scheduledStart!)).toBe(d.scheduledStart);
     expect(config.intervalSeconds).toBe(d.intervalSeconds);
@@ -63,7 +63,7 @@ describe('shared protocol vectors', () => {
     expect(thresholds.tempMin).toBeCloseTo(d.tempMin, 5);
     expect(thresholds.tempMax).toBeCloseTo(d.tempMax, 5);
     expect(device.info.firmwareVersion).toBe(d.firmwareVersion);
-    expect(live.batteryPercent).toBe(d.batteryPercent);
+    expect(live.battery).toEqual({ kind: 'percent', percent: d.batteryPercent });
     expect(formatDate(device.info.productionDate!)).toBe(d.productionDate);
     expect(device.info.isActivated).toBe(d.isActivated);
   });

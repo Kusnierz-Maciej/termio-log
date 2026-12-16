@@ -3,17 +3,17 @@ using TermioLog.Hal.Model;
 namespace TermioLog.Console.Commands;
 
 /// <summary>
-/// Text for the latched ↑/↓ alarm arrows (reg 0 high byte). The device sets them whenever a
-/// reading is outside a threshold (recording or not) and clears them only when a new recording
-/// starts or on <c>alarms reset</c>. Humidity models have a second pair for humidity; the text
+/// Text for the latched ↑/↓ alarm arrows. The device sets them whenever a reading is outside a
+/// threshold (recording or not) and clears them only when a new recording starts or on
+/// <c>alarms reset</c>. Humidity models have a second pair for humidity; the text
 /// names the quantity only when a humidity arrow is latched.
 /// </summary>
 internal static class Alarms
 {
-    public static string Describe(LiveReading r)
+    public static string Describe(AlarmState a)
     {
-        string temp = Arrows(r.WentAboveMax, r.WentBelowMin);
-        string hum = Arrows(r.HumWentAboveMax, r.HumWentBelowMin);
+        string temp = Arrows(a.TempAboveMax, a.TempBelowMin);
+        string hum = Arrows(a.HumAboveMax, a.HumBelowMin);
         if (hum == "") return temp == "" ? "none" : $"{temp} (latched)";
         return temp == "" ? $"humidity {hum} (latched)" : $"temperature {temp}, humidity {hum} (latched)";
     }
@@ -27,7 +27,7 @@ internal static class Alarms
     };
 
     /// <summary><see cref="Describe"/> in red when an arrow is latched, green when none.</summary>
-    public static string Markup(LiveReading r) => r.AnyAlarm
-        ? $"[red]{Spectre.Console.Markup.Escape(Describe(r))}[/]"
+    public static string Markup(AlarmState a) => a.Any
+        ? $"[red]{Spectre.Console.Markup.Escape(Describe(a))}[/]"
         : "[green]none[/]";
 }

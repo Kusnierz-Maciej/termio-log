@@ -12,15 +12,15 @@ internal static class AlarmsCommand
 
         var get = new Command("get", "Show the alarm arrows.");
         get.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
-            System.Console.WriteLine(Alarms.Describe(await device.ReadLiveAsync(ct)))));
+            System.Console.WriteLine(Alarms.Describe((await device.ReadLiveAsync(ct)).Alarms))));
 
         var reset = new Command("reset", "Clear the alarm arrows without starting a recording (not while recording).");
         reset.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
             await device.ResetAlarmsAsync(ct);
             var live = await device.ReadLiveAsync(ct);
-            Ui.Out.MarkupLine($"[green]Alarms reset.[/] Device now reports: {Alarms.Markup(live)}");
-            if (live.AnyAlarm)
+            Ui.Out.MarkupLine($"[green]Alarms reset.[/] Device now reports: {Alarms.Markup(live.Alarms)}");
+            if (live.Alarms.Any)
                 Ui.Warn("A reading is still outside the thresholds, so the device set the arrow again.");
         }));
 

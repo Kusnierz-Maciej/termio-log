@@ -189,7 +189,7 @@ web app) together, on its own branch.
 - [x] Optional feature objects: `StartMode`, `MemoryFull`, `PartialDownload`,
       `CaptureEstimate`, `OffsetCalibration`, `RawAccess` on the Modbus device; the rest `null`.
       The old device members they wrap stay until the CLI and pages use the features.
-- [ ] `LiveReading`: `AlarmState` and `Battery` instead of `StateWord` (raw word stays on the
+- [x] `LiveReading`: `AlarmState` and `Battery` instead of `StateWord` (raw word stays on the
       Modbus device for diagnostics).
 - [ ] CLI and web pages show or refuse by feature and profile, not by model; mock/demo device can
       switch features and profile, tests cover "XML-like" and Modbus shapes.

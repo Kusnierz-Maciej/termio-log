@@ -34,8 +34,17 @@ public partial class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         var (temp, hum) = DecodeTempHumPair(r[0], r[1]);
         ushort state = Modbus.ReadHoldingRegisters(Reg.State, 1)[0];
         int battery = Codec.DecodeBatteryPercent(Modbus.ReadHoldingRegisters(Reg.BatteryStatus, 1)[0]);
-        return new LiveReading(temp, HasHumidity ? hum : null, state, battery);
+        return new LiveReading(temp, HasHumidity ? hum : null, Codec.DecodeAlarmState(state),
+            Codec.DecodeIsLogging(state), Battery.FromPercent(battery));
     }, ct);
+
+    /// <summary>
+    /// The raw state word (reg 0): start mode, recording and wrap bits in the low byte, the
+    /// latched alarm arrows in the high byte. Modbus only, for diagnostics; the common view is
+    /// <see cref="LiveReading.Alarms"/> and <see cref="LiveReading.IsLogging"/>.
+    /// </summary>
+    public virtual Task<ushort> ReadStateWordAsync(CancellationToken ct = default) => Task.Run(() =>
+        Modbus.ReadHoldingRegisters(Reg.State, 1)[0], ct);
 
     public virtual Task<DateTime> ReadClockAsync(CancellationToken ct = default) => Task.Run(() =>
         DecodeDateTime(Modbus.ReadHoldingRegisters(Reg.Clock, 4)), ct);
@@ -54,7 +63,7 @@ public partial class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         ushort state = Modbus.ReadHoldingRegisters(Reg.State, 1)[0];
         byte low = state.LoByte();
         var mode = (StartMode)(low & 0x3);
-        bool logging = (low & Reg.StateLogging) != 0;
+        bool logging = Codec.DecodeIsLogging(state);
         var policy = (low & 0x8) != 0 ? MemoryFullPolicy.Overwrite : MemoryFullPolicy.Stop;
 
         var interval = DecodeInterval(Modbus.ReadHoldingRegisters(Reg.Interval, 2));

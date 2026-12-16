@@ -27,7 +27,7 @@ import { usePage } from '../composables/page';
 import { useSession } from '../composables/session';
 import { storedChoice, storedSwitch } from '../composables/stored';
 import { hum, temp } from '../format';
-import { isLogging, type LiveReading, type Thresholds } from '../hal/models';
+import type { LiveReading, Thresholds } from '../hal/models';
 import { formatDuration, formatTime, formatTimeSpan, naiveNow, toNaive } from '../hal/time';
 import { type OverviewOptions, setSeriesShown, setThresholdLines } from '../charts';
 
@@ -246,7 +246,7 @@ async function load() {
  */
 async function poll() {
   const r = await session.readLive();
-  const left = await session.run((d) => d.readSecondsToNextMeasurement(isLogging(r), intervalSeconds));
+  const left = await session.run((d) => d.readSecondsToNextMeasurement(r.isLogging, intervalSeconds));
   const { state, measuredAt } = nextMeasurement(countdown, left, naiveNow().getTime());
   countdown = state;
   countdownLeft.value = state?.nextAt ?? null;
@@ -321,7 +321,7 @@ const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–'
         </template>
         <ReadingDisplay :reading="reading" :thresholds="thresholds" />
         <InfoList narrow class="mt-3">
-          <InfoItem label="Alarms" mono><AlarmStatus v-if="reading" :reading="reading" /><template v-else>–</template></InfoItem>
+          <InfoItem label="Alarms" mono><AlarmStatus v-if="reading" :alarms="reading.alarms" /><template v-else>–</template></InfoItem>
           <InfoItem label="Min" mono>{{ seenText(seenTemp, temp)[0] }}</InfoItem>
           <InfoItem label="Max" mono>{{ seenText(seenTemp, temp)[1] }}</InfoItem>
           <template v-if="hasHumidity">

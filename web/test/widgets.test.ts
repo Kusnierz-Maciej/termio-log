@@ -18,10 +18,11 @@ import SeriesToggles from '../src/components/SeriesToggles.vue';
 import YesNo from '../src/components/YesNo.vue';
 import { resetSessionForTests } from '../src/composables/session';
 import { resetShellForTests, useShell } from '../src/composables/shell';
-import { Reg } from '../src/hal/reg';
-import type { LiveReading, Thresholds } from '../src/hal/models';
+import { type AlarmState, type LiveReading, type Thresholds, noAlarms } from '../src/hal/models';
 
-const reading = (o: Partial<LiveReading> = {}): LiveReading => ({ temperature: 5, humidity: null, stateWord: 0, batteryPercent: 90, ...o });
+const reading = (o: Partial<LiveReading> = {}): LiveReading =>
+  ({ temperature: 5, humidity: null, alarms: noAlarms, isLogging: false, battery: { kind: 'percent', percent: 90 }, ...o });
+const alarms = (o: Partial<AlarmState> = {}): AlarmState => ({ ...noAlarms, ...o });
 const thr: Thresholds = { tempMin: 2, tempMax: 8, humMin: 30, humMax: 60 } as Thresholds;
 const icon = (w: { find(s: string): { classes(): string[] } }) => w.find('i').classes();
 
@@ -53,18 +54,27 @@ describe('IconText', () => {
 
 describe('status widgets', () => {
   it('battery: icon by level, red below 20 %, yellow below 50 %', () => {
-    const at = (percent: number) => icon(mount(BatteryStatus, { props: { percent } }));
+    const at = (percent: number) => icon(mount(BatteryStatus, { props: { battery: { kind: 'percent', percent } } }));
     expect(at(15)).toEqual(expect.arrayContaining(['bi-battery', 'text-danger']));
     expect(at(45)).toEqual(expect.arrayContaining(['bi-battery-half', 'text-warning']));
     expect(at(65)).toEqual(expect.arrayContaining(['bi-battery-half', 'text-success']));
     expect(at(90)).toEqual(expect.arrayContaining(['bi-battery-full', 'text-success']));
   });
 
+  it('battery: a logger with only a low flag shows "low" in red or "OK" in green', () => {
+    const low = mount(BatteryStatus, { props: { battery: { kind: 'lowFlag', low: true } } });
+    expect(low.text()).toBe('low');
+    expect(icon(low)).toEqual(expect.arrayContaining(['bi-battery', 'text-danger']));
+    const ok = mount(BatteryStatus, { props: { battery: { kind: 'lowFlag', low: false } } });
+    expect(ok.text()).toBe('OK');
+    expect(icon(ok)).toEqual(expect.arrayContaining(['bi-battery-full', 'text-success']));
+  });
+
   it('alarms: a green check when none; warning and arrows in red, words in the tooltip', () => {
-    const none = mount(AlarmStatus, { props: { reading: reading() } });
+    const none = mount(AlarmStatus, { props: { alarms: alarms() } });
     expect(none.text()).toBe('none');
     expect(icon(none)).toContain('bi-check-circle-fill');
-    const both = mount(AlarmStatus, { props: { reading: reading({ stateWord: Reg.StateAboveMax | Reg.StateBelowMin }) } });
+    const both = mount(AlarmStatus, { props: { alarms: alarms({ tempAboveMax: true, tempBelowMin: true }) } });
     expect(both.classes()).toContain('text-danger');
     expect(both.attributes('title')).toBe('↑ above max and ↓ below min (latched)');
     expect(both.findAll('i').map((i) => i.classes().find((c) => c.startsWith('bi-')))).toEqual([
@@ -73,12 +83,12 @@ describe('status widgets', () => {
       'bi-arrow-up-circle',
       'bi-arrow-down-circle',
     ]);
-    const up = mount(AlarmStatus, { props: { reading: reading({ stateWord: Reg.StateAboveMax }) } });
+    const up = mount(AlarmStatus, { props: { alarms: alarms({ tempAboveMax: true }) } });
     expect(up.findAll('i')).toHaveLength(3);
   });
 
   it("alarms: temperature's arrows after a thermometer, humidity's after a droplet; the words name each quantity", () => {
-    const hum = mount(AlarmStatus, { props: { reading: reading({ stateWord: Reg.StateAboveMax | Reg.StateHumBelowMin }) } });
+    const hum = mount(AlarmStatus, { props: { alarms: alarms({ tempAboveMax: true, humBelowMin: true }) } });
     expect(hum.attributes('title')).toBe('temperature ↑ above max, humidity ↓ below min (latched)');
     expect(hum.findAll('i').map((i) => i.classes().find((c) => c.startsWith('bi-')))).toEqual([
       'bi-exclamation-triangle-fill',
@@ -87,7 +97,7 @@ describe('status widgets', () => {
       'bi-droplet',
       'bi-arrow-down-circle',
     ]);
-    const only = mount(AlarmStatus, { props: { reading: reading({ stateWord: Reg.StateHumAboveMax }) } });
+    const only = mount(AlarmStatus, { props: { alarms: alarms({ humAboveMax: true }) } });
     expect(only.attributes('title')).toBe('humidity ↑ above max (latched)');
   });
 

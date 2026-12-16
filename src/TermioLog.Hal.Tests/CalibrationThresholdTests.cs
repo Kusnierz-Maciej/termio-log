@@ -212,8 +212,8 @@ public class CalibrationThresholdTests
         var mock = new MockTransport();
         mock[Reg.State] = reg0;
         var live = await new LoggerDevice(new ModbusClient(mock)).ReadLiveAsync();
-        Assert.Equal(above, live.WentAboveMax);
-        Assert.Equal(below, live.WentBelowMin);
+        Assert.Equal(above, live.Alarms.TempAboveMax);
+        Assert.Equal(below, live.Alarms.TempBelowMin);
     }
 
     [Theory]
@@ -226,10 +226,10 @@ public class CalibrationThresholdTests
         var mock = new MockTransport();
         mock[Reg.State] = reg0;
         var live = await new LoggerDevice(new ModbusClient(mock)).ReadLiveAsync();
-        Assert.Equal(humAbove, live.HumWentAboveMax);
-        Assert.Equal(humBelow, live.HumWentBelowMin);
-        Assert.Equal(tempOnly, live.WentAboveMax && live.WentBelowMin);
-        Assert.Equal(reg0 != 0, live.AnyAlarm);
+        Assert.Equal(humAbove, live.Alarms.HumAboveMax);
+        Assert.Equal(humBelow, live.Alarms.HumBelowMin);
+        Assert.Equal(tempOnly, live.Alarms.TempAboveMax && live.Alarms.TempBelowMin);
+        Assert.Equal(reg0 != 0, live.Alarms.Any);
     }
 
     [Theory]
@@ -243,6 +243,28 @@ public class CalibrationThresholdTests
         var device = new LoggerDevice(new ModbusClient(mock));
         Assert.Equal(logging, (await device.ReadLiveAsync()).IsLogging);
         Assert.Equal(logging, (await device.ReadLoggingConfigAsync()).IsLogging);
+    }
+
+    [Fact]
+    public async Task Modbus_keeps_the_raw_state_word_for_diagnostics()
+    {
+        var mock = new MockTransport();
+        mock[Reg.State] = 0x1A0D;
+        var device = new LoggerDevice(new ModbusClient(mock));
+        Assert.Equal((ushort)0x1A0D, await device.ReadStateWordAsync());
+        Assert.Equal(new AlarmState(TempAboveMax: false, TempBelowMin: true, HumAboveMax: true, HumBelowMin: true),
+            (await device.ReadLiveAsync()).Alarms);
+    }
+
+    [Fact]
+    public async Task Modbus_battery_is_a_percentage()
+    {
+        var mock = new MockTransport();
+        mock[Reg.BatteryStatus] = 0x4B00;
+        var battery = (await new LoggerDevice(new ModbusClient(mock)).ReadLiveAsync()).Battery;
+        Assert.Equal(BatteryKind.Percent, battery.Kind);
+        Assert.Equal(75, battery.Percent);
+        Assert.Null(battery.Low);
     }
 
     [Fact]

@@ -139,6 +139,13 @@ As built (Phase 1, `Devices/Features.cs`, `LoggerDevice.Features.cs`; TS `hal/fe
   **read-only**; the XML tree access joins it in Phase 2. C#: `device.RawAccess is IRegisterAccess r`.
 - The XML-line features (`Triggers`, `DisplayMinMax`, `Erase`, `LowBattery`) are declared without
   members (TS: branded) and null on Modbus; their members come with the XML device.
+- `LiveReading` is `(Temperature, Humidity?, Alarms, IsLogging, Battery)`. `AlarmState` holds
+  the four latched arrows (`TempAboveMax`, `TempBelowMin`, `HumAboveMax`, `HumBelowMin`, plus
+  `Any`; TS `anyAlarm()`). `Battery` is a level or a low flag (C# `Battery(int? Percent, bool?
+  Low)` with `Kind`; TS `{ kind: 'percent', percent } | { kind: 'lowFlag', low }`), matching the
+  profile's `Battery`. It is **not nullable**, unlike the sketch above: both lines report one.
+  Modbus decodes reg 0 with `Codec.DecodeAlarmState` / `DecodeIsLogging`; the raw word is
+  `ReadStateWordAsync` / `readStateWord()` on the Modbus device (same register traffic as before).
 
 ### Layers
 

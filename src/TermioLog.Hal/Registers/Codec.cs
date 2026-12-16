@@ -1,3 +1,5 @@
+using TermioLog.Hal.Model;
+
 namespace TermioLog.Hal.Registers;
 
 /// <summary>
@@ -77,6 +79,19 @@ public static class Codec
     /// (verified on hardware: raw 0x6400 = 100 %, matching the device display).
     /// </summary>
     public static int DecodeBatteryPercent(ushort raw) => raw.HiByte();
+
+    /// <summary>
+    /// The latched alarm arrows from reg 0's high byte: temperature ↑ bit 10, ↓ bit 9; humidity
+    /// ↑ bit 12, ↓ bit 11 (verified on hardware, docs/register-map.md).
+    /// </summary>
+    public static AlarmState DecodeAlarmState(ushort state) => new(
+        TempAboveMax: (state & Reg.StateAboveMax) != 0,
+        TempBelowMin: (state & Reg.StateBelowMin) != 0,
+        HumAboveMax: (state & Reg.StateHumAboveMax) != 0,
+        HumBelowMin: (state & Reg.StateHumBelowMin) != 0);
+
+    /// <summary>Recording is running: reg 0 bit 2.</summary>
+    public static bool DecodeIsLogging(ushort state) => (state & Reg.StateLogging) != 0;
 
     /// <summary>
     /// Decode the logger's packed BCD-ish temperature/humidity value: nibbles are

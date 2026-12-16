@@ -5,7 +5,6 @@ import { BSpinner } from 'bootstrap-vue-next';
 import { useSession } from '../composables/session';
 import { useShell } from '../composables/shell';
 import { hum, humTone, plural, temp, tempTone, toneClass } from '../format';
-import { isLogging } from '../hal/models';
 import AlarmStatus from './AlarmStatus.vue';
 import BatteryStatus from './BatteryStatus.vue';
 import RecordingStatus from './RecordingStatus.vue';
@@ -24,15 +23,15 @@ const { thresholds, storedCount, busy } = useShell();
       <strong :class="toneClass(humTone(live.humidity, thresholds))">{{ hum(live.humidity) }}</strong>
     </StatusItem>
     <StatusItem label="Alarms">
-      <AlarmStatus v-if="live" class="font-monospace" :reading="live" />
+      <AlarmStatus v-if="live" class="font-monospace" :alarms="live.alarms" />
       <span v-else class="font-monospace">–</span>
     </StatusItem>
     <StatusItem label="Battery">
-      <BatteryStatus v-if="live" class="font-monospace" :percent="live.batteryPercent" />
+      <BatteryStatus v-if="live" class="font-monospace" :battery="live.battery" />
       <span v-else class="font-monospace">–</span>
     </StatusItem>
     <StatusItem label="Recording">
-      <RecordingStatus v-if="live" :recording="isLogging(live)" />
+      <RecordingStatus v-if="live" :recording="live.isLogging" />
       <span v-else>–</span>
     </StatusItem>
     <StatusItem label="Stored">

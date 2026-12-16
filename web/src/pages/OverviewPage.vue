@@ -90,8 +90,8 @@ const ends = computed(() => {
       <Panel title="Now" class="h-100">
         <ReadingDisplay :reading="live" :thresholds="thresholds" />
         <InfoList class="mt-3">
-          <InfoItem label="Alarms"><AlarmStatus v-if="live" class="font-monospace" :reading="live" /><template v-else>–</template></InfoItem>
-          <InfoItem label="Battery"><BatteryStatus v-if="live" class="font-monospace" :percent="live.batteryPercent" /><template v-else>–</template></InfoItem>
+          <InfoItem label="Alarms"><AlarmStatus v-if="live" class="font-monospace" :alarms="live.alarms" /><template v-else>–</template></InfoItem>
+          <InfoItem label="Battery"><BatteryStatus v-if="live" class="font-monospace" :battery="live.battery" /><template v-else>–</template></InfoItem>
           <InfoItem label="Clock">
             <ClockStatus v-if="data" class="font-monospace" :text="formatDateTime(data.clock)" :drift-seconds="drift" /><template v-else>–</template>
           </InfoItem>

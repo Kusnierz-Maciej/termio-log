@@ -6,8 +6,6 @@
 // shifts at a daylight-saving change, exactly as in the C# code. Use naiveNow() / fromNaive()
 // in time.ts to convert to and from the browser's local time.
 
-import { Reg } from './reg';
-
 /** How a recording begins. Values match the vendor app (verified on hardware). */
 export enum StartMode {
   Button = 0,
@@ -69,23 +67,42 @@ export interface Recording {
   timesReconstructed: boolean;
 }
 
+/**
+ * The latched alarm arrows the display shows: set when a reading leaves a threshold, kept until
+ * cleared (a new recording or an alarm reset on Modbus). The humidity pair is always false on
+ * temperature-only loggers.
+ */
+export interface AlarmState {
+  /** ↑: the temperature went above the upper threshold. */
+  tempAboveMax: boolean;
+  /** ↓: the temperature went below the lower threshold. */
+  tempBelowMin: boolean;
+  /** Humidity's ↑: went above the upper humidity threshold. */
+  humAboveMax: boolean;
+  /** Humidity's ↓: went below the lower humidity threshold. */
+  humBelowMin: boolean;
+}
+
+export const noAlarms: AlarmState = { tempAboveMax: false, tempBelowMin: false, humAboveMax: false, humBelowMin: false };
+
+/** Any arrow is latched, temperature or humidity. */
+export const anyAlarm = (a: AlarmState) => a.tempAboveMax || a.tempBelowMin || a.humAboveMax || a.humBelowMin;
+
+/** The battery as the logger reports it, by its profile's `battery` kind: a level (Modbus) or only a low flag (XML). */
+export type Battery = { kind: 'percent'; percent: number } | { kind: 'lowFlag'; low: boolean };
+
+/**
+ * Live instantaneous reading plus device state, in protocol-neutral terms. The Modbus logger's
+ * raw state word (reg 0) is on `LoggerDevice.readStateWord()`, for diagnostics.
+ */
 export interface LiveReading {
   temperature: number;
   humidity: number | null;
-  stateWord: number;
-  batteryPercent: number;
+  alarms: AlarmState;
+  /** A recording is running. */
+  isLogging: boolean;
+  battery: Battery;
 }
-
-/** ↑ on the display: the temperature went above the upper threshold (latched until a new recording or alarm reset). */
-export const wentAboveMax = (r: LiveReading) => (r.stateWord & Reg.StateAboveMax) !== 0;
-/** ↓ on the display: the temperature went below the lower threshold. */
-export const wentBelowMin = (r: LiveReading) => (r.stateWord & Reg.StateBelowMin) !== 0;
-/** Humidity's own ↑ (humidity models): went above the upper humidity threshold, latched the same way. */
-export const humWentAboveMax = (r: LiveReading) => (r.stateWord & Reg.StateHumAboveMax) !== 0;
-/** Humidity's own ↓: went below the lower humidity threshold. */
-export const humWentBelowMin = (r: LiveReading) => (r.stateWord & Reg.StateHumBelowMin) !== 0;
-/** Recording is running (reg 0 bit 2). */
-export const isLogging = (r: LiveReading) => (r.stateWord & Reg.StateLogging) !== 0;
 
 export interface Thresholds {
   tempMin: number;

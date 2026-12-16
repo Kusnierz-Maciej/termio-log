@@ -79,28 +79,46 @@ public sealed record Recording(
     int SampleCount,
     bool TimesReconstructed);
 
-/// <summary>Live instantaneous reading plus device state.</summary>
-/// <param name="BatteryPercent">Battery level, 0–100 %.</param>
-public readonly record struct LiveReading(float Temperature, float? Humidity, ushort StateWord, int BatteryPercent)
+/// <summary>
+/// The latched alarm arrows the logger's display shows: set when a reading leaves a threshold,
+/// kept until cleared (a new recording or an alarm reset on Modbus). Temperature and humidity
+/// each have a pair; the humidity pair is always false on temperature-only loggers.
+/// </summary>
+/// <param name="TempAboveMax">↑: the temperature went above the upper threshold.</param>
+/// <param name="TempBelowMin">↓: the temperature went below the lower threshold.</param>
+/// <param name="HumAboveMax">Humidity's ↑: went above the upper humidity threshold.</param>
+/// <param name="HumBelowMin">Humidity's ↓: went below the lower humidity threshold.</param>
+public readonly record struct AlarmState(bool TempAboveMax, bool TempBelowMin, bool HumAboveMax, bool HumBelowMin)
 {
-    /// <summary>↑ on the display: the temperature went above the upper threshold (latched until a new recording starts or an alarm reset).</summary>
-    public bool WentAboveMax => (StateWord & Registers.Reg.StateAboveMax) != 0;
+    public static AlarmState None => default;
 
-    /// <summary>↓ on the display: the temperature went below the lower threshold (latched until a new recording starts or an alarm reset).</summary>
-    public bool WentBelowMin => (StateWord & Registers.Reg.StateBelowMin) != 0;
-
-    /// <summary>Humidity's own ↑ (humidity models): went above the upper humidity threshold, latched like the temperature's.</summary>
-    public bool HumWentAboveMax => (StateWord & Registers.Reg.StateHumAboveMax) != 0;
-
-    /// <summary>Humidity's own ↓ (humidity models): went below the lower humidity threshold.</summary>
-    public bool HumWentBelowMin => (StateWord & Registers.Reg.StateHumBelowMin) != 0;
-
-    /// <summary>Any alarm arrow is latched, temperature or humidity.</summary>
-    public bool AnyAlarm => WentAboveMax || WentBelowMin || HumWentAboveMax || HumWentBelowMin;
-
-    /// <summary>Recording is running (reg 0 bit 2, same bit as <see cref="LoggingConfig.IsLogging"/>).</summary>
-    public bool IsLogging => (StateWord & Registers.Reg.StateLogging) != 0;
+    /// <summary>Any arrow is latched, temperature or humidity.</summary>
+    public bool Any => TempAboveMax || TempBelowMin || HumAboveMax || HumBelowMin;
 }
+
+/// <summary>
+/// The battery as the logger reports it, by its profile's <see cref="BatteryKind"/>: a level
+/// (Modbus) or only a "low" flag (XML). Exactly one of the two values is set.
+/// </summary>
+public readonly record struct Battery(int? Percent, bool? Low)
+{
+    /// <summary>A level, 0–100 %.</summary>
+    public static Battery FromPercent(int percent) => new(percent, null);
+
+    /// <summary>Only a low-battery flag.</summary>
+    public static Battery FromLowFlag(bool low) => new(null, low);
+
+    public BatteryKind Kind => Percent is null ? BatteryKind.LowFlag : BatteryKind.Percent;
+}
+
+/// <summary>
+/// Live instantaneous reading plus device state, in protocol-neutral terms. The Modbus logger's
+/// raw state word (reg 0) is on <see cref="Devices.LoggerDevice.ReadStateWordAsync"/>, for
+/// diagnostics.
+/// </summary>
+/// <param name="IsLogging">A recording is running.</param>
+public readonly record struct LiveReading(
+    float Temperature, float? Humidity, AlarmState Alarms, bool IsLogging, Battery Battery);
 
 /// <summary>Alarm thresholds. Humidity values are null on temperature-only models.</summary>
 public readonly record struct Thresholds(

@@ -143,9 +143,20 @@ export class LoggerDevice implements LoggerFeatures {
     return {
       temperature: temp,
       humidity: this.hasHumidity ? hum : null,
-      stateWord: state,
-      batteryPercent: C.decodeBatteryPercent(battery),
+      alarms: C.decodeAlarmState(state),
+      isLogging: C.decodeIsLogging(state),
+      battery: { kind: 'percent', percent: C.decodeBatteryPercent(battery) },
     };
+  }
+
+  /**
+   * The raw state word (reg 0): start mode, recording and wrap bits in the low byte, the latched
+   * alarm arrows in the high byte. Modbus only, for diagnostics; the common view is
+   * `LiveReading.alarms` and `isLogging`.
+   */
+  async readStateWord(): Promise<number> {
+    const [state] = await this.modbus.readHoldingRegisters(Reg.State, 1);
+    return state;
   }
 
   async readClock(): Promise<Date> {
@@ -177,7 +188,7 @@ export class LoggerDevice implements LoggerFeatures {
       scheduledStart,
       intervalSeconds: interval,
       memoryFull: low & 0x8 ? MemoryFullPolicy.Overwrite : MemoryFullPolicy.Stop,
-      isLogging: (low & Reg.StateLogging) !== 0,
+      isLogging: C.decodeIsLogging(state),
     };
   }
 

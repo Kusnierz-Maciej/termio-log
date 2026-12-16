@@ -1,7 +1,7 @@
 // Formatting shared by the pages: values with units, colours (Bootstrap text tones) by threshold,
 // and short texts. Pure functions, no DOM.
 
-import { type LiveReading, type Thresholds, StartMode, humWentAboveMax, humWentBelowMin, wentAboveMax, wentBelowMin } from './hal/models';
+import { type AlarmState, type Thresholds, StartMode } from './hal/models';
 
 export type Tone = 'success' | 'danger' | 'warning' | 'primary' | 'secondary' | null;
 
@@ -27,14 +27,12 @@ const arrowsText = (up: boolean, down: boolean) =>
   up && down ? '↑ above max and ↓ below min' : up ? '↑ above max' : down ? '↓ below min' : '';
 
 /** The latched arrows in words; names the quantity only when a humidity arrow is latched. */
-export function alarmsText(r: LiveReading): string {
-  const temp = arrowsText(wentAboveMax(r), wentBelowMin(r));
-  const hum = arrowsText(humWentAboveMax(r), humWentBelowMin(r));
+export function alarmsText(a: AlarmState): string {
+  const temp = arrowsText(a.tempAboveMax, a.tempBelowMin);
+  const hum = arrowsText(a.humAboveMax, a.humBelowMin);
   if (!hum) return temp ? `${temp} (latched)` : 'none';
   return temp ? `temperature ${temp}, humidity ${hum} (latched)` : `humidity ${hum} (latched)`;
 }
-
-export const hasAlarm = (r: LiveReading) => wentAboveMax(r) || wentBelowMin(r) || humWentAboveMax(r) || humWentBelowMin(r);
 
 export function modeText(m: StartMode): string {
   return m === StartMode.Button ? 'Button on the logger' : m === StartMode.FromComputer ? 'From computer' : 'Scheduled';

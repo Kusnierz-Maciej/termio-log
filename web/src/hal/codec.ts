@@ -1,6 +1,8 @@
 // Byte/word packing and the device's value encodings. Mirrors TermioLog.Hal/Registers/Codec.cs.
 // All device words are big-endian 16-bit values held in plain numbers.
 
+import type { AlarmState } from './models';
+import { Reg } from './reg';
 import { naive } from './time';
 
 export const makeWord = (high: number, low: number) => ((high & 0xff) << 8) | (low & 0xff);
@@ -56,6 +58,17 @@ export function encodeCorrection(current: number, value: number): number {
 
 /** Battery level in percent from reg 23: the high byte (0x6400 = 100 %). */
 export const decodeBatteryPercent = (raw: number) => hiByte(raw);
+
+/** The latched alarm arrows from reg 0's high byte: temperature ↑ bit 10, ↓ bit 9; humidity ↑ bit 12, ↓ bit 11. */
+export const decodeAlarmState = (state: number): AlarmState => ({
+  tempAboveMax: (state & Reg.StateAboveMax) !== 0,
+  tempBelowMin: (state & Reg.StateBelowMin) !== 0,
+  humAboveMax: (state & Reg.StateHumAboveMax) !== 0,
+  humBelowMin: (state & Reg.StateHumBelowMin) !== 0,
+});
+
+/** Recording is running: reg 0 bit 2. */
+export const decodeIsLogging = (state: number) => (state & Reg.StateLogging) !== 0;
 
 /**
  * Decode the packed temperature/humidity value: nibbles 0.1 / 1 / 10 / (top-2-bits × 100),

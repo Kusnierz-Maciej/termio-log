@@ -1,6 +1,6 @@
 # Session Handoff
 
-Date: 2026-12-15. Read this first, then `docs/roadmap.md` ("XML line and HAL split").
+Date: 2026-12-16. Read this first, then `docs/roadmap.md` ("XML line and HAL split").
 
 ## TL;DR
 
@@ -30,9 +30,9 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
   vendor software and product survey, this handoff and the roadmap, **and the Phase 1 work so
   far** (the owner chose to continue on this branch, not a branch per phase).
 
-## Progress (2026-12-15)
+## Progress (2026-12-16)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 162, web 238, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 164, web 241, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -57,6 +57,13 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 162, web 238, 
   without members yet. C# gains `DownloadPlan`, `SampleRange`, `StartSetting`,
   `ReadDownloadPlanAsync` and a range download (the full download runs through it, same register
   traffic). Tests: `FeatureTests` (C#), "optional features" (web): additions only.
+
+- **`LiveReading` with `AlarmState` and `Battery`** (this commit): `LiveReading(Temperature,
+  Humidity?, Alarms, IsLogging, Battery)`; the raw reg 0 word is `ReadStateWordAsync` /
+  `readStateWord()` on the Modbus device. `AlarmStatus.vue` takes `alarms`, `BatteryStatus.vue`
+  takes `battery` and already shows a low flag ("low" / "OK"); the CLI `info` too. Contract
+  change: tests that read `StateWord` / `WentAboveMax` / `BatteryPercent` now read the new
+  shape (same values); new tests for the state word and both battery kinds.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -83,6 +90,14 @@ Known gaps to keep in mind:
 - **XML feature members** (`Triggers`, `DisplayMinMax`, `Erase`, `LowBattery`) are not defined;
   the device-level fake needs at least `Erase.run()` and the low-battery flag / clear to test the
   pages' XML-like shape, so define them when the fake is built.
+- **From the `LiveReading` step:** nothing outside the tests calls `ReadStateWordAsync` /
+  `readStateWord()` yet, and in C# it needs a cast to `LoggerDevice` (it is not on
+  `ILoggerDevice`). Decide with the Service page whether it moves under `RawAccess`
+  (`IRegisterAccess`) and the diagnostics show the decoded bits. Recording state now comes from
+  two places (`LiveReading.IsLogging` and `LoggingConfig.IsLogging`); keep the live one when
+  `LoggingConfig` is reshaped for XML. The battery colours (< 20 % red, < 50 % yellow) stay in
+  the UI (`batteryTone`, CLI `info`), not in the profile. With a low flag there is no "clear"
+  yet: it comes with the `LowBattery` feature's members.
 - The CLI has no partial download option (the HAL now has it); the web diagnostics dump keeps
   its own `ModbusClient` (Modbus-only tool), not `RawAccess`.
 
@@ -134,10 +149,9 @@ when plugged in directly). Whether the FT260 needs the same is unknown.
 Follow `roadmap.md`, "XML line and HAL split". In short:
 
 1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
-   CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅. Next, in this order:
-   **`LiveReading` with `AlarmState` / `Battery`**, the Modbus mock reg 0, the
-   device-level fake, then the UI by features and profile and the download UI with save
-   options. The roadmap checkboxes are the list. C# and TS together; all existing tests keep
+   CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅, `LiveReading` ✅. Next, in
+   this order: **the Modbus mock reg 0**, the device-level fake, then the UI by features and
+   profile and the download UI with save options. The roadmap checkboxes are the list. C# and TS together; all existing tests keep
    passing (a changed test = a deliberate contract change, named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
    and data parsers, a read-only dump command; unit tests from LogSoft's code.
