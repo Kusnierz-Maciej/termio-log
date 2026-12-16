@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // How a recording starts, how often it samples, and what happens when memory is full, with an
 // estimate that follows the edits. Locked while recording. The start mode and memory-full choices
-// show only on a logger with those features; the interval keeps to the logger's profile.
-import { BAlert, BButton, BButtonGroup, BFormInput, BFormRadioGroup, BFormSelect, BFormText, BInputGroup } from 'bootstrap-vue-next';
-import { computed, shallowRef, watch } from 'vue';
+// show only on a logger with those features, the start and stop triggers (in place of the start
+// mode) only on one with triggers; the interval keeps to the logger's profile.
+import { BAlert, BButton, BButtonGroup, BFormCheckbox, BFormInput, BFormRadioGroup, BFormSelect, BFormText, BInputGroup } from 'bootstrap-vue-next';
+import { computed, ref, shallowRef, watch } from 'vue';
 import {
   estimateLines,
   formFromConfig,
@@ -19,6 +20,7 @@ import {
   StartShortcuts,
   type StartShortcut,
 } from '../app/recording-form';
+import { checkTriggers, isTriggerFormDirty, type TriggerForm, triggerFormFrom, triggerSettingFrom } from '../app/triggers';
 import BusyButton from '../components/BusyButton.vue';
 import InfoItem from '../components/InfoItem.vue';
 import InfoList from '../components/InfoList.vue';
@@ -29,7 +31,7 @@ import { useLoggerActions } from '../composables/actions';
 import { usePage } from '../composables/page';
 import { useSession } from '../composables/session';
 import { plural } from '../format';
-import { type LoggingConfig, MemoryFullPolicy, StartMode } from '../hal/models';
+import { type LoggingConfig, MemoryFullPolicy, StartMode, type TriggerSetting } from '../hal/models';
 import { MaxIntervalSeconds } from '../hal/codec';
 import { formatDateTime, formatDuration, formatTimeSpan, naiveNow, parseNaive, toInputValue } from '../hal/time';
 
@@ -52,8 +54,13 @@ const interval = shallowRef<IntervalParts>(['0', '0', '1', '0']);
 const at = shallowRef('');
 const now = shallowRef(naiveNow());
 
+/** The logger's start and stop triggers when last read; null without the triggers feature. */
+const loadedTriggers = shallowRef<TriggerSetting | null>(null);
+/** The triggers editor (deep: the checkboxes edit its fields). */
+const triggers = ref<TriggerForm | null>(null);
+
 const form = computed<RecordingForm>(() => ({ mode: mode.value, memoryFull: memoryFull.value, interval: interval.value, at: at.value }));
-const dirty = computed(() => isFormDirty(form.value, loaded.value));
+const dirty = computed(() => isFormDirty(form.value, loaded.value) || (!!triggers.value && isTriggerFormDirty(triggers.value, loadedTriggers.value)));
 const locked = computed(() => !loaded.value || loaded.value.isLogging);
 const scheduled = computed(() => mode.value === StartMode.Scheduled && !locked.value);
 const seconds = computed(() => joinInterval(interval.value, limits.value));
@@ -61,8 +68,15 @@ const atInPast = computed(() => {
   const t = parseNaive(at.value);
   return scheduled.value && isStartEdited(form.value, loaded.value) && !!t && t <= now.value;
 });
-const estimate = computed(() => estimateLines(form.value, maxSamples.value, now.value, limits.value));
+/** With triggers, the estimate counts from the clock start trigger's time, as from a scheduled start. */
+const estimateForm = computed<RecordingForm>(() => {
+  const t = triggers.value;
+  return t ? { ...form.value, mode: t.start.clock ? StartMode.Scheduled : StartMode.FromComputer, at: t.startAt } : form.value;
+});
+const estimate = computed(() => estimateLines(estimateForm.value, maxSamples.value, now.value, limits.value));
 const untilStart = computed(() => startsIn(parseNaive(at.value), now.value));
+const untilTriggerStart = computed(() => (triggers.value ? startsIn(parseNaive(triggers.value.startAt), now.value) : null));
+const untilTriggerStop = computed(() => (triggers.value ? startsIn(parseNaive(triggers.value.stopAt), now.value) : null));
 
 const modeOptions = [
   { value: StartMode.Button, text: 'Button on the logger' },
@@ -107,11 +121,16 @@ function pickShortcut(s: StartShortcut) {
   at.value = toInputValue(shortcutTime(s));
 }
 
+function pickTriggerShortcut(which: 'startAt' | 'stopAt', s: StartShortcut) {
+  if (triggers.value) triggers.value[which] = toInputValue(shortcutTime(s));
+}
+
 async function readSettings() {
   return session.run(async (d) => {
     const config = await d.readLoggingConfig();
     const count = await d.readStoredSampleCount();
-    return { config, count, max: d.estimateCapture(config, count).maxSamples };
+    const triggerSetting = d.triggers ? await d.triggers.read() : null;
+    return { config, count, max: d.estimateCapture(config, count).maxSamples, triggerSetting };
   });
 }
 
@@ -121,6 +140,7 @@ async function load() {
   status.value = r.config;
   stored.value = r.count;
   maxSamples.value = r.max;
+  loadedTriggers.value = r.triggerSetting;
   now.value = naiveNow();
   revert();
 }
@@ -133,6 +153,7 @@ function revert() {
   memoryFull.value = f.memoryFull;
   interval.value = f.interval as IntervalParts;
   at.value = f.at;
+  triggers.value = loadedTriggers.value ? triggerFormFrom(loadedTriggers.value) : null;
 }
 
 /**
@@ -165,6 +186,10 @@ async function apply() {
     if (!start) throw new RangeError('Choose the start date and time.');
   }
   const startChanged = m !== current.startMode || (m === StartMode.Scheduled && start?.getTime() !== current.scheduledStart?.getTime());
+  // Triggers: checked before anything is written.
+  const loadedT = loadedTriggers.value;
+  const newTriggers = triggers.value && loadedT && isTriggerFormDirty(triggers.value, loadedT) ? triggerSettingFrom(triggers.value, loadedT) : null;
+  if (newTriggers && loadedT) checkTriggers(newTriggers, loadedT);
   if (startChanged && start && start <= naiveNow()) throw new RangeError('Choose a start time in the future.');
   // A scheduled start begins a new recording by itself, replacing what is stored.
   if (startChanged && start && !(await actions.confirmReplaceStored(`At ${formatDateTime(start)} the logger starts a new recording, which`))) return;
@@ -182,6 +207,7 @@ async function apply() {
     if (secs !== current.intervalSeconds) await d.setInterval(secs);
     if (policy !== current.memoryFull) await d.memoryFull?.set(policy);
     if (startChanged) await d.startMode?.set(m, start);
+    if (newTriggers) await d.triggers?.set(newTriggers);
   });
   await load();
 }
@@ -227,6 +253,49 @@ const since = computed(() => {
       <div v-if="untilStart" class="small mt-1">({{ untilStart }})</div>
       <BFormText>The logger's clock, in the future; written when you press Apply.</BFormText>
     </div>
+
+    <template v-if="features?.triggers && triggers">
+      <div class="mb-3">
+        <div id="rc-start-by" class="form-label">Start by</div>
+        <div role="group" aria-labelledby="rc-start-by">
+          <BFormCheckbox v-model="triggers.start.button" :unchecked-value="false" inline :disabled="locked">Button on the logger</BFormCheckbox>
+          <BFormCheckbox v-model="triggers.start.clock" :unchecked-value="false" inline :disabled="locked">Clock</BFormCheckbox>
+          <BFormCheckbox v-model="triggers.start.powerOn" :unchecked-value="false" inline :disabled="locked">Power-on</BFormCheckbox>
+        </div>
+        <div v-if="triggers.start.clock" class="mt-2">
+          <label class="form-label" for="rc-start-at">Start at</label>
+          <div class="d-flex flex-wrap gap-2 align-items-center">
+            <BFormInput id="rc-start-at" v-model="triggers.startAt" type="datetime-local" step="1" class="w-auto" :min="toInputValue(now)" :disabled="locked" />
+            <BButtonGroup size="sm" class="flex-wrap" aria-label="Start time shortcuts">
+              <BButton v-for="s in StartShortcuts" :key="s.label" variant="outline-secondary" :disabled="locked" @click="pickTriggerShortcut('startAt', s.shortcut)">{{
+                s.label
+              }}</BButton>
+            </BButtonGroup>
+          </div>
+          <div v-if="untilTriggerStart" class="small mt-1">({{ untilTriggerStart }})</div>
+        </div>
+      </div>
+      <div class="mb-3">
+        <div id="rc-stop-by" class="form-label">Stop by</div>
+        <div role="group" aria-labelledby="rc-stop-by">
+          <BFormCheckbox v-model="triggers.stop.button" :unchecked-value="false" inline :disabled="locked">Button on the logger</BFormCheckbox>
+          <BFormCheckbox v-model="triggers.stop.clock" :unchecked-value="false" inline :disabled="locked">Clock</BFormCheckbox>
+        </div>
+        <div v-if="triggers.stop.clock" class="mt-2">
+          <label class="form-label" for="rc-stop-at">Stop at</label>
+          <div class="d-flex flex-wrap gap-2 align-items-center">
+            <BFormInput id="rc-stop-at" v-model="triggers.stopAt" type="datetime-local" step="1" class="w-auto" :min="toInputValue(now)" :disabled="locked" />
+            <BButtonGroup size="sm" class="flex-wrap" aria-label="Stop time shortcuts">
+              <BButton v-for="s in StartShortcuts" :key="s.label" variant="outline-secondary" :disabled="locked" @click="pickTriggerShortcut('stopAt', s.shortcut)">{{
+                s.label
+              }}</BButton>
+            </BButtonGroup>
+          </div>
+          <div v-if="untilTriggerStop" class="small mt-1">({{ untilTriggerStop }})</div>
+        </div>
+        <BFormText>Several can be ticked. Start now and Stop work whatever is ticked; a full memory also stops. Times are the logger's clock, written when you press Apply.</BFormText>
+      </div>
+    </template>
 
     <div class="mb-3">
       <div id="rc-interval-label" class="form-label">Interval</div>

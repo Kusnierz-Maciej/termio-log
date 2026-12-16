@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Name, clock and identity, plus a settings backup. The name is an edit (Apply); the clock
-// buttons act straight away.
+// Name, clock and identity, plus a settings backup, and erasing the memory on a logger that can
+// (erase feature). The name is an edit (Apply); the clock buttons act straight away.
 import { BButton, BFormInput, BFormText, BInputGroup } from 'bootstrap-vue-next';
 import { computed, onActivated, onDeactivated, onUnmounted, shallowRef } from 'vue';
 import { formatRevision } from '../app/csv';
 import { readSettingsBackup } from '../app/settings-backup';
 import BusyButton from '../components/BusyButton.vue';
 import ClockStatus from '../components/ClockStatus.vue';
+import EraseButton from '../components/EraseButton.vue';
 import InfoItem from '../components/InfoItem.vue';
 import InfoList from '../components/InfoList.vue';
 import Panel from '../components/Panel.vue';
@@ -20,7 +21,7 @@ import { NameBytes, nameByteCount } from '../hal/codec';
 import type { DeviceInfo } from '../hal/models';
 import { formatDate, formatDateTime, naiveNow, parseNaive, toInputValue } from '../hal/time';
 
-const { session, profile } = useSession();
+const { session, profile, features } = useSession();
 /** The name's limit in bytes, from the logger's profile. */
 const maxBytes = computed(() => profile.value?.nameMaxBytes ?? NameBytes);
 const actions = useLoggerActions();
@@ -152,6 +153,12 @@ const activated = computed(() => {
       <Panel title="Settings backup">
         <p class="mb-2">Saves every setting and the raw configuration registers to a JSON file, so you have a record before changing anything.</p>
         <BusyButton variant="outline-secondary" :action="backup"><i class="bi bi-filetype-json"></i> Save settings backup</BusyButton>
+      </Panel>
+    </div>
+    <div v-if="features?.erase" class="col-12">
+      <Panel title="Memory">
+        <p class="mb-2">Erases every recording stored on the logger. Not while recording.</p>
+        <EraseButton />
       </Panel>
     </div>
   </div>

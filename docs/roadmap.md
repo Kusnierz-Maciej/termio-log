@@ -200,7 +200,8 @@ web app) together, on its own branch.
       members (triggers, display MIN / MAX, erase, low-battery flag and clear); tests cover both shapes.
 - [x] Web pages on the common interface: show or refuse by feature and profile, not by model;
       the demo runs the XML-like fake; page tests cover the XML-like shape beside the Modbus ones.
-- [ ] XML-only UI: triggers editor, erase, low-battery clear, display MIN / MAX.
+- [x] XML-only UI: triggers editor, erase, low-battery clear, display MIN / MAX (web; the CLI
+      gets them with the next step).
 - [ ] CLI shows or refuses by feature and profile; then drop the Modbus-only members from the
       common interface (`ReadIntervalAsync` instead of `LoggingConfig`, as planned).
 - [ ] Download UI: after download, one chart per recording with trimming and a tag; save toggle

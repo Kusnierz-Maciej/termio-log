@@ -11,6 +11,7 @@ import { type CsvFormat, CsvPresets, DefaultCsvFormat, measurementFromFileName, 
 import { csvFileName, nearest, parseCsvFormat, type PresetName, presetValues, replaceText, sampleText, summaryRows, trimToTimes } from '../app/data-view';
 import CsvFormatDialog from '../components/data/CsvFormatDialog.vue';
 import DownloadDialog from '../components/data/DownloadDialog.vue';
+import EraseButton from '../components/EraseButton.vue';
 import NotesList from '../components/data/NotesList.vue';
 import SamplesTable from '../components/data/SamplesTable.vue';
 import InfoItem from '../components/InfoItem.vue';
@@ -355,6 +356,8 @@ async function saveCustom(format: CsvFormat, preset: PresetName) {
       <label class="btn btn-sm btn-outline-secondary mb-0"
         ><i class="bi bi-folder2-open"></i> Open CSV…<input type="file" accept=".csv,text/csv" class="d-none" @change="fileChosen"
       /></label>
+      <!-- On a logger that can erase its memory; offers to download first when samples are stored. -->
+      <EraseButton v-if="connected && features?.erase" size="sm" :download-first="() => download(false)" />
     </template>
 
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">

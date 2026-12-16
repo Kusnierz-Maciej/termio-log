@@ -32,7 +32,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Progress (2026-12-16)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 289, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 307, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -109,7 +109,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 289, 
   `CommonLoggerDevice` (`hal/device.ts`), the mirror of `ILoggerDevice`, which `LoggerDevice`
   implements. Tests: `FakeLoggerDeviceTests` (C#), `fake-device.test.ts` (web), additions only.
 
-- **Web pages on the common interface** (this commit, first part of "UI by features and
+- `c199aad` **Web pages on the common interface** (first part of "UI by features and
   profile"): the session holds a `CommonLoggerDevice` and exposes `profile` and `features`
   (`FeatureSet`: which optional features exist, no device calls) to the pages. Demo mode gets a
   third logger, **XML-like** (`createXmlDemo`: the fake, temperature only, two recordings, low
@@ -126,6 +126,22 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 289, 
   has no live chart). Contract change: the TS profile test gains `multipleRecordings: false`.
   Tests: `pages-xml-demo.test.ts` (Overview, Recording, Data, Device, Live, Service on the
   XML-like demo); the Modbus page tests are unchanged.
+- **XML-only UI** (this commit, web only: the CLI step follows): each control shows by feature,
+  none on the Modbus demo. **Recording page**: with `triggers`, a triggers editor in place of the
+  start mode (start by button / clock / power-on, stop by button / clock, a time field per clock
+  trigger with the start-time shortcuts; locked while recording). Rules in `app/triggers.ts`: a
+  time is written only with its clock trigger on (otherwise the logger's stays), a new clock time
+  must be in the future, a clock stop after a clock start; the estimate counts from the clock
+  start. **Overview**: "Starts by" / "Stops by" lines from the triggers (e.g. "Button, clock at
+  …, power-on"; none on → "From computer only") in place of "Start mode"; with `lowBattery` and
+  the flag set, a **Clear** beside the battery (`actions.clearLowBattery`). **Erase**:
+  `components/EraseButton.vue` (button + confirmation with the stored count; disabled and
+  refused while recording), a "Memory" panel on the Device page and a button beside Open CSV on
+  the Data page, where it offers **Download first** when samples are stored (downloads into the
+  page and erases nothing). **Live page**: "Display MIN" / "Display MAX" (and humidity ones on a
+  humidity logger) beside the min / max seen since the page opened. Tests: `triggers.test.ts`
+  and 10 new cases in `pages-xml-demo.test.ts` (one checks the Modbus demo shows none of them);
+  additions only, no C# change.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -176,9 +192,7 @@ Known gaps to keep in mind:
   (`LoggerDeviceRoundTripTests`, `CalibrationThresholdTests`, `FeatureTests` memory full,
   `hal.test.ts` alarms).
 - **From the device-level fake and the web pages step** (for the rest of the UI step):
-  - **XML-only UI is still missing**: no triggers editor on the Recording page (start / stop
-    triggers and times), no erase button, no "clear" for the low-battery flag, no display
-    MIN / MAX on the Live page. The Overview shows no start information on an XML logger.
+  - XML-only UI: done (see Progress); its own gaps are listed under "From the XML-only UI step".
   - The CLI goes through `DeviceConnection` / `MockTransport` for `--mock`; nothing uses the
     fake there yet (an `--mock xml` option would let the CLI be tested in the XML shape).
   - On the XML-like demo, the link test and the diagnostics dump fail with "simulated without a
@@ -203,6 +217,26 @@ Known gaps to keep in mind:
     humidity resolution 0.1) are guesses: replace them from the first dump.
 - The CLI has no partial download option (the HAL now has it); the web diagnostics dump keeps
   its own `ModbusClient` (Modbus-only tool), not `RawAccess`.
+
+- **From the XML-only UI step:**
+  - The triggers editor is locked while recording, like the rest of the form; whether an XML
+    logger takes trigger changes while recording is unknown (Phase 3). There is no "Cancel
+    scheduled start" for a pending clock start trigger: untick Clock on the Recording page.
+  - "Future" for a clock time is this computer's time, as for the Modbus scheduled start, not the
+    logger's clock.
+  - On the XML-like shape the Overview's and Recording page's "since …" while recording come from
+    `LoggingConfig.scheduledStart`, which is the clock trigger's time there (a stand-in), not the
+    recording's start. Fix with the `LoggingConfig` reshape (the recording's start from
+    `listRecordings`, or a field of its own).
+  - The Live page reads `displayMinMax` on every refresh (one more call a second); on the XML
+    line `d` returns both with the live reading, so the XML device can serve both from one read.
+  - Values show at 0.1 (`temp()` / `hum()` in `format.ts`) though the XML-like profile has 0.01 °C:
+    format by the profile's resolution with the XML device (Phase 4).
+  - The erase confirmation gives the stored sample count, not the number of recordings
+    (`listRecordings` may need the whole `f` download on XML). "Download first" on the Data page
+    only loads the samples into the page: they still need Save CSV.
+  - The low-battery flag shows in the status strip too, but Clear is only on the Overview. The UI
+    keeps `LiveReading.battery` for the flag; `LowBattery.read` is unused by the pages.
 
 - Notes on the Data page are keyed by sample index only; with several recordings they need the
   recording too (do it with the download UI step).
@@ -253,9 +287,9 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
 
 1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
    CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅, `LiveReading` ✅, Modbus mock
-   reg 0 and recording ✅, device-level fake ✅, web pages on the common interface ✅. Next, in
-   this order: **the XML-only UI** (triggers, erase, low-battery clear, display MIN / MAX), **the
-   CLI by features and profile** and dropping the Modbus-only members from the common interface,
+   reg 0 and recording ✅, device-level fake ✅, web pages on the common interface ✅, XML-only UI
+   (web) ✅. Next, in this order: **the CLI by features and profile** (perhaps `--mock xml` with
+   the fake) and dropping the Modbus-only members from the common interface,
    then the download UI with save options. The roadmap checkboxes are the list. C# and
    TS together; all existing tests keep passing (a changed test = a deliberate contract change, named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree

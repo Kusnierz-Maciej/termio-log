@@ -123,5 +123,15 @@ export function useLoggerActions() {
     toast('Alarm arrows cleared.', 'success');
   }
 
-  return { confirmReplaceStored, confirmIntervalChange, startNow, stop, cancelSchedule, syncClock, resetAlarms };
+  /** Clear the latched low-battery flag (lowBattery feature). */
+  async function clearLowBattery() {
+    await run((d) => {
+      if (!d.lowBattery) throw new Error('This logger has no low-battery flag to clear.');
+      return d.lowBattery.clear();
+    });
+    await shell.refreshStatus();
+    toast('Low-battery flag cleared.', 'success');
+  }
+
+  return { confirmReplaceStored, confirmIntervalChange, startNow, stop, cancelSchedule, syncClock, resetAlarms, clearLowBattery };
 }

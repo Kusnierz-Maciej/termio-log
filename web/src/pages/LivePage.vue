@@ -2,6 +2,8 @@
 // The live reading (a chart point per measurement the logger makes), a chart of the readings
 // since the page opened, and the alarm thresholds (locked while recording, as in the vendor app).
 // Humidity models show humidity too: in the reading, as a second line, and with its thresholds.
+// A logger whose display keeps a MIN / MAX (displayMinMax feature) shows them beside the min and
+// max seen since the page opened.
 //
 // Chart span: a fixed span (1 min … 6 h) always spans edge to edge and ends now, so with less
 // data the line fills in from the right; Dynamic runs from the first reading to now.
@@ -27,7 +29,7 @@ import { usePage } from '../composables/page';
 import { useSession } from '../composables/session';
 import { storedChoice, storedSwitch } from '../composables/stored';
 import { hum, temp } from '../format';
-import type { LiveReading, Thresholds } from '../hal/models';
+import type { LiveReading, MinMaxValues, Thresholds } from '../hal/models';
 import { formatDuration, formatTime, formatTimeSpan, naiveNow, toNaive } from '../hal/time';
 import { type OverviewOptions, setSeriesShown, setThresholdLines } from '../charts';
 
@@ -44,6 +46,8 @@ let intervalSeconds = 60;
 let countdown: CountdownState | null = null;
 
 const reading = shallowRef<LiveReading | null>(null);
+/** What the logger's display shows as MIN / MAX; null without the feature or before the first read. */
+const display = shallowRef<MinMaxValues | null>(null);
 const seenTemp = shallowRef<Seen>(seenNothing());
 const seenHum = shallowRef<Seen>(seenNothing());
 const seenSince = shallowRef(Date.now());
@@ -246,7 +250,11 @@ async function load() {
  */
 async function poll() {
   const r = await session.readLive();
-  const left = await session.run(async (d) => (d.measurementCountdown ? d.measurementCountdown.secondsToNext(r.isLogging, intervalSeconds) : null));
+  const { left, minMax } = await session.run(async (d) => ({
+    left: d.measurementCountdown ? await d.measurementCountdown.secondsToNext(r.isLogging, intervalSeconds) : null,
+    minMax: d.displayMinMax ? await d.displayMinMax.read() : null,
+  }));
+  display.value = minMax;
   const { state, measuredAt } = nextMeasurement(countdown, left, naiveNow().getTime());
   countdown = state;
   countdownLeft.value = state?.nextAt ?? null;
@@ -317,6 +325,7 @@ const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–'
             <li><strong>Recording:</strong> it measures only when it saves a sample, once per interval.</li>
             <li>The page reads the logger every second; a new point appears only after a new measurement.</li>
             <li><em>Updated</em>: when that reading was measured.<br /><em>Next update</em>: the logger's countdown to the next one.</li>
+            <li><em>Min</em> / <em>Max</em>: seen since this page opened. <em>Display MIN</em> / <em>MAX</em> (some loggers): what the logger's own display shows.</li>
           </ul>
         </template>
         <ReadingDisplay :reading="reading" :thresholds="thresholds" />
@@ -327,6 +336,14 @@ const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–'
           <template v-if="hasHumidity">
             <InfoItem label="Humidity min" mono>{{ seenText(seenHum, hum)[0] }}</InfoItem>
             <InfoItem label="Humidity max" mono>{{ seenText(seenHum, hum)[1] }}</InfoItem>
+          </template>
+          <template v-if="display">
+            <InfoItem label="Display MIN" mono>{{ temp(display.tempMin) }}</InfoItem>
+            <InfoItem label="Display MAX" mono>{{ temp(display.tempMax) }}</InfoItem>
+            <template v-if="display.humMin !== null && display.humMax !== null">
+              <InfoItem label="Humidity display MIN" mono>{{ hum(display.humMin) }}</InfoItem>
+              <InfoItem label="Humidity display MAX" mono>{{ hum(display.humMax) }}</InfoItem>
+            </template>
           </template>
           <InfoItem label="Logged for" mono>{{ loggedFor }}</InfoItem>
           <InfoItem label="Updated" mono>{{ updated === null ? '–' : formatTime(new Date(updated)) }}</InfoItem>

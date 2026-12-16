@@ -1,5 +1,7 @@
 <script setup lang="ts">
-// Everything at a glance plus the everyday actions. Refreshes every second.
+// Everything at a glance plus the everyday actions. Refreshes every second. How a recording
+// starts: the start mode, or on a logger with triggers its start and stop triggers. A latched
+// low-battery flag can be cleared here (lowBattery feature).
 import { BProgress } from 'bootstrap-vue-next';
 import { computed, shallowRef } from 'vue';
 import AlarmStatus from '../components/AlarmStatus.vue';
@@ -15,8 +17,9 @@ import RecordingStatus from '../components/RecordingStatus.vue';
 import { useLoggerActions } from '../composables/actions';
 import { usePage } from '../composables/page';
 import { useSession } from '../composables/session';
+import { startText, stopText } from '../app/triggers';
 import { modeText } from '../format';
-import { type CaptureEstimate, isContinuous, type LoggingConfig, StartMode } from '../hal/models';
+import { type CaptureEstimate, isContinuous, type LoggingConfig, StartMode, type TriggerSetting } from '../hal/models';
 import { formatDateTime, formatDuration, formatTimeSpan, naiveNow } from '../hal/time';
 
 interface Snapshot {
@@ -24,6 +27,8 @@ interface Snapshot {
   stored: number;
   clock: Date;
   estimate: CaptureEstimate;
+  /** The start and stop triggers; null without the triggers feature. */
+  triggers: TriggerSetting | null;
   /** This computer's (naive) time when the clock was read. */
   now: Date;
 }
@@ -38,7 +43,8 @@ async function load() {
     const thresholds = await d.readThresholds();
     const stored = await d.readStoredSampleCount();
     const clock = await d.readClock();
-    return { config, thresholds, stored, clock, estimate: d.estimateCapture(config, stored), now: naiveNow() };
+    const triggers = d.triggers ? await d.triggers.read() : null;
+    return { config, thresholds, stored, clock, estimate: d.estimateCapture(config, stored), triggers, now: naiveNow() };
   });
   shell.thresholds.value = snap.thresholds;
   data.value = snap;
@@ -69,6 +75,11 @@ const mode = computed(() => {
   );
 });
 
+const starts = computed(() => (data.value?.triggers ? startText(data.value.triggers, data.value.now) : '–'));
+const stops = computed(() => (data.value?.triggers ? stopText(data.value.triggers, data.value.now) : '–'));
+/** A latched low-battery flag the logger can clear. */
+const canClearBattery = computed(() => !!features.value?.lowBattery && live.value?.battery.kind === 'lowFlag' && live.value.battery.low);
+
 const fillPercent = computed(() => {
   const d = data.value;
   return d && d.estimate.maxSamples > 0 ? (100 * d.stored) / d.estimate.maxSamples : 0;
@@ -91,7 +102,19 @@ const ends = computed(() => {
         <ReadingDisplay :reading="live" :thresholds="thresholds" />
         <InfoList class="mt-3">
           <InfoItem label="Alarms"><AlarmStatus v-if="live" class="font-monospace" :alarms="live.alarms" /><template v-else>–</template></InfoItem>
-          <InfoItem label="Battery"><BatteryStatus v-if="live" class="font-monospace" :battery="live.battery" /><template v-else>–</template></InfoItem>
+          <InfoItem label="Battery">
+            <BatteryStatus v-if="live" class="font-monospace" :battery="live.battery" /><template v-else>–</template>
+            <BusyButton
+              v-if="canClearBattery"
+              size="sm"
+              variant="outline-secondary"
+              class="ms-2 py-0"
+              title="Clear the logger's low-battery flag, e.g. after a new battery"
+              :action="actions.clearLowBattery"
+              @done="reload"
+              >Clear</BusyButton
+            >
+          </InfoItem>
           <InfoItem label="Clock">
             <ClockStatus v-if="data" class="font-monospace" :text="formatDateTime(data.clock)" :drift-seconds="drift" /><template v-else>–</template>
           </InfoItem>
@@ -105,6 +128,10 @@ const ends = computed(() => {
             <RecordingStatus v-if="data" :recording="data.config.isLogging" :detail="recordingDetail" /><template v-else>–</template>
           </InfoItem>
           <InfoItem v-if="!features || features.startMode" label="Start mode">{{ mode }}</InfoItem>
+          <template v-if="features?.triggers">
+            <InfoItem label="Starts by">{{ starts }}</InfoItem>
+            <InfoItem label="Stops by">{{ stops }}</InfoItem>
+          </template>
           <InfoItem label="Stored">
             <template v-if="data"
               >{{ data.stored.toLocaleString('en') }} of {{ data.estimate.maxSamples.toLocaleString('en') }} samples ({{ fillPercent.toFixed(1) }} %)</template
