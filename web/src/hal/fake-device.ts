@@ -274,27 +274,8 @@ export class FakeLoggerDevice implements CommonLoggerDevice {
     this.name = name;
   }
 
-  /**
-   * XML-like: there is no start mode or memory-full setting, so it reports FromComputer, the clock
-   * trigger's time and Stop (stand-ins until the common interface loses them).
-   */
-  async readLoggingConfig(): Promise<LoggingConfig> {
-    const t = this.triggerSetting;
-    return this.isXml
-      ? {
-          startMode: StartMode.FromComputer,
-          scheduledStart: t.start.clock ? t.startTime : null,
-          intervalSeconds: this.intervalSeconds,
-          memoryFull: MemoryFullPolicy.Stop,
-          isLogging: this.running !== null,
-        }
-      : {
-          startMode: this.mode,
-          scheduledStart: this.mode === StartMode.Scheduled ? this.startTime : null,
-          intervalSeconds: this.intervalSeconds,
-          memoryFull: this.memoryFullPolicy,
-          isLogging: this.running !== null,
-        };
+  async readInterval() {
+    return this.intervalSeconds;
   }
 
   /** Refuses an interval outside the profile's limits (the Modbus device does not check). */
@@ -317,19 +298,16 @@ export class FakeLoggerDevice implements CommonLoggerDevice {
   }
 
   /**
-   * Modbus-like: switches to FromComputer first and returns the mode before, as the Modbus device.
-   * XML-like (`R`): starts whatever the triggers, returns FromComputer (nothing switched); refused
-   * when the memory is full.
+   * Modbus-like: switches to FromComputer first, as the Modbus device. XML-like (`R`): starts
+   * whatever the triggers; refused when the memory is full.
    */
-  async startLoggingNow(): Promise<StartMode> {
-    const previous = this.isXml ? StartMode.FromComputer : this.mode;
+  async startLoggingNow(): Promise<void> {
     if (!this.isXml) this.mode = StartMode.FromComputer;
     if (!this.running) {
       if (this.isXml && this.storedCount >= this.profile.maxSamples)
         throw new RefusedError('The memory is full; erase it before starting.');
       this.begin(this.clock, 'computer');
     }
-    return previous;
   }
 
   async stopLoggingNow() {
@@ -543,10 +521,7 @@ export class FakeLoggerDevice implements CommonLoggerDevice {
 
   private startModeFeature(): StartModeFeature {
     return {
-      read: async () => {
-        const c = await this.readLoggingConfig();
-        return { mode: c.startMode, scheduledStart: c.scheduledStart };
-      },
+      read: async () => ({ mode: this.mode, scheduledStart: this.mode === StartMode.Scheduled ? this.startTime : null }),
       set: (mode, scheduledStart = null) => this.setStart(mode, scheduledStart),
     };
   }

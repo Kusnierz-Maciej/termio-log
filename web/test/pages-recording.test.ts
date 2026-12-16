@@ -4,6 +4,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory } from 'vue-router';
+import { readLoggingConfig } from '../src/hal/settings';
 import App from '../src/App.vue';
 import { activeDialog, dialogClosed } from '../src/composables/notify';
 import { resetSessionForTests, useSession } from '../src/composables/session';
@@ -26,7 +27,7 @@ async function openRecording(): Promise<VueWrapper> {
 const button = (w: VueWrapper, text: string) => w.findAll('button').find((b) => b.text().trim() === text)!;
 const radio = (w: VueWrapper, text: string) => w.findAll('label').find((l) => l.text().trim() === text)!.element.previousElementSibling as HTMLInputElement;
 const minutes = (w: VueWrapper) => w.get<HTMLInputElement>('input[aria-label="Minutes"]');
-const config = () => useSession().session.run((d) => d.readLoggingConfig());
+const config = () => useSession().session.run((d) => readLoggingConfig(d));
 const badge = (w: VueWrapper) => w.get('.nav-link.active').text().includes('modified');
 async function answer(label: string) {
   await vi.waitFor(() => expect(activeDialog.value).not.toBeNull());

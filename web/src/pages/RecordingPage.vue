@@ -33,6 +33,7 @@ import { useSession } from '../composables/session';
 import { plural } from '../format';
 import { type LoggingConfig, MemoryFullPolicy, StartMode, type TriggerSetting } from '../hal/models';
 import { MaxIntervalSeconds } from '../hal/codec';
+import { readLoggingConfig } from '../hal/settings';
 import { formatDateTime, formatDuration, formatTimeSpan, naiveNow, parseNaive, toInputValue } from '../hal/time';
 
 const { session, profile, features } = useSession();
@@ -127,10 +128,10 @@ function pickTriggerShortcut(which: 'startAt' | 'stopAt', s: StartShortcut) {
 
 async function readSettings() {
   return session.run(async (d) => {
-    const config = await d.readLoggingConfig();
+    const config = await readLoggingConfig(d);
     const count = await d.readStoredSampleCount();
     const triggerSetting = d.triggers ? await d.triggers.read() : null;
-    return { config, count, max: d.estimateCapture(config, count).maxSamples, triggerSetting };
+    return { config, count, max: d.profile.maxSamples, triggerSetting };
   });
 }
 
@@ -162,7 +163,7 @@ function revert() {
  * unsaved edits.
  */
 async function refresh() {
-  const { config, count } = await session.run(async (d) => ({ config: await d.readLoggingConfig(), count: await d.readStoredSampleCount() }));
+  const { config, count } = await session.run(async (d) => ({ config: await readLoggingConfig(d), count: await d.readStoredSampleCount() }));
   now.value = naiveNow();
   const c = loaded.value;
   if (c && (config.isLogging !== c.isLogging || config.startMode !== c.startMode) && !dirty.value) return load();

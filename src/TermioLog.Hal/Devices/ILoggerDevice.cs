@@ -30,29 +30,19 @@ public interface ILoggerDevice : IAsyncDisposable
     Task<string> ReadNameAsync(CancellationToken ct = default);
     Task SetNameAsync(string name, CancellationToken ct = default);
 
-    Task<LoggingConfig> ReadLoggingConfigAsync(CancellationToken ct = default);
+    /// <summary>The recording interval (the one a new recording takes).</summary>
+    Task<TimeSpan> ReadIntervalAsync(CancellationToken ct = default);
     Task SetIntervalAsync(TimeSpan interval, CancellationToken ct = default);
-    Task SetStartAsync(StartMode mode, DateTime? scheduledStart = null, CancellationToken ct = default);
-    Task SetMemoryFullPolicyAsync(MemoryFullPolicy policy, CancellationToken ct = default);
     /// <summary>
-    /// Start recording now. The device only honours this in <see cref="StartMode.FromComputer"/>
-    /// mode, so any other mode is switched to FromComputer first. Returns the start mode the
-    /// device was in before, so callers can tell the user when it was changed.
+    /// Start recording now. A logger with a start mode (Modbus) honours this only in
+    /// <see cref="Model.StartMode.FromComputer"/> mode, so it is switched to FromComputer first:
+    /// read <see cref="StartMode"/> before to tell the user when it was changed.
     /// </summary>
-    Task<StartMode> StartLoggingNowAsync(CancellationToken ct = default);
+    Task StartLoggingNowAsync(CancellationToken ct = default);
     Task StopLoggingNowAsync(CancellationToken ct = default);
 
     Task<Thresholds> ReadThresholdsAsync(CancellationToken ct = default);
     Task SetThresholdsAsync(Thresholds thresholds, CancellationToken ct = default);
-
-    Task<Calibration> ReadCalibrationAsync(CancellationToken ct = default);
-    Task SetCalibrationAsync(Calibration calibration, CancellationToken ct = default);
-
-    /// <summary>
-    /// Return the calibration corrections to "not set" (low byte 0xFF, as on an uncalibrated unit).
-    /// Humidity is only touched on humidity models.
-    /// </summary>
-    Task UnsetCalibrationAsync(CancellationToken ct = default);
 
     /// <summary>
     /// Clear the latched ↑/↓ alarm arrows without starting a recording: rewrites reg 0 with its
@@ -73,12 +63,10 @@ public interface ILoggerDevice : IAsyncDisposable
     IAsyncEnumerable<Sample> DownloadAsync(
         IProgress<DownloadProgress>? progress = null, CancellationToken ct = default);
 
-    /// <summary>Pure calculation — estimate the capture window from <see cref="DeviceProfile.MaxSamples"/> × interval. No device I/O.</summary>
-    CaptureEstimate EstimateCapture(LoggingConfig config, int storedSamples);
-
-    // Optional features (Features.cs): null = this logger cannot do it. The start mode, memory
-    // full, calibration and capture estimate members above are what the Modbus features call;
-    // they leave this interface once the CLI and the pages use the features.
+    // Optional features (Features.cs): null = this logger cannot do it. Start mode, memory full,
+    // offset calibration and the capture estimate are reached only through them; the Modbus
+    // device's own methods behind them stay on LoggerDevice. The settings summary for the UI is
+    // LoggerDeviceExtensions.ReadLoggingConfigAsync.
 
     IStartModeFeature? StartMode { get; }
     ITriggerFeature? Triggers { get; }

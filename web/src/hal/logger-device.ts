@@ -195,6 +195,10 @@ export class LoggerDevice implements CommonLoggerDevice {
     };
   }
 
+  async readInterval(): Promise<number> {
+    return C.decodeInterval(await this.modbus.readHoldingRegisters(Reg.Interval, 2));
+  }
+
   async setInterval(seconds: number): Promise<void> {
     await this.modbus.writeMultipleRegisters(Reg.Interval, C.encodeInterval(seconds));
   }
@@ -210,12 +214,14 @@ export class LoggerDevice implements CommonLoggerDevice {
     await this.modbus.writeSingleRegister(Reg.WrapAround, policy);
   }
 
-  /** Start recording now, switching to FromComputer first if needed. Returns the previous mode. */
-  async startLoggingNow(): Promise<StartMode> {
+  /**
+   * Start recording now, switching to FromComputer first if needed (the logger honours the start
+   * command only in that mode). Read startMode first to tell the user when it was switched.
+   */
+  async startLoggingNow(): Promise<void> {
     const previous = (await this.readLoggingConfig()).startMode;
     if (previous !== StartMode.FromComputer) await this.setStart(StartMode.FromComputer);
     await this.modbus.writeSingleRegister(Reg.Logging, 1);
-    return previous;
   }
 
   async stopLoggingNow(): Promise<void> {

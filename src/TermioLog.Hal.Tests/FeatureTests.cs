@@ -82,7 +82,7 @@ public class FeatureTests
     {
         var (d, _) = await Connect(0x0210);
         var config = new LoggingConfig(StartMode.Scheduled, Start, Interval, MemoryFullPolicy.Stop, false);
-        Assert.Equal(d.EstimateCapture(config, 100), d.CaptureEstimate!.Estimate(config, 100));
+        Assert.Equal(((LoggerDevice)d).EstimateCapture(config, 100), d.CaptureEstimate!.Estimate(config, 100));
     }
 
     [Fact]

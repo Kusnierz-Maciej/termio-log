@@ -238,7 +238,7 @@ interface DeviceProfile {   // web/src/hal/models.ts; C#: Model/DeviceProfile.cs
 
 Modbus builds it with `ModbusProfile.For(deviceType, hasHumidity)` (TS `modbusProfile`), from
 `Info`: like `Info`, it is a default before connect rather than an error, so pure calls such as
-`EstimateCapture` keep working on an unconnected device.
+`CaptureEstimate.Estimate` keep working on an unconnected device.
 
 Humidity is profile data, not a feature: it changes many places at once (columns, thresholds,
 charts, CSV).

@@ -3,6 +3,7 @@
 // (Modbus-like as the Modbus mock, XML-like as docs/xml-protocol.md describes).
 import { describe, expect, it } from 'vitest';
 import type { CommonLoggerDevice } from '../src/hal/device';
+import { readLoggingConfig } from '../src/hal/settings';
 import { FakeLoggerDevice, type FakeShape, xmlLikeProfile } from '../src/hal/fake-device';
 import { RefusedError, modbusProfile } from '../src/hal/logger-device';
 import { MemoryFullPolicy, type Sample, StartMode } from '../src/hal/models';
@@ -67,7 +68,7 @@ describe('fake device: shapes', () => {
     await d.setClock(T0);
     expect(await d.readName()).toBe('Fridge');
     expect(d.info.name).toBe('Fridge');
-    expect((await d.readLoggingConfig()).intervalSeconds).toBe(30);
+    expect(await d.readInterval()).toBe(30);
     expect(await d.readThresholds()).toEqual({ tempMin: 2, tempMax: 8, humMin: 30, humMax: 60 }); // null humidity kept
     expect(await d.readClock()).toEqual(T0);
 
@@ -94,7 +95,7 @@ describe('fake device: shapes', () => {
   it('the capture estimate uses the profile capacity in both shapes', async () => {
     for (const shape of ['modbusLike', 'xmlLike'] as const) {
       const d = await connect(shape);
-      const e = d.captureEstimate!.estimate(await d.readLoggingConfig(), 100);
+      const e = d.captureEstimate!.estimate(await readLoggingConfig(d), 100);
       expect([e.maxSamples, e.remainingSamples]).toEqual([d.profile.maxSamples, d.profile.maxSamples - 100]);
     }
   });
@@ -105,10 +106,10 @@ describe('fake device: Modbus-like recording (as the Modbus mock)', () => {
     const d = await connect('modbusLike');
     await d.setClock(T0);
     d.measure = minutesSinceT0;
-    expect(await d.startLoggingNow()).toBe(StartMode.Button);
+    await d.startLoggingNow();
     d.advanceTo(at(2.5));
 
-    const config = await d.readLoggingConfig();
+    const config = await readLoggingConfig(d);
     expect([config.startMode, config.isLogging]).toEqual([StartMode.FromComputer, true]);
     expect(await d.listRecordings()).toEqual([
       {
@@ -218,7 +219,7 @@ describe('fake device: XML-like recording (docs/xml-protocol.md, not seen on har
     const d = await connect('xmlLike', true);
     await d.setClock(T0);
     d.measure = (t) => [(t.getTime() - T0.getTime()) / 60_000, 50];
-    expect(await d.startLoggingNow()).toBe(StartMode.FromComputer);
+    await d.startLoggingNow();
     d.advanceTo(at(2));
     await d.stopLoggingNow();
     await d.setInterval(300);
@@ -248,7 +249,8 @@ describe('fake device: XML-like recording (docs/xml-protocol.md, not seen on har
     const [rec] = await d.listRecordings();
     expect([rec.start, rec.startedBy, rec.stoppedBy, rec.sampleCount]).toEqual([at(10), 'clock', 'clock', 4]);
     expect((await d.readLive()).isLogging).toBe(false);
-    expect((await d.readLoggingConfig()).scheduledStart).toEqual(at(10));
+    // The settings summary has no start time without a start mode (the clock trigger is in triggers).
+    expect((await readLoggingConfig(d)).scheduledStart).toBeNull();
   });
 
   it('a clock trigger needs its time', async () => {

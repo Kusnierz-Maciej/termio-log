@@ -19,7 +19,7 @@ public class MockDeviceTests
         await foreach (var s in device.DownloadAsync())
             Assert.InRange(s.Humidity!.Value, 50f, 60f);
         // Humidity models hold 16000 samples (TERMIOPLUS datasheet).
-        Assert.Equal(16000, device.EstimateCapture(await device.ReadLoggingConfigAsync(), 40).MaxSamples);
+        Assert.Equal(16000, device.CaptureEstimate!.Estimate(await device.ReadLoggingConfigAsync(), 40).MaxSamples);
     }
 
     [Fact]

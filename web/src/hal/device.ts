@@ -1,23 +1,13 @@
 // The common device interface, mirroring TermioLog.Hal/Devices/ILoggerDevice.cs: what the pages
 // may call on any logger. Implemented by LoggerDevice (Modbus) and FakeLoggerDevice (both shapes,
-// no protocol). Modbus-only extras (readRegisters, readStateWord, readDownloadPlan,
-// readSecondsToNextMeasurement, the range argument of download) stay on LoggerDevice.
+// no protocol). Modbus-only extras (readLoggingConfig, setStart, setMemoryFullPolicy, the
+// calibration and capture-estimate methods behind the features, readRegisters, readStateWord,
+// readDownloadPlan, the range argument of download) stay on LoggerDevice; the pages reach start
+// mode, memory full, calibration and the estimate through the features, and the settings summary
+// through readLoggingConfig(d) in settings.ts.
 
 import type { LoggerFeatures } from './features';
-import type {
-  Calibration,
-  CaptureEstimate,
-  DeviceInfo,
-  DeviceProfile,
-  DownloadProgress,
-  LiveReading,
-  LoggingConfig,
-  MemoryFullPolicy,
-  Recording,
-  Sample,
-  StartMode,
-  Thresholds,
-} from './models';
+import type { DeviceInfo, DeviceProfile, DownloadProgress, LiveReading, Recording, Sample, Thresholds } from './models';
 
 export interface CommonLoggerDevice extends LoggerFeatures {
   /** Throws before connect. */
@@ -33,19 +23,15 @@ export interface CommonLoggerDevice extends LoggerFeatures {
   readName(): Promise<string>;
   setName(name: string): Promise<void>;
 
-  readLoggingConfig(): Promise<LoggingConfig>;
+  /** The recording interval in seconds (the one a new recording takes). */
+  readInterval(): Promise<number>;
   setInterval(seconds: number): Promise<void>;
-  setStart(mode: StartMode, scheduledStart?: Date | null): Promise<void>;
-  setMemoryFullPolicy(policy: MemoryFullPolicy): Promise<void>;
-  /** Start recording now; returns the start mode before (Modbus switches to FromComputer first). */
-  startLoggingNow(): Promise<StartMode>;
+  /** Start recording now (a logger with a start mode is switched to From computer first). */
+  startLoggingNow(): Promise<void>;
   stopLoggingNow(): Promise<void>;
 
   readThresholds(): Promise<Thresholds>;
   setThresholds(t: Thresholds): Promise<void>;
-  readCalibration(): Promise<Calibration>;
-  setCalibration(c: Calibration): Promise<void>;
-  unsetCalibration(): Promise<void>;
   resetAlarms(): Promise<void>;
 
   readStoredSampleCount(): Promise<number>;
@@ -53,6 +39,4 @@ export interface CommonLoggerDevice extends LoggerFeatures {
   listRecordings(): Promise<Recording[]>;
   /** All stored samples, streamed. */
   download(onProgress?: (p: DownloadProgress) => void, signal?: AbortSignal): AsyncGenerator<Sample>;
-  /** Pure calculation, from the profile's capacity. */
-  estimateCapture(config: LoggingConfig, storedSamples: number): CaptureEstimate;
 }

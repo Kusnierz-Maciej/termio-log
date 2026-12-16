@@ -38,8 +38,10 @@ internal static class LogCommand
         if (!await ConfirmReplaceStoredAsync(device, "This starts a new recording", yes, ct))
             return;
 
-        var previous = await device.StartLoggingNowAsync(ct);
-        if (device.StartMode is not null && previous != StartMode.FromComputer)
+        // A logger with a start mode is switched to FromComputer to start: say so when it was another.
+        StartMode? previous = device.StartMode is { } mode ? (await mode.ReadAsync(ct)).Mode : null;
+        await device.StartLoggingNowAsync(ct);
+        if (previous is not null && previous != StartMode.FromComputer)
             Ui.Warn($"Start mode was {previous}; switched to FromComputer so recording can start now.");
 
         // The device sets its logging bit a moment after the command; poll briefly.

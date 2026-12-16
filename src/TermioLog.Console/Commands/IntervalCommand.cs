@@ -12,7 +12,7 @@ internal static class IntervalCommand
 
         var get = new Command("get", "Read the logging interval.");
         get.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
-            System.Console.WriteLine((await device.ReadLoggingConfigAsync(ct)).Interval)));
+            System.Console.WriteLine(await device.ReadIntervalAsync(ct))));
 
         var value = new Argument<string>("duration") { Description = "Interval, e.g. 00:05:00 or 1.00:00:00." };
         var set = new Command("set", "Set the logging interval.") { value };

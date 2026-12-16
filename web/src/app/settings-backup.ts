@@ -3,6 +3,7 @@
 // changed. What a logger lacks (start mode, calibration, registers) is left out.
 
 import { modeText } from '../format';
+import { readLoggingConfig } from '../hal/settings';
 import type { CommonLoggerDevice } from '../hal/device';
 import type { RegisterAccess } from '../hal/features';
 import { Reg } from '../hal/reg';
@@ -17,7 +18,7 @@ async function rawBlock(r: RegisterAccess, start: number, count: number): Promis
 export async function readSettingsBackup(d: CommonLoggerDevice) {
   const regs = d.rawAccess?.kind === 'registers' ? d.rawAccess : null;
   const registers = regs && { from0: await rawBlock(regs, 0, 29), from256: await rawBlock(regs, Reg.Name, 90) };
-  const config = await d.readLoggingConfig();
+  const config = await readLoggingConfig(d);
   return {
     savedAt: new Date().toISOString(),
     info: {

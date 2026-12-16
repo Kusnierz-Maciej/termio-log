@@ -1,4 +1,5 @@
 using System.CommandLine;
+using TermioLog.Hal.Devices;
 
 namespace TermioLog.Console.Commands;
 

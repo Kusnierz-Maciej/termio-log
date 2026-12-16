@@ -37,7 +37,7 @@ async function openService(demo = true): Promise<VueWrapper> {
 const input = (w: VueWrapper, id: string) => w.get<HTMLInputElement>(`#${id}`);
 const button = (w: VueWrapper, text: string) => w.findAll('button').find((b) => b.text().trim().startsWith(text))!;
 const badge = (w: VueWrapper) => w.get('.nav-link.active').text().includes('modified');
-const calibration = () => useSession().session.run((d) => d.readCalibration());
+const calibration = () => useSession().session.run((d) => d.offsetCalibration!.read());
 async function answer(label: string) {
   await vi.waitFor(() => expect(activeDialog.value).not.toBeNull());
   const i = activeDialog.value!.buttons.findIndex((b) => b.label === label);

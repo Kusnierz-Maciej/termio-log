@@ -66,14 +66,13 @@ public class LoggerDeviceRoundTripTests
     }
 
     [Fact]
-    public async Task Start_now_switches_to_FromComputer_and_reports_previous_mode()
+    public async Task Start_now_switches_to_FromComputer()
     {
         var (device, mock) = NewDevice();
         mock[Registers.Reg.State] = 0x0600;   // Button mode: the device would ignore reg 82
 
-        var previous = await device.StartLoggingNowAsync();
+        await device.StartLoggingNowAsync();
 
-        Assert.Equal(StartMode.Button, previous);
         Assert.Equal(1, mock[Registers.Reg.StartModeBit0]);
         Assert.Equal(0, mock[Registers.Reg.StartModeBit1]);
         Assert.Equal(1, mock[Registers.Reg.Logging]);

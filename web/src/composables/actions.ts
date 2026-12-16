@@ -4,6 +4,7 @@
 
 import { useRouter } from 'vue-router';
 import type { CommonLoggerDevice } from '../hal/device';
+import { readLoggingConfig } from '../hal/settings';
 import { modeText, plural } from '../format';
 import { type LoggingConfig, type StartMode, StartMode as Mode } from '../hal/models';
 import { naiveNow } from '../hal/time';
@@ -67,13 +68,18 @@ export function useLoggerActions() {
   /** Start recording now (switching to From computer if needed). False if not started. */
   async function startNow(): Promise<boolean> {
     if (!(await confirmReplaceStored('Starting a new recording'))) return false;
-    const previous: StartMode = await run((d) => d.startLoggingNow());
+    // A logger with a start mode is switched to From computer to start: say so when it was another.
+    const previous: StartMode | null = await run(async (d) => {
+      const mode = d.startMode ? (await d.startMode.read()).mode : null;
+      await d.startLoggingNow();
+      return mode;
+    });
     let started = false;
     for (let i = 0; i < 6 && !started; i++) {
       await sleep(500);
-      started = (await run((d) => d.readLoggingConfig())).isLogging;
+      started = (await run((d) => d.readLive())).isLogging;
     }
-    const mode = previous === Mode.FromComputer ? '' : `\n\nStart mode switched from ${modeText(previous)} to From computer.`;
+    const mode = previous === null || previous === Mode.FromComputer ? '' : `\n\nStart mode switched from ${modeText(previous)} to From computer.`;
     await info(
       'Start now',
       started ? `Recording started.${mode}` : `The logger did not report recording after 3 s. Check again in a moment.${mode}`,
@@ -89,10 +95,10 @@ export function useLoggerActions() {
   async function stop() {
     await run((d) => d.stopLoggingNow());
     // The logger clears its recording flag a moment later; wait for it, as Start now does.
-    let config = await run((d) => d.readLoggingConfig());
+    let config = await run((d) => readLoggingConfig(d));
     for (let i = 0; i < 6 && config.isLogging; i++) {
       await sleep(500);
-      config = await run((d) => d.readLoggingConfig());
+      config = await run((d) => readLoggingConfig(d));
     }
     const stopped = !config.isLogging;
     const switched = stopped && !!session.features?.startMode && config.startMode !== Mode.Button;

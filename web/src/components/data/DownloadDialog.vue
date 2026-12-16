@@ -114,7 +114,7 @@ async function download(range?: SampleRange): Promise<LoadedSamples | null> {
       };
       const stream = range ? d.partialDownload!.download(range, onProgress, signal) : d.download(onProgress, signal);
       for await (const s of stream) samples.push(s);
-      const config = await d.readLoggingConfig();
+      const intervalSeconds = await d.readInterval();
       const info = d.info;
       return {
         samples,
@@ -124,7 +124,7 @@ async function download(range?: SampleRange): Promise<LoadedSamples | null> {
           serialNumber: info.serialNumber,
           firmwareVersion: info.firmwareVersion,
           start: samples[0]?.timestamp ?? null,
-          intervalSeconds: config.intervalSeconds,
+          intervalSeconds,
           hasHumidity: info.hasHumidity,
         },
         // Not the thresholds: the logger only has the current ones, not those of the recording.

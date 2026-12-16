@@ -244,17 +244,7 @@ public sealed class FakeLoggerDevice : ILoggerDevice
         return Task.CompletedTask;
     }
 
-    /// <summary>
-    /// XML-like: there is no start mode or memory-full setting, so it reports From computer, the
-    /// clock trigger's time and Stop (stand-ins until the common interface loses them).
-    /// </summary>
-    public Task<LoggingConfig> ReadLoggingConfigAsync(CancellationToken ct = default) => Task.FromResult(IsXml
-        ? new LoggingConfig(Model.StartMode.FromComputer,
-            _triggers.Start.HasFlag(StartTriggers.Clock) ? _triggers.StartTime : null,
-            _interval, MemoryFullPolicy.Stop, _running is not null)
-        : new LoggingConfig(_startMode,
-            _startMode == Model.StartMode.Scheduled ? _startTime : null,
-            _interval, _memoryFull, _running is not null));
+    public Task<TimeSpan> ReadIntervalAsync(CancellationToken ct = default) => Task.FromResult(_interval);
 
     /// <summary>Refuses an interval outside the profile's limits (the Modbus device does not check).</summary>
     public Task SetIntervalAsync(TimeSpan interval, CancellationToken ct = default)
@@ -282,13 +272,11 @@ public sealed class FakeLoggerDevice : ILoggerDevice
     }
 
     /// <summary>
-    /// Modbus-like: switches to From computer first and returns the mode before, as the Modbus
-    /// device does. XML-like (<c>R</c>): starts whatever the triggers, returns From computer
-    /// (nothing switched); refused when the memory is full.
+    /// Modbus-like: switches to From computer first, as the Modbus device does. XML-like
+    /// (<c>R</c>): starts whatever the triggers; refused when the memory is full.
     /// </summary>
-    public Task<StartMode> StartLoggingNowAsync(CancellationToken ct = default)
+    public Task StartLoggingNowAsync(CancellationToken ct = default)
     {
-        var previous = IsXml ? Model.StartMode.FromComputer : _startMode;
         if (!IsXml) _startMode = Model.StartMode.FromComputer;
         if (_running is null)
         {
@@ -296,7 +284,7 @@ public sealed class FakeLoggerDevice : ILoggerDevice
                 throw new InvalidOperationException("The memory is full; erase it before starting.");
             Begin(_clock, RecordingEvent.Computer);
         }
-        return Task.FromResult(previous);
+        return Task.CompletedTask;
     }
 
     public Task StopLoggingNowAsync(CancellationToken ct = default)
@@ -525,11 +513,8 @@ public sealed class FakeLoggerDevice : ILoggerDevice
 
     private sealed class StartModeFeature(FakeLoggerDevice d) : IStartModeFeature
     {
-        public async Task<StartSetting> ReadAsync(CancellationToken ct = default)
-        {
-            var c = await d.ReadLoggingConfigAsync(ct).ConfigureAwait(false);
-            return new StartSetting(c.StartMode, c.ScheduledStart);
-        }
+        public Task<StartSetting> ReadAsync(CancellationToken ct = default) => Task.FromResult(
+            new StartSetting(d._startMode, d._startMode == Model.StartMode.Scheduled ? d._startTime : null));
 
         public Task SetAsync(Model.StartMode mode, DateTime? scheduledStart = null, CancellationToken ct = default)
             => d.SetStartAsync(mode, scheduledStart, ct);

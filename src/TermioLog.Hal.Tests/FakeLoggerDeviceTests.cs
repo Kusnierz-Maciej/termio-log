@@ -137,7 +137,7 @@ public class FakeLoggerDeviceTests
         await d.SetClockAsync(T0);
         d.Measure = t => ((float)(t - T0).TotalMinutes, null);
 
-        Assert.Equal(StartMode.Button, await d.StartLoggingNowAsync());
+        await d.StartLoggingNowAsync();
         d.AdvanceTo(T0.AddMinutes(2.5));
 
         var config = await d.ReadLoggingConfigAsync();
@@ -269,7 +269,7 @@ public class FakeLoggerDeviceTests
         await d.SetClockAsync(T0);
         d.Measure = t => ((float)(t - T0).TotalMinutes, 50f);
 
-        Assert.Equal(StartMode.FromComputer, await d.StartLoggingNowAsync());
+        await d.StartLoggingNowAsync();
         d.AdvanceTo(T0.AddMinutes(2));
         await d.StopLoggingNowAsync();
 
@@ -306,7 +306,8 @@ public class FakeLoggerDeviceTests
         Assert.Equal((T0.AddMinutes(10), RecordingEvent.Clock, RecordingEvent.Clock, 4),
             (rec.Start, rec.StartedBy, rec.StoppedBy, rec.SampleCount));
         Assert.False((await d.ReadLiveAsync()).IsLogging);
-        Assert.Equal(T0.AddMinutes(10), (await d.ReadLoggingConfigAsync()).ScheduledStart);
+        // The settings summary has no start time without a start mode (the clock trigger is in Triggers).
+        Assert.Null((await d.ReadLoggingConfigAsync()).ScheduledStart);
     }
 
     [Fact]

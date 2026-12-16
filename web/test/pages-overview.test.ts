@@ -3,6 +3,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, type Router } from 'vue-router';
+import { readLoggingConfig } from '../src/hal/settings';
 import App from '../src/App.vue';
 import { activeDialog, dialogClosed } from '../src/composables/notify';
 import { resetSessionForTests, useSession } from '../src/composables/session';
@@ -60,7 +61,7 @@ describe('Overview', () => {
     await button(w, 'Start now')!.trigger('click');
     await answer('Download first');
     await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('data'));
-    const config = await useSession().session.run((d) => d.readLoggingConfig());
+    const config = await useSession().session.run((d) => readLoggingConfig(d));
     expect(config.isLogging).toBe(false);
   });
 

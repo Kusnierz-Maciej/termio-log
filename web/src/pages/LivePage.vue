@@ -30,6 +30,7 @@ import { useSession } from '../composables/session';
 import { storedChoice, storedSwitch } from '../composables/stored';
 import { hum, temp } from '../format';
 import type { LiveReading, MinMaxValues, Thresholds } from '../hal/models';
+import { readLoggingConfig } from '../hal/settings';
 import { formatDuration, formatTime, formatTimeSpan, naiveNow, toNaive } from '../hal/time';
 import { type OverviewOptions, setSeriesShown, setThresholdLines } from '../charts';
 
@@ -231,7 +232,7 @@ function openInData() {
 async function load() {
   const r = await session.run(async (d) => ({
     thresholds: await d.readThresholds(),
-    config: await d.readLoggingConfig(),
+    config: await readLoggingConfig(d),
     hasHum: d.info.hasHumidity,
   }));
   thresholds.value = r.thresholds;

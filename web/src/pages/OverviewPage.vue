@@ -20,13 +20,17 @@ import { useSession } from '../composables/session';
 import { startText, stopText } from '../app/triggers';
 import { modeText } from '../format';
 import { type CaptureEstimate, isContinuous, type LoggingConfig, StartMode, type TriggerSetting } from '../hal/models';
+import { readLoggingConfig } from '../hal/settings';
 import { formatDateTime, formatDuration, formatTimeSpan, naiveNow } from '../hal/time';
 
 interface Snapshot {
   config: LoggingConfig;
   stored: number;
   clock: Date;
-  estimate: CaptureEstimate;
+  /** Null on a logger that cannot estimate (no captureEstimate feature). */
+  estimate: CaptureEstimate | null;
+  /** The memory's capacity, from the profile. */
+  maxSamples: number;
   /** The start and stop triggers; null without the triggers feature. */
   triggers: TriggerSetting | null;
   /** This computer's (naive) time when the clock was read. */
@@ -39,12 +43,12 @@ const data = shallowRef<Snapshot | null>(null);
 async function load() {
   await session.readLive();
   const snap = await session.run(async (d) => {
-    const config = await d.readLoggingConfig();
+    const config = await readLoggingConfig(d);
     const thresholds = await d.readThresholds();
     const stored = await d.readStoredSampleCount();
     const clock = await d.readClock();
     const triggers = d.triggers ? await d.triggers.read() : null;
-    return { config, thresholds, stored, clock, estimate: d.estimateCapture(config, stored), triggers, now: naiveNow() };
+    return { config, thresholds, stored, clock, estimate: d.captureEstimate ? d.captureEstimate.estimate(config, stored) : null, maxSamples: d.profile.maxSamples, triggers, now: naiveNow() };
   });
   shell.thresholds.value = snap.thresholds;
   data.value = snap;
@@ -82,12 +86,12 @@ const canClearBattery = computed(() => !!features.value?.lowBattery && live.valu
 
 const fillPercent = computed(() => {
   const d = data.value;
-  return d && d.estimate.maxSamples > 0 ? (100 * d.stored) / d.estimate.maxSamples : 0;
+  return d && d.maxSamples > 0 ? (100 * d.stored) / d.maxSamples : 0;
 });
 
 const ends = computed(() => {
   const d = data.value;
-  if (!d) return '–';
+  if (!d?.estimate) return '–';
   const e = d.estimate;
   if (isContinuous(e)) return 'overwrites the oldest samples';
   if (d.config.isLogging && e.estimatedEnd) return `stops around ${formatDateTime(e.estimatedEnd, false)}`;
@@ -134,7 +138,7 @@ const ends = computed(() => {
           </template>
           <InfoItem label="Stored">
             <template v-if="data"
-              >{{ data.stored.toLocaleString('en') }} of {{ data.estimate.maxSamples.toLocaleString('en') }} samples ({{ fillPercent.toFixed(1) }} %)</template
+              >{{ data.stored.toLocaleString('en') }} of {{ data.maxSamples.toLocaleString('en') }} samples ({{ fillPercent.toFixed(1) }} %)</template
             >
             <template v-else>–</template>
           </InfoItem>

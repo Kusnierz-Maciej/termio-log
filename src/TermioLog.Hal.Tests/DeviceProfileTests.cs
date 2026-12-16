@@ -60,7 +60,7 @@ public class DeviceProfileTests
     {
         var device = await Connect(0x0210);
         var config = new LoggingConfig(StartMode.Button, null, TimeSpan.FromMinutes(1), MemoryFullPolicy.Stop, false);
-        Assert.Equal(device.Profile.MaxSamples, device.EstimateCapture(config, 0).MaxSamples);
+        Assert.Equal(device.Profile.MaxSamples, device.CaptureEstimate!.Estimate(config, 0).MaxSamples);
     }
 
     [Theory]

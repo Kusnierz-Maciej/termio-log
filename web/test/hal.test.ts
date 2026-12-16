@@ -148,10 +148,10 @@ describe('device', () => {
     expect(c.memoryFull).toBe(MemoryFullPolicy.Overwrite);
   });
 
-  it('start now switches to FromComputer, writes reg 82 and reports the previous mode', async () => {
+  it('start now switches to FromComputer and writes reg 82', async () => {
     const mock = mockUnit(); // reg 0 = 0: button mode
     const d = await connect(mock);
-    expect(await d.startLoggingNow()).toBe(StartMode.Button);
+    await d.startLoggingNow();
     expect(mock.registers[Reg.StartModeBit0]).toBe(1);
     expect(mock.registers[Reg.Logging]).toBe(1);
     await d.stopLoggingNow();

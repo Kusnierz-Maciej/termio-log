@@ -74,6 +74,9 @@ public partial class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         return new LoggingConfig(mode, scheduled, interval, policy, logging);
     }, ct);
 
+    public virtual Task<TimeSpan> ReadIntervalAsync(CancellationToken ct = default) => Task.Run(() =>
+        DecodeInterval(Modbus.ReadHoldingRegisters(Reg.Interval, 2)), ct);
+
     public virtual Task SetIntervalAsync(TimeSpan interval, CancellationToken ct = default) => Task.Run(() =>
     {
         uint raw = (uint)interval.TotalSeconds << 8;
@@ -93,13 +96,12 @@ public partial class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     public virtual Task SetMemoryFullPolicyAsync(MemoryFullPolicy policy, CancellationToken ct = default)
         => Task.Run(() => Modbus.WriteSingleRegister(Reg.WrapAround, (ushort)policy), ct);
 
-    public virtual async Task<StartMode> StartLoggingNowAsync(CancellationToken ct = default)
+    public virtual async Task StartLoggingNowAsync(CancellationToken ct = default)
     {
         var previous = (await ReadLoggingConfigAsync(ct).ConfigureAwait(false)).StartMode;
         if (previous != Model.StartMode.FromComputer)
             await SetStartAsync(Model.StartMode.FromComputer, ct: ct).ConfigureAwait(false);
         await Task.Run(() => Modbus.WriteSingleRegister(Reg.Logging, 1), ct).ConfigureAwait(false);
-        return previous;
     }
 
     public virtual Task StopLoggingNowAsync(CancellationToken ct = default)

@@ -204,7 +204,7 @@ web app) together, on its own branch.
       gets them with the next step).
 - [x] CLI shows or refuses by feature and profile (with `triggers`, `erase`, `battery clear`,
       display MIN / MAX in `live`, and `--mock-xml`).
-- [ ] Drop the Modbus-only members from the common interface (`ReadIntervalAsync` instead of
+- [x] Drop the Modbus-only members from the common interface (`ReadIntervalAsync` instead of
       `LoggingConfig`, as planned).
 - [ ] Download UI: after download, one chart per recording with trimming and a tag; save toggle
       single / multi file (`hal-split.md`, decisions).

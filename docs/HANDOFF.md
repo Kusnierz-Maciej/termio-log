@@ -156,7 +156,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 209, web 309, 
   hidden `--mock-xml` (`DeviceSource.MockXml`, `DeviceConnection.CreateXmlMock`: the fake seeded
   as the web demo; `test` refuses it). Docs: `cli.md`. Tests: `ProfileChecksTests`, a
   `MockDeviceTests` case; additions only, the Modbus mock commands behave as before.
-- **Demo dialog** (this commit, web): the top bar's and the connect panel's **Demo** open a
+- `a58dc1c` **Demo dialog** (web): the top bar's and the connect panel's **Demo** open a
   dialog to choose the logger family (Modbus line / XML line, each with a line of what it has)
   and the sensors (temperature only / temperature & humidity); the choice is kept
   (`termiolog.demoLine`, `termiolog.demoSensors`). New model **`xml-hum`** (`createXmlDemo(true)`:
@@ -166,6 +166,24 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 209, web 309, 
   Start demo in the dialog (the defaults: Modbus, temperature & humidity); two new tests for the
   choice and the XML humidity model. README updated. Checked in tests (happy-dom), not yet looked
   at in a browser.
+- **Modbus-only members off the common interface** (this commit, C# and TS): `ILoggerDevice` /
+  `CommonLoggerDevice` lose `ReadLoggingConfigAsync`, `SetStartAsync`, `SetMemoryFullPolicyAsync`,
+  `Read/Set/UnsetCalibrationAsync` and `EstimateCapture` (reached through `StartMode`,
+  `MemoryFull`, `OffsetCalibration`, `CaptureEstimate`), and gain `ReadIntervalAsync` /
+  `readInterval()`. `StartLoggingNowAsync` returns nothing: the CLI and `actions.startNow` read
+  the start mode first to say it was switched. `LoggerDevice` (and the fake) keep the methods as
+  their own members (the features and the diagnostics use them). The settings summary for the
+  UI is one helper from the common members and features: C# `LoggerDeviceExtensions.
+  ReadLoggingConfigAsync` (extension), TS `readLoggingConfig(d)` in `hal/settings.ts`; the Modbus
+  device reads it in one go as before (the pages poll it), others compose it: interval,
+  recording state from the live reading, start mode and memory full where the logger has them
+  (else From computer, no start time, Stop). The fake's XML stand-ins are gone, so on the
+  XML-like shape the Overview and Recording page no longer show the clock trigger's time as
+  "since". The Overview's capacity comes from the profile, its "Memory full" line from the
+  feature. Contract changes (tests): start now no longer returns the previous mode
+  (`hal.test.ts`, `LoggerDeviceRoundTripTests`, both fake test files), the XML-like summary has no
+  start time (`fake-device.test.ts`, `FakeLoggerDeviceTests`), and tests that called the removed
+  members go through the features or the helper (same values).
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -177,15 +195,10 @@ Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
 Known gaps to keep in mind:
 
-- **Next: drop the Modbus-only members** from `ILoggerDevice` / `CommonLoggerDevice`: nothing in
-  the CLI calls `SetStartAsync`, `SetMemoryFullPolicyAsync`, `Read/Set/UnsetCalibrationAsync` or
-  `EstimateCapture` any more (the web pages neither); the HAL tests still do and move to the
-  features (a contract change). `ReadLoggingConfigAsync` is still used by `interval get`,
-  `capacity` and the pages: replace it with `ReadIntervalAsync` as planned.
-- **Modbus-only shapes still on the common interface:** `StartLoggingNowAsync` returns the
-  previous `StartMode`, and `ReadLoggingConfigAsync` returns `LoggingConfig` with start mode,
-  scheduled start and memory-full policy. An XML device has none of these: decide with the UI
-  step (e.g. `ReadIntervalAsync` as in the plan, the rest through the features).
+- **`LoggingConfig` is still the pages' settings shape** (through the helper above), with a
+  start mode that only Modbus has; the Recording form and `recording-form.ts` build on it. Fine
+  for now; if the XML device needs more (e.g. the running recording's start for "since"), give
+  the summary a field of its own rather than a stand-in.
 - **XML feature members** are defined from `xml-protocol.md` and implemented only by the fake:
   check them against the real tree in Phase 3 (whether triggers can change while recording,
   whether a start clears the arrows, LogSoft's stop writing `devon = f` before `S`, whether the
@@ -229,11 +242,9 @@ Known gaps to keep in mind:
     `Profile.NameMaxBytes` and an interval outside the profile (the Modbus HAL truncates the
     name and does not check the interval). The UI step should check both by profile, so the
     two behave the same for the user.
-  - On the XML-like shape the Modbus-only members of the common interface are stand-ins:
-    `ReadLoggingConfigAsync` reports From computer, the clock trigger's time and Stop;
-    `StartLoggingNowAsync` returns From computer (so no "mode changed" message);
-    `SetStartAsync`, `SetMemoryFullPolicyAsync` and calibration throw (C#
-    `NotSupportedException`, TS `Error`). Reshape with the UI step, as noted above.
+  - The fake's own Modbus members (`SetStartAsync`, `SetMemoryFullPolicyAsync`, calibration)
+    still throw on the XML-like shape (C# `NotSupportedException`, TS `Error`); they are no longer
+    on the common interface, so only tests reach them.
   - `DeviceInfo` is Modbus-shaped (`DeviceType`, `FirmwareVersion`, `HardwareRevision`,
     `Model` from the device type): the XML-like fake reports type 0, so `Model` is "0000".
     Decide what the Device page and the CLI `info` show for an XML logger.
@@ -241,8 +252,8 @@ Known gaps to keep in mind:
     humidity resolution 0.1) are guesses: replace them from the first dump.
 - **From the CLI step:** `info` on an XML logger still shows the Modbus-shaped `Model` ("0000")
   and `Revision` ("0:0"); decide with the `DeviceInfo` reshape. `capacity` on a logger with
-  triggers says "unknown (no scheduled start)" even with a clock start trigger (it reads the
-  `LoggingConfig` stand-in); fix with the reshape. `interval set` on Modbus still does not warn
+  triggers says "unknown (no scheduled start)" even with a clock start trigger (the estimate
+  counts only from a start-mode start time). `interval set` on Modbus still does not warn
   that stored samples get the new interval's times (the web page asks); `triggers set` takes the
   computer's time for "in the future", as the web page. `start --at` (Modbus) still has its own
   future check, separate from `TriggerRules`.
@@ -255,10 +266,8 @@ Known gaps to keep in mind:
     scheduled start" for a pending clock start trigger: untick Clock on the Recording page.
   - "Future" for a clock time is this computer's time, as for the Modbus scheduled start, not the
     logger's clock.
-  - On the XML-like shape the Overview's and Recording page's "since …" while recording come from
-    `LoggingConfig.scheduledStart`, which is the clock trigger's time there (a stand-in), not the
-    recording's start. Fix with the `LoggingConfig` reshape (the recording's start from
-    `listRecordings`, or a field of its own).
+  - On the XML-like shape the Overview and Recording page show no "since …" while recording (no
+    start-mode start time); the running recording's start is in `listRecordings`.
   - The Live page reads `displayMinMax` on every refresh (one more call a second); on the XML
     line `d` returns both with the live reading, so the XML device can serve both from one read.
   - Values show at 0.1 (`temp()` / `hum()` in `format.ts`) though the XML-like profile has 0.01 °C:
@@ -319,9 +328,10 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
 1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
    CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅, `LiveReading` ✅, Modbus mock
    reg 0 and recording ✅, device-level fake ✅, web pages on the common interface ✅, XML-only UI
-   (web) ✅, CLI by features and profile ✅. Next, in this order: dropping the Modbus-only members
-   from the common interface (`ReadIntervalAsync` instead of `LoggingConfig`),
-   then the download UI with save options. The roadmap checkboxes are the list. C# and
+   (web) ✅, CLI by features and profile ✅, demo dialog ✅, Modbus-only members off the common
+   interface ✅. Next: the download UI with save options (one chart per recording, trimming, a
+   tag; one file / one file per recording; "Include the recording number"), then hardware checks
+   on both Modbus units. The roadmap checkboxes are the list. C# and
    TS together; all existing tests keep passing (a changed test = a deliberate contract change, named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
    and data parsers, a read-only dump command; unit tests from LogSoft's code.
