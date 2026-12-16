@@ -5,7 +5,7 @@
 import { computed, effectScope, shallowReactive, shallowRef, watch, type Ref } from 'vue';
 import type { ExportMetadata } from '../app/csv';
 import { CsvFormatError } from '../app/csv';
-import type { DemoModel } from '../app/demo';
+import { type DemoModel, DemoModels, demoModelText } from '../app/demo';
 import { errorText } from '../app/session';
 import { RefusedError } from '../hal/logger-device';
 import type { Sample, Thresholds } from '../hal/models';
@@ -180,8 +180,7 @@ function create() {
 
   async function demo(model: DemoModel) {
     await guard(session.useDemo(model));
-    const kind = model === 'temp' ? 'temperature only' : model === 'xml' ? 'XML-like, temperature only' : 'temperature and humidity';
-    toast(`Demo mode: a simulated logger (${kind}). Changes stay in this page.`, 'secondary');
+    toast(`Demo mode: a simulated logger (${demoModelText(model)}). Changes stay in this page.`, 'secondary');
   }
 
   async function disconnect() {
@@ -200,14 +199,14 @@ function create() {
 
   /**
    * At page load: ?demo starts Demo mode (a link for trying the page without a logger),
-   * temperature + humidity, ?demo=temp for the temperature-only model or ?demo=xml for the
-   * XML-like one. Otherwise reopen a
+   * temperature + humidity, ?demo=temp for the temperature-only model, ?demo=xml or ?demo=xml-hum
+   * for the XML-like ones. Otherwise reopen a
    * logger the browser already has permission for.
    */
   function start(search: string) {
     localStorage.removeItem('termiolog.refreshMs'); // the old refresh menu's setting
     const model = new URLSearchParams(search).get('demo');
-    if (model !== null) void guard(session.useDemo(model === 'temp' || model === 'xml' ? model : 'temp-hum'));
+    if (model !== null) void guard(session.useDemo((DemoModels as readonly string[]).includes(model) ? (model as DemoModel) : 'temp-hum'));
     else void guard(session.resumeKnown());
   }
 

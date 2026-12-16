@@ -35,6 +35,18 @@ async function mountApp(path = '/overview'): Promise<{ w: VueWrapper; router: Ro
 
 const panel = (w: VueWrapper) => w.findAll('.card').find((c) => c.text().includes('Connect the logger'))!;
 const pageArea = (w: VueWrapper) => w.get('main > div:nth-child(2)');
+/** A button in the open dialog (teleported to the body), by its text. */
+const modalButton = (text: string) => [...document.querySelectorAll<HTMLElement>('.modal button, .modal label')].find((b) => b.textContent!.trim() === text)!;
+
+/** Demo in the top bar opens the dialog; pick the family and sensors, then Start demo. */
+async function startDemo(w: VueWrapper, family?: string, sensors?: string) {
+  await w.get('nav.navbar').findAll('button').find((b) => b.text() === 'Demo')!.trigger('click');
+  await vi.waitFor(() => expect(modalButton('Start demo')).toBeDefined());
+  if (family) modalButton(family).click();
+  if (sensors) modalButton(sensors).click();
+  await flushPromises();
+  modalButton('Start demo').click();
+}
 
 afterEach(() => {
   wrapper?.unmount();
@@ -43,6 +55,7 @@ afterEach(() => {
   resetSessionForTests();
   while (activeDialog.value) dialogClosed({ button: null, value: '' });
   document.body.innerHTML = '';
+  localStorage.clear();
 });
 
 describe('App frame', () => {
@@ -73,8 +86,9 @@ describe('App frame', () => {
 
   it('Demo in the top bar connects; the status strip and the page appear', async () => {
     const { w } = await mountApp('/overview');
-    await w.get('nav.navbar').findAll('button').find((b) => b.text() === 'Demo')!.trigger('click');
+    await startDemo(w); // the defaults: Modbus line, temperature & humidity
     await vi.waitFor(() => expect(useSession().connected.value).toBe(true));
+    expect(useSession().profile.value).toMatchObject({ line: 'modbus', channels: { humidity: true } });
     await useShell().refreshStatus();
     await flushPromises();
     expect(w.text()).toContain('Demo: DEMO · connected');
@@ -83,6 +97,26 @@ describe('App frame', () => {
     expect(pageArea(w).isVisible()).toBe(true);
     expect(panel(w).isVisible()).toBe(false);
     expect(w.findAll('button').some((b) => b.text() === 'Disconnect')).toBe(true);
+  });
+
+  it('the Demo dialog picks the family and sensors, and keeps the choice', async () => {
+    const { w } = await mountApp('/overview');
+    await startDemo(w, 'XML line', 'Temperature only');
+    await vi.waitFor(() => expect(useSession().connected.value).toBe(true));
+    expect(useSession().profile.value).toMatchObject({ line: 'xml', channels: { humidity: false } });
+    expect(useSession().features.value?.triggers).toBe(true);
+    expect(localStorage.getItem('termiolog.demoLine')).toBe('xml');
+    expect(localStorage.getItem('termiolog.demoSensors')).toBe('temp');
+  });
+
+  it('the XML-line demo with humidity has a humidity channel and display MIN / MAX', async () => {
+    const { w } = await mountApp('/overview');
+    await startDemo(w, 'XML line', 'Temperature & humidity');
+    await vi.waitFor(() => expect(useSession().connected.value).toBe(true));
+    expect(useSession().profile.value).toMatchObject({ line: 'xml', channels: { humidity: true } });
+    const live = await useSession().session.readLive();
+    expect(live.humidity).toEqual(expect.any(Number));
+    expect((await useSession().session.run((d) => d.displayMinMax!.read())).humMax).toBe(71.5);
   });
 
   it('the active page is highlighted; a page with edits gets the modified badge', async () => {

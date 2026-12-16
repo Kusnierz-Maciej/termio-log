@@ -9,7 +9,8 @@ computer, in your browser, with nothing to install. The manufacturer's own softw
 
 Works in desktop **Chrome, Edge, Opera or Brave**. To look around without a logger, open the
 [**demo with a simulated logger**](https://termio-log.kusnierz.pl/?demo) (temperature and humidity;
-the Demo menu also has a temperature-only logger).
+the Demo button lets you choose temperature only, or a logger of the newer XML line, simulated
+from the vendor's documents).
 
 > [!NOTE]
 > **Tested with two loggers:** the older **TERMIO 15** with a single button (temperature) and a

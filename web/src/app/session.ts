@@ -13,7 +13,7 @@ import type { MockTransport } from '../hal/mock-transport';
 import type { HidTransport } from '../hal/transport';
 import { WebHidTransport, isLogger, isWebHidSupported, knownLoggers } from '../hal/webhid-transport';
 import { runLinkTest, type LinkTestStep } from '../hal/link-test';
-import { type DemoModel, createDemoTransport, createXmlDemo, tickDemo, tickXmlDemo } from './demo';
+import { type DemoModel, createDemoTransport, createXmlDemo, isXmlDemo, tickDemo, tickXmlDemo } from './demo';
 
 export type SessionMode = 'none' | 'device' | 'demo';
 
@@ -96,7 +96,7 @@ export class Session extends EventTarget {
   async useDemo(model: DemoModel = 'temp-hum'): Promise<void> {
     await this.disconnect();
     this.mode = 'demo';
-    if (model === 'xml') this.fake = createXmlDemo();
+    if (isXmlDemo(model)) this.fake = createXmlDemo(model === 'xml-hum');
     else this.demo = createDemoTransport(model);
     await this.run(() => Promise.resolve());
   }

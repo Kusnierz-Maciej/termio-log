@@ -32,7 +32,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Progress (2026-12-16)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 209, web 307, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 209, web 309, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -142,7 +142,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 209, web 307, 
   humidity logger) beside the min / max seen since the page opened. Tests: `triggers.test.ts`
   and 10 new cases in `pages-xml-demo.test.ts` (one checks the Modbus demo shows none of them);
   additions only, no C# change.
-- **CLI by features and profile** (this commit): `start --mode/--at`, `wrap`, `calibrate` and
+- `e191787` **CLI by features and profile**: `start --mode/--at`, `wrap`, `calibrate` and
   `capacity` go through `StartMode`, `MemoryFull`, `OffsetCalibration` and `CaptureEstimate`, and
   a logger without the feature gets a plain refusal (`DeviceCommand.Require`). `name set` and
   `interval set` are checked against the profile before writing (`ProfileChecks` in
@@ -156,6 +156,16 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 209, web 307, 
   hidden `--mock-xml` (`DeviceSource.MockXml`, `DeviceConnection.CreateXmlMock`: the fake seeded
   as the web demo; `test` refuses it). Docs: `cli.md`. Tests: `ProfileChecksTests`, a
   `MockDeviceTests` case; additions only, the Modbus mock commands behave as before.
+- **Demo dialog** (this commit, web): the top bar's and the connect panel's **Demo** open a
+  dialog to choose the logger family (Modbus line / XML line, each with a line of what it has)
+  and the sensors (temperature only / temperature & humidity); the choice is kept
+  (`termiolog.demoLine`, `termiolog.demoSensors`). New model **`xml-hum`** (`createXmlDemo(true)`:
+  humidity follows the fridge, display MIN / MAX for both), also `?demo=xml-hum`; `DemoModels`,
+  `demoModel`, `demoModelText` in `app/demo.ts`. The dialog is rendered only while open (no hidden
+  copies in the page). Contract change: the app-shell "Demo in the top bar" test now presses
+  Start demo in the dialog (the defaults: Modbus, temperature & humidity); two new tests for the
+  choice and the XML humidity model. README updated. Checked in tests (happy-dom), not yet looked
+  at in a browser.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 

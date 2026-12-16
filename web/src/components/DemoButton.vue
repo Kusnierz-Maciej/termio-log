@@ -1,26 +1,55 @@
 <script setup lang="ts">
-// Demo: the button runs the temperature + humidity model; its menu picks one of the three.
-import { BDropdown, BDropdownItem, type Size } from 'bootstrap-vue-next';
+// Demo: the button opens a dialog (rendered only while open) to choose the simulated logger, by family (the Modbus line, as
+// tested on hardware, or the XML line, simulated from its documents) and sensors (temperature
+// only, or temperature and humidity). The last choice is kept.
+import { BButton, BFormRadioGroup, BFormText, BModal, type Size } from 'bootstrap-vue-next';
+import { computed, shallowRef } from 'vue';
+import { type DemoLine, demoModel } from '../app/demo';
 import { useShell } from '../composables/shell';
+import { storedChoice } from '../composables/stored';
 
 const { size = undefined } = defineProps<{ size?: Size }>();
 const shell = useShell();
+const shown = shallowRef(false);
+const line = storedChoice<DemoLine>('termiolog.demoLine', 'modbus', ['modbus', 'xml']);
+const sensors = storedChoice<'temp' | 'temp-hum'>('termiolog.demoSensors', 'temp-hum', ['temp', 'temp-hum']);
+
+const lineOptions = [
+  { value: 'modbus', text: 'Modbus line' },
+  { value: 'xml', text: 'XML line' },
+];
+const sensorOptions = [
+  { value: 'temp-hum', text: 'Temperature & humidity' },
+  { value: 'temp', text: 'Temperature only' },
+];
+const lineHelp = computed(() =>
+  line.value === 'modbus'
+    ? 'TERMIO 15 / TERMIOPLUS with the 7878:7000 reader, as tested on hardware: start mode, memory-full setting, one recording.'
+    : 'Newer loggers (FT260 reader), simulated from the vendor’s documents, not seen on hardware yet: start and stop triggers, several recordings, erase, a low-battery flag, the display’s MIN / MAX.',
+);
+
+function start() {
+  shown.value = false;
+  void shell.demo(demoModel(line.value, sensors.value === 'temp-hum'));
+}
 </script>
 
 <template>
-  <BDropdown
-    split
-    text="Demo"
-    :size="size"
-    variant="outline-secondary"
-    split-variant="outline-secondary"
-    placement="bottom-end"
-    toggle-text="Choose the demo logger"
-    title="Try the page on a simulated logger"
-    @split-click="shell.demo('temp-hum')"
-  >
-    <BDropdownItem @click="shell.demo('temp-hum')">Temperature &amp; humidity</BDropdownItem>
-    <BDropdownItem @click="shell.demo('temp')">Temperature only</BDropdownItem>
-    <BDropdownItem @click="shell.demo('xml')">XML-like logger (simulated, not seen on hardware)</BDropdownItem>
-  </BDropdown>
+  <BButton :size="size" variant="outline-secondary" title="Try the page on a simulated logger" @click="shown = true">Demo</BButton>
+  <BModal v-if="shown" v-model="shown" title="Demo: a simulated logger" title-tag="h2" title-class="fs-5" centered no-footer>
+    <div class="mb-3">
+      <div id="demo-line" class="form-label">Logger family</div>
+      <BFormRadioGroup v-model="line" :options="lineOptions" buttons button-variant="outline-primary" aria-labelledby="demo-line" />
+      <BFormText class="d-block">{{ lineHelp }}</BFormText>
+    </div>
+    <div class="mb-3">
+      <div id="demo-sensors" class="form-label">Sensors</div>
+      <BFormRadioGroup v-model="sensors" :options="sensorOptions" buttons button-variant="outline-primary" aria-labelledby="demo-sensors" />
+    </div>
+    <p class="small text-body-secondary">Changes stay in this page; nothing is sent anywhere.</p>
+    <div class="d-flex gap-2 justify-content-end">
+      <BButton variant="outline-secondary" @click="shown = false">Cancel</BButton>
+      <BButton variant="primary" @click="start">Start demo</BButton>
+    </div>
+  </BModal>
 </template>
