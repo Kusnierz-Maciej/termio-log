@@ -32,7 +32,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Progress (2026-12-16)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 176, web 254, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 281, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -74,7 +74,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 176, web 254, 
   mode, button mode and a running recording through the writes (the running-recording tests now
   start first and store samples after, since a start empties the memory); new
   `MockTransportTests` (C#) and "MockTransport control registers" (web). No HAL change.
-- **The Modbus mock records** (this commit): time moves only when asked, `AdvanceTo(time)` /
+- `1d48087` **The Modbus mock records**: time moves only when asked, `AdvanceTo(time)` /
   `advanceTo(time)` (sets regs 1–4). Then a scheduled recording (mode 2) starts when the clock
   passes regs 5–8, and while recording sample n is measured at start + interval × (n − 1)
   through `Measure` / `measure` (default: the live regs 15–16, second word 0 on
@@ -87,6 +87,27 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 176, web 254, 
   `DownloadTests` fixture gets a clock (a start now copies it) and its running-recording test
   records through `AdvanceTo`; new recording tests in `MockTransportTests` and "MockTransport
   recording" (web), and a demo test.
+
+- **Device-level fake** (this commit): `FakeLoggerDevice` (`Devices/FakeLoggerDevice.cs`;
+  TS `hal/fake-device.ts`), the common interface with no protocol underneath, in two shapes:
+  `ModbusLike` (Modbus profile; `StartMode`, `MemoryFull`, `PartialDownload`, `CaptureEstimate`,
+  `OffsetCalibration`) and `XmlLike` (`XmlLikeProfile`, a stand-in TERMIO-1; `Triggers`,
+  `DisplayMinMax`, `Erase`, `LowBattery`, `CaptureEstimate`). `RawAccess` is null in both. A
+  profile can be passed in to replace the shape's. It holds settings, recording state and
+  samples itself; time moves only by `AdvanceTo`, plus `PressButton`, `PowerOn` and
+  `AddRecording` (seed a finished recording). Modbus-like follows the mock's rules (one
+  recording, emptied by a start, timed from the current start time and interval, memory full
+  stops or overwrites); XML-like keeps several recordings with their own start, interval and
+  start / stop events, the clock triggers start and stop at their times, memory full (across
+  all recordings) stops and refuses `R`. **XML feature members defined** (C# / TS):
+  `ITriggerFeature.ReadAsync / SetAsync(TriggerSetting)` (`StartTriggers` button / clock /
+  power-on, `StopTriggers` button / clock, start and stop time; a clock trigger needs its time),
+  `IDisplayMinMaxFeature.ReadAsync` → `MinMaxValues`, `IEraseFeature.EraseAsync` / `erase.run()`
+  (refused while recording), `ILowBatteryFeature.ReadAsync / ClearAsync` (`read()` / `clear()`).
+  Shared helpers: `CaptureEstimate.For` / `captureEstimateFor`, the threshold check
+  (`LoggerDevice.ValidateThresholds`, internal; TS `validateThresholds`, exported). TS gains
+  `CommonLoggerDevice` (`hal/device.ts`), the mirror of `ILoggerDevice`, which `LoggerDevice`
+  implements. Tests: `FakeLoggerDeviceTests` (C#), `fake-device.test.ts` (web), additions only.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -109,9 +130,11 @@ Known gaps to keep in mind:
   previous `StartMode`, and `ReadLoggingConfigAsync` returns `LoggingConfig` with start mode,
   scheduled start and memory-full policy. An XML device has none of these: decide with the UI
   step (e.g. `ReadIntervalAsync` as in the plan, the rest through the features).
-- **XML feature members** (`Triggers`, `DisplayMinMax`, `Erase`, `LowBattery`) are not defined;
-  the device-level fake needs at least `Erase.run()` and the low-battery flag / clear to test the
-  pages' XML-like shape, so define them when the fake is built.
+- **XML feature members** are defined from `xml-protocol.md` and implemented only by the fake:
+  check them against the real tree in Phase 3 (whether triggers can change while recording,
+  whether a start clears the arrows, LogSoft's stop writing `devon = f` before `S`, whether the
+  low flag comes back while the battery stays low). `LowBattery.ReadAsync` and
+  `LiveReading.Battery` carry the same flag; keep one for the UI.
 - **From the `LiveReading` step:** nothing outside the tests calls `ReadStateWordAsync` /
   `readStateWord()` yet, and in C# it needs a cast to `LoggerDevice` (it is not on
   `ILoggerDevice`). Decide with the Service page whether it moves under `RawAccess`
@@ -136,6 +159,30 @@ Known gaps to keep in mind:
   the wrap bit read-back and "recording" in the threshold / calibration / alarm-reset guards
   (`LoggerDeviceRoundTripTests`, `CalibrationThresholdTests`, `FeatureTests` memory full,
   `hal.test.ts` alarms).
+- **From the device-level fake** (for the UI step):
+  - The pages and the session use the TS `LoggerDevice` class, not `CommonLoggerDevice`; switch
+    `session.ts`, `actions.ts` and the pages to the interface so the fake can stand in. What then
+    has no home on the interface: `readRegisters` (`settings-backup.ts`, move to `rawAccess`),
+    `readDownloadPlan` and `download(…, range)` (`DownloadDialog.vue`, move to
+    `partialDownload`), `readSecondsToNextMeasurement` (`LivePage.vue`, Modbus countdown regs
+    36 / 37: an optional feature or a profile value). C#: the CLI goes through
+    `DeviceConnection` / `MockTransport` for `--mock`; nothing uses the fake there yet.
+  - The fake is not in the web demo or the CLI `--mock` yet: an "XML-like" demo choice belongs
+    to the UI step.
+  - The fake is **stricter** than the Modbus device: it refuses a name over
+    `Profile.NameMaxBytes` and an interval outside the profile (the Modbus HAL truncates the
+    name and does not check the interval). The UI step should check both by profile, so the
+    two behave the same for the user.
+  - On the XML-like shape the Modbus-only members of the common interface are stand-ins:
+    `ReadLoggingConfigAsync` reports From computer, the clock trigger's time and Stop;
+    `StartLoggingNowAsync` returns From computer (so no "mode changed" message);
+    `SetStartAsync`, `SetMemoryFullPolicyAsync` and calibration throw (C#
+    `NotSupportedException`, TS `Error`). Reshape with the UI step, as noted above.
+  - `DeviceInfo` is Modbus-shaped (`DeviceType`, `FirmwareVersion`, `HardwareRevision`,
+    `Model` from the device type): the XML-like fake reports type 0, so `Model` is "0000".
+    Decide what the Device page and the CLI `info` show for an XML logger.
+  - `XmlLikeProfile` values (name 32 bytes, interval up to 24 h, capacity 16000 / 32000,
+    humidity resolution 0.1) are guesses: replace them from the first dump.
 - The CLI has no partial download option (the HAL now has it); the web diagnostics dump keeps
   its own `ModbusClient` (Modbus-only tool), not `RawAccess`.
 
@@ -188,8 +235,9 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
 
 1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
    CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅, `LiveReading` ✅, Modbus mock
-   reg 0 and recording ✅. Next, in this order: **the device-level fake**, then the UI by features and
-   profile and the download UI with save options. The roadmap checkboxes are the list. C# and
+   reg 0 and recording ✅, device-level fake ✅. Next, in this order: **the UI by features and
+   profile** (pages and CLI, with the fake as the XML-like test device; see "From the
+   device-level fake" above), then the download UI with save options. The roadmap checkboxes are the list. C# and
    TS together; all existing tests keep passing (a changed test = a deliberate contract change, named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
    and data parsers, a read-only dump command; unit tests from LogSoft's code.

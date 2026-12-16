@@ -195,8 +195,11 @@ web app) together, on its own branch.
       The old device members they wrap stay until the CLI and pages use the features.
 - [x] `LiveReading`: `AlarmState` and `Battery` instead of `StateWord` (raw word stays on the
       Modbus device for diagnostics).
-- [ ] CLI and web pages show or refuse by feature and profile, not by model; mock/demo device can
-      switch features and profile, tests cover "XML-like" and Modbus shapes.
+- [x] Device-level fake (`FakeLoggerDevice`, TS `fake-device.ts`) switching profile and features
+      between a Modbus-like and an XML-like shape, with its own recording rules; the XML features'
+      members (triggers, display MIN / MAX, erase, low-battery flag and clear); tests cover both shapes.
+- [ ] CLI and web pages show or refuse by feature and profile, not by model; the demo can run the
+      XML-like fake; page tests cover "XML-like" and Modbus shapes.
 - [ ] Download UI: after download, one chart per recording with trimming and a tag; save toggle
       single / multi file (`hal-split.md`, decisions).
 - [ ] All existing tests pass; contract changes named in the commits. Verify on both Modbus units.

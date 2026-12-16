@@ -10,9 +10,11 @@ import type {
   DownloadProgress,
   LoggingConfig,
   MemoryFullPolicy,
+  MinMaxValues,
   Sample,
   SampleRange,
   StartMode,
+  TriggerSetting,
 } from './models';
 
 /** How a recording starts: the mode and, in Scheduled mode, the time (naive device time). */
@@ -68,24 +70,35 @@ export interface RegisterAccess {
 /** Low-level access for the Service page tools, one kind per line; the XML line's tree access joins in Phase 2. */
 export type RawAccessFeature = RegisterAccess;
 
-// XML-line features (null on Modbus). Their members arrive with the XML device (Phase 4), once
-// the protocol is confirmed on hardware. Branded so that nothing else passes for one meanwhile.
+// XML-line features (null on Modbus). Their members follow docs/xml-protocol.md (the info tree and
+// the one-letter commands), not confirmed on hardware yet: the device-level fake (fake-device.ts)
+// implements them so the pages can be built against them; the XML device (Phase 4) may change them.
 
-/** Start and stop triggers (button, clock, power-on) and start / stop time (XML). */
+/**
+ * Start and stop triggers and the start / stop time (XML: config/logger/start_triggers,
+ * stop_triggers, start_time, stop_time). Several triggers can be on at once.
+ */
 export interface TriggerFeature {
-  readonly feature: 'triggers';
+  read(): Promise<TriggerSetting>;
+  /** Writes all of it. A clock trigger needs its time (RangeError without); a time without its trigger is kept but does nothing. */
+  set(setting: TriggerSetting): Promise<void>;
 }
-/** The display's MIN / MAX values (XML). */
+/** The display's MIN / MAX values (XML: status/sensorN/value/min, max). */
 export interface DisplayMinMaxFeature {
-  readonly feature: 'displayMinMax';
+  read(): Promise<MinMaxValues>;
 }
-/** Erase all data (XML). */
+/** Erase all recordings (XML: `e DELETE`, or `D` before firmware 1.42). */
 export interface EraseFeature {
-  readonly feature: 'erase';
+  /** Refused while recording (RefusedError). */
+  run(): Promise<void>;
 }
-/** The low-battery flag and clearing it (XML). */
+/**
+ * The latched low-battery flag (XML: status/device/alarm/lobatt_detected) and clearing it (`B`).
+ * The same flag is in LiveReading.battery; this reads it alone.
+ */
 export interface LowBatteryFeature {
-  readonly feature: 'lowBattery';
+  read(): Promise<boolean>;
+  clear(): Promise<void>;
 }
 
 /** The optional features of a device; null = this logger cannot do it. */

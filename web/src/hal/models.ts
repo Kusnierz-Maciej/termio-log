@@ -197,6 +197,25 @@ export interface CaptureEstimate {
 
 export const isContinuous = (c: CaptureEstimate) => c.memoryFull === MemoryFullPolicy.Overwrite;
 
+/**
+ * The estimate for a memory of `maxSamples`: full after interval × size, ending at that from the
+ * scheduled start unless the run overwrites or has no start. Pure calculation.
+ */
+export function captureEstimateFor(maxSamples: number, config: LoggingConfig, storedSamples: number): CaptureEstimate {
+  const full = config.intervalSeconds * maxSamples;
+  const start = config.scheduledStart;
+  return {
+    maxSamples,
+    storedSamples,
+    remainingSamples: Math.max(0, maxSamples - storedSamples),
+    intervalSeconds: config.intervalSeconds,
+    fullDurationSeconds: full,
+    estimatedEnd:
+      config.memoryFull === MemoryFullPolicy.Overwrite || !start ? null : new Date(start.getTime() + full * 1000),
+    memoryFull: config.memoryFull,
+  };
+}
+
 export interface DownloadProgress {
   read: number;
   total: number;
@@ -231,4 +250,23 @@ export function rangeForTimes(p: DownloadPlan, from: Date, to: Date): SampleRang
   const first = Math.max(1, Math.ceil((from.getTime() - p.start.getTime()) / step) + 1);
   const last = Math.min(p.total, Math.floor((to.getTime() - p.start.getTime()) / step) + 1);
   return first <= last ? { first, last } : null;
+}
+
+/**
+ * The XML logger's start and stop triggers (several can be on) and their times (naive device time).
+ * A time is needed only with its clock trigger.
+ */
+export interface TriggerSetting {
+  start: { button: boolean; clock: boolean; powerOn: boolean };
+  stop: { button: boolean; clock: boolean };
+  startTime: Date | null;
+  stopTime: Date | null;
+}
+
+/** The lowest and highest values the logger's display shows (MIN / MAX); humidity null without a humidity channel. */
+export interface MinMaxValues {
+  tempMin: number;
+  tempMax: number;
+  humMin: number | null;
+  humMax: number | null;
 }

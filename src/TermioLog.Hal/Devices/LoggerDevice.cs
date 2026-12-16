@@ -121,7 +121,7 @@ public partial class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     /// </summary>
     public virtual async Task SetThresholdsAsync(Thresholds t, CancellationToken ct = default)
     {
-        ValidateThresholds(t);
+        ValidateThresholds(t, Profile);
         if ((await ReadLoggingConfigAsync(ct).ConfigureAwait(false)).IsLogging)
             throw new InvalidOperationException("Logging is running; stop it before changing thresholds.");
 
@@ -139,17 +139,18 @@ public partial class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     /// <summary>
     /// Checks against the profile's limits. A temperature-only logger has no humidity limits in
     /// its profile, yet its humidity bits are written when a value is given, so such a value is
-    /// checked against the line's humidity range, as before the profile.
+    /// checked against the line's humidity range, as before the profile. Also used by
+    /// <see cref="FakeLoggerDevice"/>.
     /// </summary>
-    private void ValidateThresholds(Thresholds t)
+    internal static void ValidateThresholds(Thresholds t, DeviceProfile profile)
     {
         static void Check(string name, float v, ValueRange range)
         {
             if (!range.Contains(v))
                 throw new ArgumentOutOfRangeException(name, v, $"{name} must be between {range.Min} and {range.Max}.");
         }
-        var temp = Profile.TemperatureThresholds;
-        var hum = Profile.HumidityThresholds ?? new ValueRange(ThresholdLimits.HumMin, ThresholdLimits.HumMax);
+        var temp = profile.TemperatureThresholds;
+        var hum = profile.HumidityThresholds ?? new ValueRange(ThresholdLimits.HumMin, ThresholdLimits.HumMax);
         Check("TempMin", t.TempMin, temp);
         Check("TempMax", t.TempMax, temp);
         if (t.TempMin > t.TempMax)
@@ -311,22 +312,7 @@ public partial class LoggerDevice(IModbusClient modbus) : ILoggerDevice
     }
 
     public virtual CaptureEstimate EstimateCapture(LoggingConfig config, int storedSamples)
-    {
-        int max = Profile.MaxSamples;
-        TimeSpan full = config.Interval * max;
-        DateTime? start = config.ScheduledStart;
-        DateTime? end = config.MemoryFull == MemoryFullPolicy.Overwrite || start is null
-            ? null
-            : start + full;
-        return new CaptureEstimate(
-            MaxSamples: max,
-            StoredSamples: storedSamples,
-            RemainingSamples: Math.Max(0, max - storedSamples),
-            Interval: config.Interval,
-            FullDuration: full,
-            EstimatedEnd: end,
-            MemoryFull: config.MemoryFull);
-    }
+        => Model.CaptureEstimate.For(Profile.MaxSamples, config, storedSamples);
 
     public virtual ValueTask DisposeAsync()
     {

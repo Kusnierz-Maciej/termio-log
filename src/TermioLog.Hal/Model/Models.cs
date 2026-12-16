@@ -209,6 +209,25 @@ public readonly record struct CaptureEstimate(
 {
     /// <summary>True when the run never ends because it overwrites the oldest samples.</summary>
     public bool IsContinuous => MemoryFull == MemoryFullPolicy.Overwrite;
+
+    /// <summary>
+    /// The estimate for a memory of <paramref name="maxSamples"/>: full after interval × size,
+    /// ending at that from the scheduled start unless the run overwrites or has no start.
+    /// </summary>
+    public static CaptureEstimate For(int maxSamples, LoggingConfig config, int storedSamples)
+    {
+        TimeSpan full = config.Interval * maxSamples;
+        DateTime? start = config.ScheduledStart;
+        DateTime? end = config.MemoryFull == MemoryFullPolicy.Overwrite || start is null ? null : start + full;
+        return new CaptureEstimate(
+            MaxSamples: maxSamples,
+            StoredSamples: storedSamples,
+            RemainingSamples: Math.Max(0, maxSamples - storedSamples),
+            Interval: config.Interval,
+            FullDuration: full,
+            EstimatedEnd: end,
+            MemoryFull: config.MemoryFull);
+    }
 }
 
 /// <summary>Progress during a data download.</summary>
@@ -225,3 +244,40 @@ public readonly record struct SampleRange(int First, int Last);
 /// of sample 1 and the spacing. These need not be the recording's (the logger keeps no copy).
 /// </summary>
 public readonly record struct DownloadPlan(int Total, DateTime Start, TimeSpan Interval);
+
+/// <summary>What starts a recording (XML start triggers); several can be on.</summary>
+[Flags]
+public enum StartTriggers
+{
+    None = 0,
+    /// <summary>The button on the logger (<c>btn</c>).</summary>
+    Button = 1,
+    /// <summary>The logger's clock reaching the start time (<c>rtc</c>).</summary>
+    Clock = 2,
+    /// <summary>Power-on (<c>devon</c>).</summary>
+    PowerOn = 4,
+}
+
+/// <summary>What stops a recording (XML stop triggers); several can be on.</summary>
+[Flags]
+public enum StopTriggers
+{
+    None = 0,
+    /// <summary>The button on the logger (<c>btn</c>).</summary>
+    Button = 1,
+    /// <summary>The logger's clock reaching the stop time (<c>rtc</c>).</summary>
+    Clock = 2,
+}
+
+/// <summary>
+/// The XML logger's start and stop triggers and their times (device clock). A time is needed
+/// only with its <see cref="StartTriggers.Clock"/> / <see cref="StopTriggers.Clock"/> trigger.
+/// </summary>
+public readonly record struct TriggerSetting(
+    StartTriggers Start, StopTriggers Stop, DateTime? StartTime, DateTime? StopTime);
+
+/// <summary>
+/// The lowest and highest values the logger's display shows (MIN / MAX). Humidity values are
+/// null on temperature-only loggers.
+/// </summary>
+public readonly record struct MinMaxValues(float TempMin, float TempMax, float? HumMin, float? HumMax);

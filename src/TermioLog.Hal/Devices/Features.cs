@@ -70,17 +70,45 @@ public interface IRegisterAccess : IRawAccessFeature
     Task<ushort[]> ReadRegistersAsync(ushort address, ushort count, CancellationToken ct = default);
 }
 
-// XML-line features (null on Modbus). Their members arrive with the XML device (Phase 4),
-// once the protocol is confirmed on hardware.
+// XML-line features (null on Modbus). Their members follow docs/xml-protocol.md (the info tree
+// and the one-letter commands), which is not confirmed on hardware yet: the device-level fake
+// (FakeLoggerDevice) implements them so the UI can be built against them; the XML device
+// (Phase 4) may still change them.
 
-/// <summary>Start and stop triggers (button, clock, power-on) and start / stop time (XML).</summary>
-public interface ITriggerFeature;
+/// <summary>
+/// Start and stop triggers and the start / stop time (XML: <c>config/logger/start_triggers</c>,
+/// <c>stop_triggers</c>, <c>start_time</c>, <c>stop_time</c>). Several triggers can be on at once.
+/// </summary>
+public interface ITriggerFeature
+{
+    Task<TriggerSetting> ReadAsync(CancellationToken ct = default);
 
-/// <summary>The display's MIN / MAX values (XML).</summary>
-public interface IDisplayMinMaxFeature;
+    /// <summary>
+    /// Writes all of it. A clock trigger needs its time (<see cref="ArgumentException"/> without);
+    /// a time without its trigger is kept but does nothing.
+    /// </summary>
+    Task SetAsync(TriggerSetting setting, CancellationToken ct = default);
+}
 
-/// <summary>Erase all data (XML).</summary>
-public interface IEraseFeature;
+/// <summary>The display's MIN / MAX values (XML: <c>status/sensorN/value/min</c>, <c>max</c>).</summary>
+public interface IDisplayMinMaxFeature
+{
+    Task<MinMaxValues> ReadAsync(CancellationToken ct = default);
+}
 
-/// <summary>The low-battery flag and clearing it (XML).</summary>
-public interface ILowBatteryFeature;
+/// <summary>Erase all recordings (XML: <c>e DELETE</c>, or <c>D</c> before firmware 1.42).</summary>
+public interface IEraseFeature
+{
+    /// <summary>Refused while recording (<see cref="InvalidOperationException"/>).</summary>
+    Task EraseAsync(CancellationToken ct = default);
+}
+
+/// <summary>
+/// The latched low-battery flag (XML: <c>status/device/alarm/lobatt_detected</c>) and clearing it
+/// (<c>B</c>). The same flag is in <see cref="LiveReading.Battery"/>; this reads it alone.
+/// </summary>
+public interface ILowBatteryFeature
+{
+    Task<bool> ReadAsync(CancellationToken ct = default);
+    Task ClearAsync(CancellationToken ct = default);
+}

@@ -137,8 +137,15 @@ As built (Phase 1, `Devices/Features.cs`, `LoggerDevice.Features.cs`; TS `hal/fe
   estimate. `OffsetCalibration`: read / set / unset.
 - `RawAccess` has one kind per line: Modbus `IRegisterAccess` (TS `kind: 'registers'`),
   **read-only**; the XML tree access joins it in Phase 2. C#: `device.RawAccess is IRegisterAccess r`.
-- The XML-line features (`Triggers`, `DisplayMinMax`, `Erase`, `LowBattery`) are declared without
-  members (TS: branded) and null on Modbus; their members come with the XML device.
+- The XML-line features are null on Modbus. Their members, from `xml-protocol.md` and not yet
+  checked on hardware: `Triggers` read / set a `TriggerSetting` (start triggers button / clock /
+  power-on, stop triggers button / clock, start and stop time; a clock trigger needs its time),
+  `DisplayMinMax` reads `MinMaxValues`, `Erase` (`EraseAsync`, TS `run()`, refused while
+  recording), `LowBattery` reads and clears the flag.
+- **Device-level fake** (decision 6): `FakeLoggerDevice` (TS `hal/fake-device.ts`), shape
+  `ModbusLike` or `XmlLike`, holds settings, recording state and samples, time moved by
+  `AdvanceTo`. TS has a common interface for it, `CommonLoggerDevice` (`hal/device.ts`), which
+  `LoggerDevice` implements.
 - `LiveReading` is `(Temperature, Humidity?, Alarms, IsLogging, Battery)`. `AlarmState` holds
   the four latched arrows (`TempAboveMax`, `TempBelowMin`, `HumAboveMax`, `HumBelowMin`, plus
   `Any`; TS `anyAlarm()`). `Battery` is a level or a low flag (C# `Battery(int? Percent, bool?

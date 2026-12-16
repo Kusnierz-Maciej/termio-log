@@ -2,11 +2,11 @@
 // LoggerDeviceFactory + DeviceCapacity + ModbusProfile from TermioLog.Hal/Devices. Same rules as the C# side.
 
 import * as C from './codec';
+import type { CommonLoggerDevice } from './device';
 import type {
   CaptureEstimateFeature,
   DisplayMinMaxFeature,
   EraseFeature,
-  LoggerFeatures,
   LowBatteryFeature,
   MemoryFullFeature,
   OffsetCalibrationFeature,
@@ -34,6 +34,7 @@ import {
   MemoryFullPolicy,
   StartMode,
   ThresholdLimits,
+  captureEstimateFor,
   inRange,
 } from './models';
 import { Reg } from './reg';
@@ -76,7 +77,7 @@ export function modbusProfile(deviceType: number, hasHumidity: boolean): DeviceP
 /** Consecutive failed download batches tolerated (each followed by a re-seek). */
 const MaxBatchFailures = 3;
 
-export class LoggerDevice implements LoggerFeatures {
+export class LoggerDevice implements CommonLoggerDevice {
   private _info: DeviceInfo | null = null;
 
   constructor(
@@ -372,19 +373,7 @@ export class LoggerDevice implements LoggerFeatures {
 
   /** Pure calculation, no device I/O. */
   estimateCapture(config: LoggingConfig, storedSamples: number): CaptureEstimate {
-    const max = this.profile.maxSamples;
-    const full = config.intervalSeconds * max;
-    const start = config.scheduledStart;
-    return {
-      maxSamples: max,
-      storedSamples,
-      remainingSamples: Math.max(0, max - storedSamples),
-      intervalSeconds: config.intervalSeconds,
-      fullDurationSeconds: full,
-      estimatedEnd:
-        config.memoryFull === MemoryFullPolicy.Overwrite || !start ? null : new Date(start.getTime() + full * 1000),
-      memoryFull: config.memoryFull,
-    };
+    return captureEstimateFor(this.profile.maxSamples, config, storedSamples);
   }
 
   // ---- optional features (features.ts): thin views over the methods above, as in C# ----
@@ -441,9 +430,9 @@ export class RefusedError extends Error {
 /**
  * Checks against the profile's limits. A temperature-only logger has no humidity limits in its
  * profile, yet its humidity bits are written when a value is given, so such a value is checked
- * against the line's humidity range, as before the profile.
+ * against the line's humidity range, as before the profile. Also used by the fake device.
  */
-function validateThresholds(t: Thresholds, profile: DeviceProfile) {
+export function validateThresholds(t: Thresholds, profile: DeviceProfile) {
   const check = (name: string, v: number, r: ValueRange) => {
     if (!inRange(r, v)) throw new RangeError(`${name} must be between ${r.min} and ${r.max}.`);
   };
