@@ -3,11 +3,12 @@
 // or drop); then chart, trim the start and end, add notes at points in time, look through the
 // table, and save as CSV. Samples with humidity (from a humidity model) chart it too; switches
 // above the chart show and hide each series. No threshold lines: the logger keeps only the
-// current ones.
+// current ones. Samples from several recordings (a logger that keeps several) get a tab each, with
+// its own trim and name (the measurement); Save writes them in one file, or one file per recording.
 import type { Chart } from 'chart.js';
-import { BButton, BDropdown, BDropdownItem, BFormInput, BInputGroup, BModal } from 'bootstrap-vue-next';
+import { BButton, BDropdown, BDropdownItem, BFormInput, BFormRadioGroup, BInputGroup, BModal } from 'bootstrap-vue-next';
 import { computed, onActivated, shallowRef, useTemplateRef, watch } from 'vue';
-import { type CsvFormat, CsvPresets, DefaultCsvFormat, measurementFromFileName, noteKey, presetOf, readCsv, writeCsv } from '../app/csv';
+import { type CsvFormat, CsvPresets, DefaultCsvFormat, measurementFromFileName, noteKey, presetOf, readCsv, recordingRuns, writeCsv } from '../app/csv';
 import { csvFileName, nearest, parseCsvFormat, type PresetName, presetValues, replaceText, sampleText, summaryRows, trimToTimes } from '../app/data-view';
 import CsvFormatDialog from '../components/data/CsvFormatDialog.vue';
 import DownloadDialog from '../components/data/DownloadDialog.vue';
@@ -40,7 +41,7 @@ const loaded = shell.lastSamples;
 const notes = shallowRef<ReadonlyMap<string, string>>(new Map());
 /** The file the samples came from, or a label (Live readings). */
 const fileName = shallowRef<string | undefined>();
-/** Trimmed range: positions in the loaded samples, inclusive. */
+/** Trimmed range of the recording shown: positions in the loaded samples, inclusive. */
 const from = shallowRef(0);
 const to = shallowRef(0);
 /** No trim or note changes since loading or the last save. */
@@ -51,7 +52,46 @@ const measurementPlaceholder = shallowRef('name');
 const all = computed(() => loaded.value?.samples ?? []);
 const trimmed = computed(() => all.value.slice(from.value, to.value + 1));
 const hasHumidity = computed(() => loaded.value?.meta.hasHumidity ?? false);
-const trimmedAway = computed(() => from.value > 0 || to.value < all.value.length - 1);
+
+// --- Recordings: one tab each, with its own trim and measurement name --------------------------
+
+/** Each recording's trim and name; the shown one's live in from, to and measurement until switching. */
+interface RecordingView {
+  from: number;
+  to: number;
+  measurement: string;
+}
+const runs = computed(() => recordingRuns(all.value));
+const views = shallowRef<RecordingView[]>([]);
+/** Position of the recording shown in runs. */
+const current = shallowRef(0);
+const run = computed(() => runs.value[current.value] ?? { recording: 1, first: 0, last: -1 });
+const runSamples = computed(() => all.value.slice(run.value.first, run.value.last + 1));
+const several = computed(() => runs.value.length > 1);
+
+/** Every recording's view, the shown one with its current values. */
+function allViews(): RecordingView[] {
+  return views.value.map((v, i) => (i === current.value ? { from: from.value, to: to.value, measurement: measurement.value } : v));
+}
+
+function showRecording(i: number) {
+  if (i === current.value) return;
+  const next = allViews();
+  views.value = next;
+  current.value = i;
+  ({ from: from.value, to: to.value, measurement: measurement.value } = next[i]);
+  draw();
+  showAll();
+}
+
+/** The tab's text: its name, or the start of the recording. */
+const tabText = (i: number) => {
+  const name = (i === current.value ? measurement.value : views.value[i]?.measurement)?.trim();
+  return name || formatDateTime(all.value[runs.value[i].first].timestamp, false);
+};
+
+const trimmedAway = computed(() => from.value > run.value.first || to.value < run.value.last);
+const anyTrimmed = () => allViews().some((v, i) => v.from > runs.value[i].first || v.to < runs.value[i].last);
 const summary = computed(() => {
   if (!loaded.value)
     return connected.value
@@ -61,7 +101,11 @@ const summary = computed(() => {
   const source = fileName.value ? `${fileName.value}: ` : loaded.value.meta.loggerName ? `${loaded.value.meta.loggerName}: ` : '';
   return `${source}no samples stored.`;
 });
-const stats = computed(() => (loaded.value && trimmed.value.length ? summaryRows(loaded.value, trimmed.value, fileName.value) : []));
+const stats = computed(() =>
+  loaded.value && trimmed.value.length
+    ? summaryRows(loaded.value, trimmed.value, fileName.value, runSamples.value.length, several.value ? `${run.value.recording} of ${runs.value.length}` : undefined)
+    : [],
+);
 const statsShown = shallowRef(false);
 
 // --- Loading -------------------------------------------------------------------------------
@@ -69,7 +113,7 @@ const statsShown = shallowRef(false);
 const downloadDialog = useTemplateRef<InstanceType<typeof DownloadDialog>>('downloadDialog');
 
 function hasUnsavedEdits() {
-  return !!loaded.value && (notes.value.size > 0 || trimmedAway.value) && !saved.value;
+  return !!loaded.value && (notes.value.size > 0 || anyTrimmed()) && !saved.value;
 }
 
 /** Asked whenever samples are loaded here: new ones replace them (and any unsaved trim and notes). */
@@ -92,12 +136,16 @@ function showSamples(l: LoadedSamples, name?: string) {
   // Empty by default: Save names the file after the logger then, so the placeholder shows it.
   // A CSV file gives its measurement, or the name its file was saved under.
   const fromFile = l.source === 'file';
-  measurement.value = l.meta.measurement || (fromFile && name && measurementFromFileName(name)) || '';
+  const first = l.meta.measurement || (fromFile && name && measurementFromFileName(name)) || '';
   measurementPlaceholder.value = fromFile || !l.meta.loggerName ? 'name' : l.meta.loggerName;
+  // Each recording untrimmed; a file's measurement names the first (the others start unnamed).
+  views.value = recordingRuns(l.samples).map((r, i) => ({ from: r.first, to: r.last, measurement: i === 0 ? first : '' }));
+  current.value = 0;
+  measurement.value = first;
   saved.value = true;
   chart.value = null;
   chartKey.value++;
-  setTrim(0, l.samples.length - 1);
+  setTrim(run.value.first, run.value.last);
 }
 
 async function download(partial: boolean) {
@@ -209,9 +257,10 @@ const overviewOptions: OverviewOptions = {
 
 // --- Trim and notes ------------------------------------------------------------------------
 
+/** Within the recording shown. */
 function setTrim(f: number, t: number) {
-  from.value = Math.max(0, f);
-  to.value = Math.max(from.value, t);
+  from.value = Math.max(run.value.first, f);
+  to.value = Math.max(from.value, Math.min(run.value.last, t));
   draw();
   showAll(); // a new range starts unzoomed
 }
@@ -226,7 +275,7 @@ function trimToShown() {
 }
 
 function undoTrim() {
-  setTrim(0, all.value.length - 1);
+  setTrim(run.value.first, run.value.last);
 }
 
 /** An empty note removes it. */
@@ -279,16 +328,47 @@ let csvFormat: CsvFormat =
   presetValues(localStorage.getItem('termiolog.csvPreset')) ?? parseCsvFormat(localStorage.getItem('termiolog.csvFormat')) ?? CsvPresets['excel-comma'];
 const csvDialog = useTemplateRef<InstanceType<typeof CsvFormatDialog>>('csvDialog');
 
+/** With several recordings: all in one file (with a Recording column), or one file each. */
+const saveMode = storedChoice('termiolog.saveMode', 'one', ['one', 'each'] as const);
+const saveModeOptions = [
+  { value: 'one', text: 'One file' },
+  { value: 'each', text: 'File per recording' },
+];
+
 async function save(format: CsvFormat) {
   const l = loaded.value;
-  const samples = trimmed.value;
-  if (!l || samples.length === 0) return;
-  const name = measurement.value.trim();
-  const meta = { ...l.meta, start: samples[0].timestamp, measurement: name };
-  if (await saveFile(csvFileName(name, l.meta.loggerName, samples), writeCsv(meta, samples, notes.value, format), 'text/csv', 'CSV file')) {
-    saved.value = true;
-    toast(`Saved ${plural(samples.length, 'sample')}.`, 'success');
+  if (!l || trimmed.value.length === 0) return;
+  // Each recording's trimmed samples and name; an unnamed one is named by its start in the file name.
+  const parts = allViews().map((v, i) => ({ recording: runs.value[i].recording, samples: all.value.slice(v.from, v.to + 1), name: v.measurement.trim() }));
+  const write = (name: string, samples: Sample[], intervalSeconds = l.meta.intervalSeconds) =>
+    saveFile(
+      csvFileName(name, l.meta.loggerName, samples),
+      writeCsv({ ...l.meta, start: samples[0].timestamp, measurement: name, intervalSeconds }, samples, notes.value, format),
+      'text/csv',
+      'CSV file',
+    );
+  if (parts.length === 1 || saveMode.value === 'one') {
+    const samples = parts.flatMap((p) => p.samples);
+    const name = [...new Set(parts.map((p) => p.name).filter((n) => n))].join(', ');
+    if (await write(name, samples)) {
+      saved.value = true;
+      toast(`Saved ${plural(samples.length, 'sample')}.`, 'success');
+    }
+    return;
   }
+  // One file each, one after another (each asks where to save, where the browser asks).
+  let files = 0;
+  let count = 0;
+  for (const p of parts) {
+    const interval = l.recordings?.find((r) => r.number === p.recording)?.intervalSeconds;
+    if (!(await write(p.name, p.samples, interval))) break;
+    files++;
+    count += p.samples.length;
+  }
+  if (files === parts.length) {
+    saved.value = true;
+    toast(`Saved ${plural(files, 'file')}, ${plural(count, 'sample')}.`, 'success');
+  } else if (files > 0) toast(`Saved ${files} of ${plural(parts.length, 'file')}; the rest were not saved.`, 'warning');
 }
 
 const saveAsChosen = () => shell.act(() => save(csvMode.value === 'custom' ? csvFormat : DefaultCsvFormat));
@@ -330,6 +410,10 @@ async function saveCustom(format: CsvFormat, preset: PresetName) {
         <li><strong>Click the chart:</strong> add a note at that time, or trim the start or end there.</li>
         <li><strong>Trim to selection:</strong> keeps just the range shown.</li>
         <li><strong>Save CSV:</strong> the trimmed range, with the notes in a <em>Note</em> column.</li>
+        <li>
+          <strong>Several recordings:</strong> a tab each, with its own trim and measurement name. Save them in one file (with a <em>Recording</em> column)
+          or one file per recording (named by its measurement, or by its start).
+        </li>
       </ul>
     </template>
     <template #actions>
@@ -360,6 +444,15 @@ async function saveCustom(format: CsvFormat, preset: PresetName) {
       <EraseButton v-if="connected && features?.erase" size="sm" :download-first="() => download(false)" />
     </template>
 
+    <!-- Several recordings: one tab each (stock Bootstrap tabs, as buttons). -->
+    <ul v-if="several" class="nav nav-tabs mb-3" aria-label="Recordings">
+      <li v-for="(r, i) in runs" :key="r.recording" class="nav-item">
+        <button type="button" class="nav-link" :class="{ active: i === current }" :aria-current="i === current ? 'true' : undefined" @click="showRecording(i)">
+          Recording {{ r.recording }} <small class="text-body-secondary">{{ tabText(i) }}</small>
+        </button>
+      </li>
+    </ul>
+
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
       <BButton size="sm" variant="outline-secondary" :disabled="!zoomed" title="Keep only the range shown in the chart" @click="trimToShown"
         ><i class="bi bi-scissors"></i> Trim to selection</BButton
@@ -369,7 +462,17 @@ async function saveCustom(format: CsvFormat, preset: PresetName) {
       <BButton size="sm" variant="outline-secondary" :disabled="trimmed.length === 0" @click="statsShown = true"
         ><i class="bi bi-card-list"></i> Data summary</BButton
       >
-      <BInputGroup size="sm" prepend="Measurement" class="ms-auto flex-nowrap" style="width: 27rem">
+      <BFormRadioGroup
+        v-if="several"
+        v-model="saveMode"
+        :options="saveModeOptions"
+        buttons
+        button-variant="outline-secondary"
+        size="sm"
+        class="ms-auto"
+        aria-label="Save as"
+      />
+      <BInputGroup size="sm" prepend="Measurement" class="flex-nowrap" :class="{ 'ms-auto': !several }" style="width: 27rem">
         <BFormInput v-model="measurement" :placeholder="measurementPlaceholder" aria-label="Measurement" />
         <BDropdown
           split
@@ -402,8 +505,8 @@ async function saveCustom(format: CsvFormat, preset: PresetName) {
         title="Whole recording: drag the box to move, its edges to resize, double-click for everything"
       />
     </div>
-    <div v-if="loaded && all.length > 0" class="mt-3">
-      <NotesList :samples="all" :notes="notes" :from="from" :to="to" @edit="(s) => void shell.guard(editNote(s))" @remove="removeNote" />
+    <div v-if="loaded && runSamples.length > 0" class="mt-3">
+      <NotesList :samples="runSamples" :notes="notes" :from="from - run.first" :to="to - run.first" @edit="(s) => void shell.guard(editNote(s))" @remove="removeNote" />
     </div>
     <SamplesTable v-if="trimmed.length > 0" :samples="trimmed" :notes="notes" :has-humidity="hasHumidity" />
   </Panel>

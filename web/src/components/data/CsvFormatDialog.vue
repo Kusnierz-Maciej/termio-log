@@ -88,6 +88,9 @@ defineExpose({ open });
     <BFormCheckbox :model-value="format.infoLines" :unchecked-value="false" class="mb-3" @update:model-value="set('infoLines', !!$event)">
       Info lines at the top (# Logger, # Start, # Interval…), so this page and the command-line tool can read the file back fully
     </BFormCheckbox>
+    <BFormCheckbox :model-value="!!format.recordingColumn" :unchecked-value="false" class="mb-3" @update:model-value="set('recordingColumn', !!$event)">
+      Include the recording number (a Recording column also in a file with one recording; a file with several always has it)
+    </BFormCheckbox>
     <div class="small text-body-secondary">Example line:</div>
     <pre class="small border rounded p-2 mb-2">{{ csvExample(format) }}</pre>
     <BAlert :model-value="!valid" variant="danger" class="py-2 mb-0">The column separator and the decimal separator must differ.</BAlert>

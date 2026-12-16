@@ -8,7 +8,7 @@ import { CsvFormatError } from '../app/csv';
 import { type DemoModel, DemoModels, demoModelText } from '../app/demo';
 import { errorText } from '../app/session';
 import { RefusedError } from '../hal/logger-device';
-import type { Sample, Thresholds } from '../hal/models';
+import type { Recording, Sample, Thresholds } from '../hal/models';
 import { isWebHidSupported, requestLogger } from '../hal/webhid-transport';
 import { ask, error, toast } from './notify';
 import { Poller } from './poller';
@@ -36,6 +36,8 @@ export interface LoadedSamples {
   source: 'download' | 'file' | 'live';
   /** Notes set on the chart (or read from the file), by noteKey (recording and index). */
   notes: Map<string, string>;
+  /** The logger's recordings, for a download that holds several (their own intervals); else absent. */
+  recordings?: Recording[];
 }
 
 /**

@@ -4,13 +4,14 @@
 // offset calibration; a start adds a recording instead of replacing the stored samples; limits
 // come from the profile. The XML-only controls: the triggers editor (Recording), start and stop
 // triggers and the low-battery Clear (Overview), Erase memory (Device, Data), the display's MIN /
-// MAX (Live); none of them on the Modbus demo. Chart.js is stood in for (no canvas in happy-dom),
+// MAX (Live); none of them on the Modbus demo. Data: a tab per recording, saved in one file or one
+// file per recording. Chart.js is stood in for (no canvas in happy-dom),
 // as in pages-data.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory } from 'vue-router';
 
-const fake = vi.hoisted(() => ({ files: [] as { name: string; text: string }[] }));
+const fake = vi.hoisted(() => ({ files: [] as { name: string; text: string }[], chart: null as { data: { datasets: { data: unknown[] }[] } } | null }));
 vi.mock('../src/charts', async (original) => ({
   ...(await original<typeof import('../src/charts')>()),
   createTimeChart: () => {
@@ -22,7 +23,7 @@ vi.mock('../src/charts', async (original) => ({
       resetZoom() {},
       zoomScale() {},
     };
-    return chart;
+    return (fake.chart = chart);
   },
   createOverview: () => ({ sync() {}, destroy() {} }),
   destroyChart: () => {},
@@ -72,10 +73,21 @@ const stored = () => useSession().session.run((d) => d.readStoredSampleCount());
 /** A naive time `hours` from now, as the datetime-local fields take it (whole seconds). */
 const inHours = (hours: number) => new Date(Math.floor(naiveNow().getTime() / 1000 + hours * 3600) * 1000);
 
+/** The Data page with the XML demo's two recordings (1,440 and 48 samples) downloaded. */
+async function downloadXml(): Promise<VueWrapper> {
+  const w = await open('/data', (w) => expect(button(w, 'Download from logger')?.attributes('disabled')).toBeUndefined());
+  await button(w, 'Download from logger')!.trigger('click');
+  await vi.waitFor(() => expect(w.findAll('.nav-tabs .nav-link')).toHaveLength(2), { timeout: 10000 });
+  return w;
+}
+const saveCsv = (w: VueWrapper) => w.findAll('button').find((b) => b.text().includes('Save CSV'))!.trigger('click');
+
 afterEach(() => {
   wrapper?.unmount();
   wrapper = null;
   fake.files = [];
+  fake.chart = null;
+  localStorage.clear();
   resetShellForTests();
   resetSessionForTests();
   while (activeDialog.value) dialogClosed({ button: null, value: '' });
@@ -266,6 +278,78 @@ describe('XML-like demo', () => {
     const w = await open('/live', (w) => expect(row(w, 'Display MIN')).toBe('2.3 °C'));
     expect(row(w, 'Display MAX')).toBe('11.1 °C');
     expect(labels(w)).not.toContain('Humidity display MIN'); // temperature only
+  });
+
+  it('Data: a tab per recording, each with its own trim and name', async () => {
+    const w = await downloadXml();
+    const tabs = w.findAll('.nav-tabs .nav-link');
+    expect(tabs.map((t) => t.text().split(' ').slice(0, 2).join(' '))).toEqual(['Recording 1', 'Recording 2']);
+    expect(fake.chart!.data.datasets[0].data).toHaveLength(1440);
+    await w.get('input[aria-label="Measurement"]').setValue('Fridge');
+    await tabs[1].trigger('click');
+    expect(fake.chart!.data.datasets[0].data).toHaveLength(48);
+    expect(w.get<HTMLInputElement>('input[aria-label="Measurement"]').element.value).toBe('');
+    expect(tabs[0].text()).toContain('Fridge');
+    await tabs[0].trigger('click');
+    expect(w.get<HTMLInputElement>('input[aria-label="Measurement"]').element.value).toBe('Fridge');
+    expect(fake.chart!.data.datasets[0].data).toHaveLength(1440);
+  });
+
+  it('Data: one file holds both recordings, with a Recording column', async () => {
+    const w = await downloadXml();
+    expect(w.get<HTMLInputElement>('input[type=radio][value="one"]').element.checked).toBe(true);
+    await saveCsv(w);
+    await vi.waitFor(() => expect(fake.files).toHaveLength(1));
+    const lines = fake.files[0].text.trim().split('\r\n');
+    expect(lines[0]).toBe('Index,Timestamp,Temperature,Recording');
+    expect(lines).toHaveLength(1 + 1488);
+    expect(lines.at(-1)).toMatch(/^48,.*,2$/);
+  });
+
+  it('Data: one file per recording, named by its measurement or its start', async () => {
+    const w = await downloadXml();
+    await w.get('input[aria-label="Measurement"]').setValue('Fridge');
+    await w.get('input[type=radio][value="each"]').setValue(true);
+    await saveCsv(w);
+    await vi.waitFor(() => expect(fake.files).toHaveLength(2));
+    expect(fake.files[0].name).toMatch(/^Fridge-\d{8}-\d{4}-\d{8}-\d{4}\.csv$/);
+    expect(fake.files[1].name).not.toMatch(/^Fridge/);
+    expect(fake.files[1].name).toMatch(/-\d{8}-\d{4}-\d{8}-\d{4}\.csv$/);
+    // One recording in a file: no Recording column unless asked.
+    expect(fake.files.map((f) => f.text.trim().split('\r\n').length)).toEqual([1 + 1440, 1 + 48]);
+    expect(fake.files[1].text.split('\r\n')[0]).toBe('Index,Timestamp,Temperature');
+    expect(localStorage.getItem('termiolog.saveMode')).toBe('each');
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Saved 2 files, 1,488 samples.'));
+  });
+
+  it('Data: Include the recording number adds the column to a file with one recording', async () => {
+    const w = await downloadXml();
+    await w.get('input[type=radio][value="each"]').setValue(true);
+    await w.findAll('.dropdown-toggle').find((b) => b.element.previousElementSibling?.textContent?.includes('Save CSV'))!.trigger('click');
+    [...document.querySelectorAll<HTMLElement>('.dropdown-item')].find((i) => i.textContent?.trim().startsWith('Custom'))!.click();
+    const box = await vi.waitFor(() => {
+      const label = [...document.querySelectorAll('.modal label')].find((l) => l.textContent?.includes('Include the recording number'))!;
+      return document.getElementById(label.getAttribute('for')!) as HTMLInputElement;
+    });
+    box.click();
+    await flushPromises();
+    // The dialog starts from the Excel preset with a decimal comma: ';' between columns, a BOM.
+    expect(document.querySelector('.modal pre')!.textContent).toContain('Temperature;Recording');
+    [...document.querySelectorAll<HTMLButtonElement>('.modal button')].find((b) => b.textContent?.trim().endsWith('Save'))!.click();
+    await vi.waitFor(() => expect(fake.files).toHaveLength(2));
+    expect(fake.files.map((f) => f.text.split('\r\n').slice(0, 2))).toEqual([
+      ['\ufeffIndex;Timestamp;Temperature;Recording', expect.stringMatching(/^1;.*;1$/)],
+      ['\ufeffIndex;Timestamp;Temperature;Recording', expect.stringMatching(/^1;.*;2$/)],
+    ]);
+  });
+
+  it('Data on the Modbus demo: one recording, no tabs and no save choice', async () => {
+    const w = await open('/data', (w) => expect(button(w, 'Download from logger')?.attributes('disabled')).toBeUndefined(), 'temp');
+    await button(w, 'Download from logger')!.trigger('click');
+    await vi.waitFor(() => expect(w.text()).toMatch(/samples downloaded|Save CSV/));
+    await vi.waitFor(() => expect(fake.chart).not.toBeNull(), { timeout: 10000 });
+    expect(w.find('.nav-tabs').exists()).toBe(false);
+    expect(w.find('input[type=radio][value="each"]').exists()).toBe(false);
   });
 
   it('the Modbus demo has none of the XML-only controls', async () => {

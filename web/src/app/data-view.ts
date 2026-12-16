@@ -58,10 +58,18 @@ export function spacing(samples: readonly { timestamp: Date }[]): number {
   return best;
 }
 
-/** The Data summary: label / value rows for the trimmed samples (at least one). */
-export function summaryRows(loaded: LoadedSamples, samples: readonly Sample[], fileName: string | undefined): [string, string][] {
+/**
+ * The Data summary: label / value rows for the trimmed samples (at least one). With several
+ * recordings, the summary is of one: `recording` says which ("2 of 3") and `all` is its count.
+ */
+export function summaryRows(
+  loaded: LoadedSamples,
+  samples: readonly Sample[],
+  fileName: string | undefined,
+  all = loaded.samples.length,
+  recording?: string,
+): [string, string][] {
   const { meta } = loaded;
-  const all = loaded.samples.length;
   let lo = Infinity;
   let hi = -Infinity;
   let hLo = Infinity;
@@ -82,6 +90,7 @@ export function summaryRows(loaded: LoadedSamples, samples: readonly Sample[], f
   const rows: ([string, string] | null)[] = [
     // From a CSV file, the file stands in for the logger.
     loaded.source === 'file' ? (fileName ? ['File', fileName] : null) : meta.loggerName ? ['Logger', meta.loggerName] : null,
+    recording ? ['Recording', recording] : null,
     ['Samples', `${samples.length.toLocaleString('en')}${samples.length < all ? ` (trimmed from ${all.toLocaleString('en')})` : ''}`],
     ['From', at(samples[0].timestamp)],
     ['To', at(samples[samples.length - 1].timestamp)],
@@ -142,5 +151,11 @@ export function csvExample(f: CsvFormat): string {
   const time = f.timestamps === 'iso' ? '2026-12-05T01:00:00' : '2026-12-05 01:00:00';
   const num = (v: string) => (f.decimal === ',' ? v.replace('.', ',') : v);
   const sep = f.separator === '\t' ? '→' : f.separator; // a visible stand-in for the tab
-  return (f.infoLines ? '# Logger: …\n' : '') + ['Index', 'Timestamp', 'Temperature'].join(sep) + '\n' + ['1', time, num('21.5')].join(sep);
+  const rec = f.recordingColumn ? 1 : 0;
+  return (
+    (f.infoLines ? '# Logger: …\n' : '') +
+    ['Index', 'Timestamp', 'Temperature', 'Recording'].slice(0, 3 + rec).join(sep) +
+    '\n' +
+    ['1', time, num('21.5'), '1'].slice(0, 3 + rec).join(sep)
+  );
 }

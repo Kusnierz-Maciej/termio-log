@@ -32,7 +32,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Progress (2026-12-16)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 311, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 318, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -184,7 +184,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 311, 
   (`hal.test.ts`, `LoggerDeviceRoundTripTests`, both fake test files), the XML-like summary has no
   start time (`fake-device.test.ts`, `FakeLoggerDeviceTests`), and tests that called the removed
   members go through the features or the helper (same values).
-- **Save per recording, groundwork** (this commit, C# and TS): notes on the Data page are kept by
+- `e38c78b` **Save per recording, groundwork** (C# and TS): notes on the Data page are kept by
   `noteKey` (recording and index, `"2:15"`), as indices start again in each recording; before,
   a note on sample 1 of recording 2 also landed on sample 1 of recording 1 in a file with both.
   `recordingRuns(samples)` (TS, `app/csv.ts`) and `RecordingFiles.Split` (C#,
@@ -194,6 +194,20 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 311, 
   Contract change (tests): the CSV tests in `app.test.ts` give notes by key (`'1:2'`, not `2`),
   same files written. New: a note stays with its recording, recording runs,
   `RecordingFilesTests`. The page and CLI use them in the next commits.
+- **Download UI, web** (this commit): the Data page gives each recording a **tab** (stock
+  Bootstrap `nav-tabs`, shown only with several recordings), each with its own trim and
+  measurement name (the "tag" of `hal-split.md`; an unnamed tab shows its start). Save gets a
+  toggle **One file / File per recording** (`termiolog.saveMode`, only with several recordings):
+  one file holds every recording's trimmed samples with the `Recording` column; a file per
+  recording is named by its measurement or the logger, and its start and end
+  (`csvFileName`). The custom CSV dialog gets **"Include the recording number"**
+  (`recordingColumn`), with the column in its example line. A download with several recordings
+  also reads `listRecordings` (`LoadedSamples.recordings`), so each file has its recording's
+  interval. The Data summary says which recording ("2 of 2") and counts within it. Modbus: one
+  recording, so no tabs and no toggle; the page is as before. Tests: five page tests on the XML
+  demo and one on the Modbus demo (`pages-xml-demo.test.ts`), `summaryRows` and `csvExample`
+  cases (`data-view.test.ts`); additions only (the XML demo test file's chart stand-in now keeps
+  the chart, and its `afterEach` clears `localStorage`).
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -288,10 +302,15 @@ Known gaps to keep in mind:
   - The low-battery flag shows in the status strip too, but Clear is only on the Overview. The UI
     keeps `LiveReading.battery` for the flag; `LowBattery.read` is unused by the pages.
 
-- Notes on the Data page are keyed by sample index only; with several recordings they need the
-  recording too (do it with the download UI step).
-- With several recordings, the `# Start` / `# Interval` info lines describe only one; decide per
-  recording info when the multi-file save is built.
+- **From the download UI step (web):**
+  - With several recordings in **one file**, `# Start` is the first sample's and `# Interval` the
+    logger's current interval, and `# Measurement` joins the recordings' names (", "); reading the
+    file back gives the first tab that joined name and the others none. A file per recording has
+    its own start, its recording's interval (from `listRecordings`) and name.
+  - A file per recording is one `saveFile` each: where the browser has a Save dialog it asks once
+    per file; cancelling one stops the rest ("Saved 1 of 2 files…").
+  - The tabs and the save toggle are checked in tests (happy-dom), not yet in a browser; the
+    toolbar may wrap on narrow screens with the toggle.
 
 ## Hardware
 

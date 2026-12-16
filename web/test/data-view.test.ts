@@ -73,6 +73,15 @@ describe('summary', () => {
     expect(rows.map((r) => r[0])).not.toContain('Interval');
   });
 
+  it('one of several recordings: which one, and its own count', () => {
+    const rows = summaryRows(loaded('download'), samples.slice(0, 3), undefined, 4, '2 of 3');
+    expect(rows.slice(0, 3)).toEqual([
+      ['Logger', 'DEMO'],
+      ['Recording', '2 of 3'],
+      ['Samples', '3 (trimmed from 4)'],
+    ]);
+  });
+
   it('the replace question mentions unsaved trim and notes', () => {
     expect(replaceText(6, false)).toBe('The 6 samples shown here are replaced. Save them as CSV first if you need them.');
     expect(replaceText(1, true)).toContain('their trim and notes are not saved yet');
@@ -116,5 +125,9 @@ describe('custom CSV format', () => {
   it('the example line shows the separators (tab as →) and the info line', () => {
     expect(csvExample(CsvPresets['excel-comma'])).toBe('Index;Timestamp;Temperature\n1;2026-12-05 01:00:00;21,5');
     expect(csvExample({ ...CsvPresets.iso, separator: '\t', infoLines: true })).toBe('# Logger: …\nIndex→Timestamp→Temperature\n1→2026-12-05T01:00:00→21.5');
+  });
+
+  it('the example line shows the Recording column when it is asked for', () => {
+    expect(csvExample({ ...CsvPresets.iso, recordingColumn: true })).toBe('Index,Timestamp,Temperature,Recording\n1,2026-12-05T01:00:00,21.5,1');
   });
 });

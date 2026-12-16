@@ -115,6 +115,8 @@ async function download(range?: SampleRange): Promise<LoadedSamples | null> {
       const stream = range ? d.partialDownload!.download(range, onProgress, signal) : d.download(onProgress, signal);
       for await (const s of stream) samples.push(s);
       const intervalSeconds = await d.readInterval();
+      // Several recordings (a logger that keeps several): their own intervals, for a file each.
+      const recordings = samples.some((s) => s.recording !== samples[0].recording) ? await d.listRecordings() : undefined;
       const info = d.info;
       return {
         samples,
@@ -131,6 +133,7 @@ async function download(range?: SampleRange): Promise<LoadedSamples | null> {
         thresholds: null,
         source: 'download' as const,
         notes: new Map<string, string>(),
+        ...(recordings ? { recordings } : {}),
       };
     });
   } catch (e) {
