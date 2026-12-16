@@ -3,7 +3,7 @@
 // logger's limits, what counts as an edit, what Apply writes).
 
 import type { DeviceInfo, Sample, Thresholds } from '../hal/models';
-import { ThresholdLimits } from '../hal/models';
+import { type DeviceProfile, ThresholdLimits, type ValueRange } from '../hal/models';
 import type { LoadedSamples } from '../composables/shell';
 
 /** Readings kept for the chart (Dynamic can show them all): 6 hours at one per second. */
@@ -62,13 +62,15 @@ export type ThresholdFields = [string, string, string, string];
 
 export const thresholdFields = (t: Thresholds): ThresholdFields => [fmt1(t.tempMin), fmt1(t.tempMax), fmt1(t.humMin), fmt1(t.humMax)];
 
-/** The logger's limits per field. */
-export const FieldLimits = [
-  { min: ThresholdLimits.TempMin, max: ThresholdLimits.TempMax },
-  { min: ThresholdLimits.TempMin, max: ThresholdLimits.TempMax },
-  { min: ThresholdLimits.HumMin, max: ThresholdLimits.HumMax },
-  { min: ThresholdLimits.HumMin, max: ThresholdLimits.HumMax },
-] as const;
+/**
+ * The logger's limits per field, from its profile (temperature min, max, humidity min, max); before
+ * a profile is known, the Modbus line's.
+ */
+export function fieldLimits(profile: DeviceProfile | null): [ValueRange, ValueRange, ValueRange, ValueRange] {
+  const temp = profile?.thresholds.temperature ?? { min: ThresholdLimits.TempMin, max: ThresholdLimits.TempMax };
+  const hum = profile?.thresholds.humidity ?? { min: ThresholdLimits.HumMin, max: ThresholdLimits.HumMax };
+  return [temp, temp, hum, hum];
+}
 
 /** A typed threshold as a number: a decimal comma counts as a point (-0,5 = -0.5); NaN if not a number. */
 export const fieldNumber = (text: string) => Number(text.trim().replace(',', '.'));

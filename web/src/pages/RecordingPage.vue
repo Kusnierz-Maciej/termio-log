@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // How a recording starts, how often it samples, and what happens when memory is full, with an
-// estimate that follows the edits. Locked while recording.
+// estimate that follows the edits. Locked while recording. The start mode and memory-full choices
+// show only on a logger with those features; the interval keeps to the logger's profile.
 import { BAlert, BButton, BButtonGroup, BFormInput, BFormRadioGroup, BFormSelect, BFormText, BInputGroup } from 'bootstrap-vue-next';
 import { computed, shallowRef, watch } from 'vue';
 import {
   estimateLines,
   formFromConfig,
+  type IntervalLimits,
   type IntervalParts,
   isFormDirty,
   isStartEdited,
@@ -28,9 +30,13 @@ import { usePage } from '../composables/page';
 import { useSession } from '../composables/session';
 import { plural } from '../format';
 import { type LoggingConfig, MemoryFullPolicy, StartMode } from '../hal/models';
-import { formatDateTime, formatTimeSpan, naiveNow, parseNaive, toInputValue } from '../hal/time';
+import { MaxIntervalSeconds } from '../hal/codec';
+import { formatDateTime, formatDuration, formatTimeSpan, naiveNow, parseNaive, toInputValue } from '../hal/time';
 
-const { session } = useSession();
+const { session, profile, features } = useSession();
+const limits = computed<IntervalLimits>(() => profile.value?.interval ?? { minSeconds: 1, maxSeconds: MaxIntervalSeconds });
+/** A start adds a recording rather than replacing the stored one. */
+const keepsRecordings = computed(() => profile.value?.multipleRecordings ?? false);
 const actions = useLoggerActions();
 
 /** The logger's settings when last read; the form starts from them. */
@@ -50,12 +56,12 @@ const form = computed<RecordingForm>(() => ({ mode: mode.value, memoryFull: memo
 const dirty = computed(() => isFormDirty(form.value, loaded.value));
 const locked = computed(() => !loaded.value || loaded.value.isLogging);
 const scheduled = computed(() => mode.value === StartMode.Scheduled && !locked.value);
-const seconds = computed(() => joinInterval(interval.value));
+const seconds = computed(() => joinInterval(interval.value, limits.value));
 const atInPast = computed(() => {
   const t = parseNaive(at.value);
   return scheduled.value && isStartEdited(form.value, loaded.value) && !!t && t <= now.value;
 });
-const estimate = computed(() => estimateLines(form.value, maxSamples.value, now.value));
+const estimate = computed(() => estimateLines(form.value, maxSamples.value, now.value, limits.value));
 const untilStart = computed(() => startsIn(parseNaive(at.value), now.value));
 
 const modeOptions = [
@@ -71,12 +77,12 @@ const presets = [
   { value: '', text: 'Common…' },
   ...[10, 30, 60, 300, 600, 900, 1800, 3600].map((s) => ({ value: String(s), text: s < 60 ? `${s} s` : s < 3600 ? `${s / 60} min` : '1 h' })),
 ];
-const units = [
-  { label: 'Days', unit: 'd', max: 194 },
+const units = computed(() => [
+  { label: 'Days', unit: 'd', max: Math.floor(limits.value.maxSeconds / 86400) },
   { label: 'Hours', unit: 'h', max: 23 },
   { label: 'Minutes', unit: 'min', max: 59 },
   { label: 'Seconds', unit: 's', max: 59 },
-];
+]);
 
 function setPart(i: number, v: string | number | null | undefined) {
   const next = [...interval.value] as IntervalParts;
@@ -174,8 +180,8 @@ async function apply() {
 
   await session.run(async (d) => {
     if (secs !== current.intervalSeconds) await d.setInterval(secs);
-    if (policy !== current.memoryFull) await d.setMemoryFullPolicy(policy);
-    if (startChanged) await d.setStart(m, start);
+    if (policy !== current.memoryFull) await d.memoryFull?.set(policy);
+    if (startChanged) await d.startMode?.set(m, start);
   });
   await load();
 }
@@ -194,12 +200,12 @@ const since = computed(() => {
       <InfoItem label="Stored">{{ plural(stored, 'sample') }} of {{ maxSamples.toLocaleString('en') }}</InfoItem>
     </InfoList>
 
-    <div class="mb-3">
+    <div v-if="features?.startMode" class="mb-3">
       <div class="form-label">Start mode</div>
       <BFormRadioGroup v-model="mode" :options="modeOptions" buttons button-variant="outline-primary" :disabled="locked" class="flex-wrap" />
     </div>
 
-    <div v-if="mode === StartMode.Scheduled" class="mb-3">
+    <div v-if="features?.startMode && mode === StartMode.Scheduled" class="mb-3">
       <label class="form-label" for="rc-at">Start at</label>
       <div class="d-flex flex-wrap gap-2 align-items-center">
         <BFormInput
@@ -242,7 +248,7 @@ const since = computed(() => {
       </div>
     </div>
 
-    <div class="mb-3">
+    <div v-if="features?.memoryFull" class="mb-3">
       <div class="form-label">When memory is full</div>
       <BFormRadioGroup v-model="memoryFull" :options="fullOptions" buttons button-variant="outline-primary" :disabled="locked" />
     </div>
@@ -251,13 +257,18 @@ const since = computed(() => {
       <ul v-if="estimate" class="mb-0 ps-3">
         <li v-for="line in estimate" :key="line">{{ line }}</li>
       </ul>
-      <template v-else>Interval: give at least one second (hours up to 23, minutes and seconds up to 59).</template>
+      <template v-else
+        >Interval: give at least {{ limits.minSeconds === 1 ? 'one second' : formatTimeSpan(limits.minSeconds) }}, at most
+        {{ formatDuration(limits.maxSeconds) }} (hours up to 23, minutes and seconds up to 59).</template
+      >
     </BAlert>
     <BFormText v-if="loaded" class="d-block mb-3" :text-variant="loaded.isLogging ? 'warning' : undefined">
       {{
         loaded.isLogging
           ? 'Recording is running: stop it to change these settings.'
-          : 'A new recording replaces the stored samples; you are asked first when there are any.'
+          : keepsRecordings
+            ? 'A new recording is added after those stored; the logger keeps each with its own start and interval.'
+            : 'A new recording replaces the stored samples; you are asked first when there are any.'
       }}
     </BFormText>
 

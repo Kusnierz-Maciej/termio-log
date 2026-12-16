@@ -230,6 +230,9 @@ interface DeviceProfile {   // web/src/hal/models.ts; C#: Model/DeviceProfile.cs
                                                                  // Modbus 30 when idle; XML 0.5 (TERMIO-1),
                                                                  // Termio-2 0.5 or 30 ❓ (to test)
   maxSamples: number;                                            // Modbus: DeviceCapacity; XML: free_records ❓
+  multipleRecordings: boolean;                                   // XML true: a start adds a recording with its own
+                                                                 // start and interval; Modbus false: a start replaces
+                                                                 // the one, timed from the current settings
 }
 ```
 

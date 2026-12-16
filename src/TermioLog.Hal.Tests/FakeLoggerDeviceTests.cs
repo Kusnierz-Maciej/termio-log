@@ -55,6 +55,7 @@ public class FakeLoggerDeviceTests
 
         Assert.Equal(LoggerLine.Xml, d.Profile.Line);
         Assert.Equal(BatteryKind.LowFlag, d.Profile.Battery);
+        Assert.True(d.Profile.MultipleRecordings);
         Assert.False(d.Profile.HasHumidity);
         Assert.NotNull(d.Triggers);
         Assert.NotNull(d.DisplayMinMax);

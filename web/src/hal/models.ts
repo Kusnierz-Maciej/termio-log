@@ -181,6 +181,12 @@ export interface DeviceProfile {
   liveRefreshSeconds: number;
   /** How many samples the memory holds. */
   maxSamples: number;
+  /**
+   * The memory keeps several recordings, each with its own start and interval, and a start adds one
+   * (XML). False: it keeps one, a start replaces it, and its times come from the current settings
+   * (Modbus), so changing the interval or starting anew affects the stored samples.
+   */
+  multipleRecordings: boolean;
 }
 
 /** Estimated capture window, from the profile's capacity × interval. */

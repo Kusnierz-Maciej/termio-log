@@ -101,6 +101,15 @@ export interface LowBatteryFeature {
   clear(): Promise<void>;
 }
 
+/**
+ * The logger's own countdown to its next measurement (Modbus regs 36 / 37), so the Live page adds a
+ * chart point only for a new measurement. Web only (the CLI has no live chart): not in C#.
+ */
+export interface MeasurementCountdownFeature {
+  /** Seconds until the next measurement (while recording: the next saved sample); null when it cannot be told. */
+  secondsToNext(recording: boolean, intervalSeconds: number): Promise<number | null>;
+}
+
 /** The optional features of a device; null = this logger cannot do it. */
 export interface LoggerFeatures {
   readonly startMode: StartModeFeature | null;
@@ -113,4 +122,27 @@ export interface LoggerFeatures {
   readonly erase: EraseFeature | null;
   readonly lowBattery: LowBatteryFeature | null;
   readonly rawAccess: RawAccessFeature | null;
+  readonly measurementCountdown: MeasurementCountdownFeature | null;
+}
+
+/** The names of the optional features. */
+export const FeatureNames = [
+  'startMode',
+  'triggers',
+  'memoryFull',
+  'partialDownload',
+  'captureEstimate',
+  'offsetCalibration',
+  'displayMinMax',
+  'erase',
+  'lowBattery',
+  'rawAccess',
+  'measurementCountdown',
+] as const satisfies readonly (keyof LoggerFeatures)[];
+
+/** Which optional features a device has: safe to hand to the pages (no device calls). */
+export type FeatureSet = { readonly [K in keyof LoggerFeatures]: boolean };
+
+export function featureSet(f: LoggerFeatures): FeatureSet {
+  return Object.fromEntries(FeatureNames.map((n) => [n, f[n] !== null])) as FeatureSet;
 }

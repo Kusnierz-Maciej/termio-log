@@ -97,7 +97,8 @@ public sealed class FakeLoggerDevice : ILoggerDevice
         NameMaxBytes: 32,
         Battery: BatteryKind.LowFlag,
         LiveRefresh: TimeSpan.FromSeconds(0.5),
-        MaxSamples: hasHumidity ? 16000 : 32000);
+        MaxSamples: hasHumidity ? 16000 : 32000,
+        MultipleRecordings: true);
 
     public FakeShape Shape { get; }
     public bool IsConnected { get; private set; }

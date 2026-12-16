@@ -246,7 +246,7 @@ async function load() {
  */
 async function poll() {
   const r = await session.readLive();
-  const left = await session.run((d) => d.readSecondsToNextMeasurement(r.isLogging, intervalSeconds));
+  const left = await session.run(async (d) => (d.measurementCountdown ? d.measurementCountdown.secondsToNext(r.isLogging, intervalSeconds) : null));
   const { state, measuredAt } = nextMeasurement(countdown, left, naiveNow().getTime());
   countdown = state;
   countdownLeft.value = state?.nextAt ?? null;

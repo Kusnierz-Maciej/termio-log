@@ -30,7 +30,7 @@ import type { Sample } from '../hal/models';
 import { formatDateTime } from '../hal/time';
 import { type OverviewOptions, type Point, setAnnotations, setSeriesShown } from '../charts';
 
-const { connected } = useSession();
+const { connected, features } = useSession();
 // Trim and notes live only in this page until saved as CSV: leaving it keeps them.
 const shell = usePage();
 const loaded = shell.lastSamples;
@@ -334,7 +334,12 @@ async function saveCustom(format: CsvFormat, preset: PresetName) {
     <template #actions>
       <!-- The wrapper shows why while the button is disabled (a disabled button gets no hover). -->
       <span class="d-inline-block" :title="connected ? '' : 'Connect the logger to download from it.'">
+        <!-- Partial download only where the logger can read part of its memory (partialDownload). -->
+        <BButton v-if="connected && !features?.partialDownload" size="sm" variant="primary" :disabled="shell.busy.value" @click="shell.act(() => download(false))"
+          ><i class="bi bi-download"></i> Download from logger</BButton
+        >
         <BDropdown
+          v-else
           split
           size="sm"
           variant="primary"

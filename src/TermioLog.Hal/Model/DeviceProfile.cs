@@ -33,6 +33,11 @@ public readonly record struct ValueRange(float Min, float Max)
 /// <param name="TemperatureResolution">Smallest temperature step the logger sends, °C.</param>
 /// <param name="LiveRefresh">How often the live value changes when not recording.</param>
 /// <param name="MaxSamples">How many samples the memory holds.</param>
+/// <param name="MultipleRecordings">
+/// The memory keeps several recordings, each with its own start and interval, and a start adds one
+/// (XML). False: it keeps one, a start replaces it, and its times come from the current settings
+/// (Modbus), so changing the interval or starting anew affects the stored samples.
+/// </param>
 public sealed record DeviceProfile(
     LoggerLine Line,
     Channels Channels,
@@ -45,7 +50,8 @@ public sealed record DeviceProfile(
     int NameMaxBytes,
     BatteryKind Battery,
     TimeSpan LiveRefresh,
-    int MaxSamples)
+    int MaxSamples,
+    bool MultipleRecordings)
 {
     public bool HasHumidity => Channels.HasFlag(Channels.Humidity);
 }

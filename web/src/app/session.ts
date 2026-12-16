@@ -3,14 +3,17 @@
 // time. After a link failure the next call reconnects. Also: only one browser tab may hold the
 // logger (Web Locks), reconnect when it is plugged back in, and keep a protocol log.
 
-import { LoggerDevice, createLoggerDevice } from '../hal/logger-device';
+import type { CommonLoggerDevice } from '../hal/device';
+import type { FakeLoggerDevice } from '../hal/fake-device';
+import { createLoggerDevice } from '../hal/logger-device';
 import { ModbusClient, ModbusError, type FrameEvent } from '../hal/modbus';
-import type { DeviceInfo, LiveReading } from '../hal/models';
+import { type FeatureSet, featureSet } from '../hal/features';
+import type { DeviceInfo, DeviceProfile, LiveReading } from '../hal/models';
 import type { MockTransport } from '../hal/mock-transport';
 import type { HidTransport } from '../hal/transport';
 import { WebHidTransport, isLogger, isWebHidSupported, knownLoggers } from '../hal/webhid-transport';
 import { runLinkTest, type LinkTestStep } from '../hal/link-test';
-import { type DemoModel, createDemoTransport, tickDemo } from './demo';
+import { type DemoModel, createDemoTransport, createXmlDemo, tickDemo, tickXmlDemo } from './demo';
 
 export type SessionMode = 'none' | 'device' | 'demo';
 
@@ -25,6 +28,9 @@ export class Session extends EventTarget {
   mode: SessionMode = 'none';
   /** Identity of the logger; kept after a disconnect for display. */
   info: DeviceInfo | null = null;
+  /** What the logger allows and its optional features, kept like info: the pages show or refuse by these. */
+  profile: DeviceProfile | null = null;
+  features: FeatureSet | null = null;
   /** Why the last connect or call failed; null while connected. */
   lastError: string | null = null;
   lastLive: LiveReading | null = null;
@@ -33,7 +39,9 @@ export class Session extends EventTarget {
   private hid: HIDDevice | null = null;
   private transport: HidTransport | null = null;
   private demo: MockTransport | null = null;
-  private device: LoggerDevice | null = null;
+  /** The XML-like demo: a device with no transport underneath. */
+  private fake: FakeLoggerDevice | null = null;
+  private device: CommonLoggerDevice | null = null;
   private tail: Promise<unknown> = Promise.resolve();
   private pending = 0;
   private releaseLock: (() => void) | null = null;
@@ -88,7 +96,8 @@ export class Session extends EventTarget {
   async useDemo(model: DemoModel = 'temp-hum'): Promise<void> {
     await this.disconnect();
     this.mode = 'demo';
-    this.demo = createDemoTransport(model);
+    if (model === 'xml') this.fake = createXmlDemo();
+    else this.demo = createDemoTransport(model);
     await this.run(() => Promise.resolve());
   }
 
@@ -98,14 +107,17 @@ export class Session extends EventTarget {
       this.mode = 'none';
       this.hid = null;
       this.demo = null;
+      this.fake = null;
       this.info = null;
+      this.profile = null;
+      this.features = null;
       this.lastLive = null;
       this.emit('state');
     });
   }
 
   /** Run a device call, connecting first if needed. Calls never overlap. */
-  run<T>(op: (d: LoggerDevice) => Promise<T>): Promise<T> {
+  run<T>(op: (d: CommonLoggerDevice) => Promise<T>): Promise<T> {
     return this.enqueue(async () => {
       const device = await this.ensureConnected();
       try {
@@ -187,24 +199,36 @@ export class Session extends EventTarget {
     return result;
   }
 
-  private async ensureConnected(): Promise<LoggerDevice> {
+  private async ensureConnected(): Promise<CommonLoggerDevice> {
     if (this.mode === 'demo' && this.demo) tickDemo(this.demo);
+    if (this.mode === 'demo' && this.fake) tickXmlDemo(this.fake);
     if (this.device) return this.device;
+    if (this.fake) {
+      await this.fake.connect();
+      return this.connected(this.fake);
+    }
     try {
       this.transport = await this.openTransport();
       const modbus = new ModbusClient(this.transport, {}, (f) => this.logFrame(f));
-      this.device = await createLoggerDevice(modbus);
-      this.info = this.device.info;
-      this.lastError = null;
-      this.emit('state');
-      return this.device;
+      return this.connected(await createLoggerDevice(modbus));
     } catch (e) {
       this.drop(errorText(e));
       throw e;
     }
   }
 
+  private connected(device: CommonLoggerDevice): CommonLoggerDevice {
+    this.device = device;
+    this.info = device.info;
+    this.profile = device.profile;
+    this.features = featureSet(device);
+    this.lastError = null;
+    this.emit('state');
+    return device;
+  }
+
   private async openTransport(): Promise<HidTransport> {
+    if (this.fake) throw new Error('The XML-like demo logger is simulated without a link: there is nothing to test or dump.');
     if (this.mode === 'demo' && this.demo) {
       await this.demo.open();
       return this.demo;

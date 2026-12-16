@@ -11,7 +11,9 @@ import type { Calibration, LiveReading } from '../../hal/models';
 import BusyButton from '../BusyButton.vue';
 import Panel from '../Panel.vue';
 
-const { session, connected } = useSession();
+const { session, connected, features } = useSession();
+/** Connected to a logger without offset calibration (features.offsetCalibration). */
+const unsupported = computed(() => connected.value && features.value !== null && !features.value.offsetCalibration);
 const loaded = shallowRef<Calibration | null>(null);
 const reading = shallowRef<LiveReading | null>(null);
 const hasHumidity = shallowRef(false);
@@ -51,7 +53,7 @@ const rows = computed<Row[]>(() => {
 });
 
 async function load() {
-  const r = await session.run(async (d) => ({ cal: await d.readCalibration(), hasHum: d.info.hasHumidity }));
+  const r = await session.run(async (d) => ({ cal: d.offsetCalibration ? await d.offsetCalibration.read() : null, hasHum: d.info.hasHumidity }));
   loaded.value = r.cal;
   hasHumidity.value = r.hasHum;
   await refresh();
@@ -81,7 +83,11 @@ async function apply() {
     { label: 'Cancel', variant: 'outline-secondary' },
   ]);
   if (answer !== 0) return;
-  await session.run((d) => (toUnset ? d.unsetCalibration() : d.setCalibration({ tempOffset: temp, humOffset: hum })));
+  await session.run((d) => {
+    const cal = d.offsetCalibration;
+    if (!cal) throw new Error('This logger has no offset calibration.');
+    return toUnset ? cal.unset() : cal.set({ tempOffset: temp, humOffset: hum });
+  });
   revert();
   await load();
   toast('Calibration written.', 'success');
@@ -99,46 +105,49 @@ defineExpose({ load, refresh, dirty, revert });
         <li><em>If applied</em>: the reading now plus the offset the logger would hold after Apply.</li>
       </ul>
     </template>
-    <BAlert :model-value="true" variant="warning">
-      <p class="mb-1"><strong>Service setting</strong>, normally set once at production.</p>
-      <p class="mb-0">Write down the current values before you change them: the logger keeps no other copy, so your note is the only way back.</p>
-    </BAlert>
-    <BAlert :model-value="true" variant="info">
-      <p class="mb-1"><strong>May have no effect.</strong> The offsets are written and read back correctly, as by the vendor app.</p>
-      <p class="mb-0">
-        But on a tested TERMIOPLUS even +10 changed nothing: not the reading here, not the recorded samples, not the display. Check
-        your logger's display after Apply.
-      </p>
-    </BAlert>
-    <p v-if="!shown" class="text-body-secondary mb-0">Connect the logger to see the calibration.</p>
+    <p v-if="unsupported" class="text-body-secondary mb-0">This logger has no offset calibration.</p>
     <template v-else>
-      <div v-for="r in rows" :key="r.key" class="row g-2 align-items-end mb-2">
-        <div class="col-12 small text-body-secondary">{{ r.name }}: offset now {{ r.current }}</div>
-        <BFormGroup class="col-sm-4" :label="`Reading now (${r.unit})`" label-class="small mb-1" :label-for="`sv-now-${r.key}`">
-          <BFormInput :id="`sv-now-${r.key}`" :model-value="r.now" class="font-monospace" readonly tabindex="-1" />
-        </BFormGroup>
-        <BFormGroup class="col-sm-4" :label="`New offset (${r.unit})`" label-class="small mb-1" :label-for="`sv-new-${r.key}`">
-          <BFormInput
-            v-if="r.key === 'temp'"
-            :id="`sv-new-${r.key}`"
-            v-model="newTemp"
-            type="number"
-            step="0.1"
-            min="-10"
-            max="10"
-            placeholder="keep"
-          />
-          <BFormInput v-else :id="`sv-new-${r.key}`" v-model="newHum" type="number" step="0.1" min="-10" max="10" placeholder="keep" />
-        </BFormGroup>
-        <BFormGroup class="col-sm-4" :label="`If applied (${r.unit})`" label-class="small mb-1" :label-for="`sv-with-${r.key}`">
-          <BFormInput :id="`sv-with-${r.key}`" :model-value="r.with" class="font-monospace" readonly tabindex="-1" />
-        </BFormGroup>
-      </div>
-      <BFormCheckbox v-model="unset" :unchecked-value="false" class="mt-2">Return to "not set", as from the factory</BFormCheckbox>
-      <div class="d-flex gap-2 mt-3">
-        <BusyButton variant="primary" :disabled="!dirty" :action="apply">Apply…</BusyButton>
-        <BButton variant="outline-secondary" :disabled="!dirty" @click="revert">Revert</BButton>
-      </div>
+      <BAlert :model-value="true" variant="warning">
+        <p class="mb-1"><strong>Service setting</strong>, normally set once at production.</p>
+        <p class="mb-0">Write down the current values before you change them: the logger keeps no other copy, so your note is the only way back.</p>
+      </BAlert>
+      <BAlert :model-value="true" variant="info">
+        <p class="mb-1"><strong>May have no effect.</strong> The offsets are written and read back correctly, as by the vendor app.</p>
+        <p class="mb-0">
+          But on a tested TERMIOPLUS even +10 changed nothing: not the reading here, not the recorded samples, not the display. Check
+          your logger's display after Apply.
+        </p>
+      </BAlert>
+      <p v-if="!shown" class="text-body-secondary mb-0">Connect the logger to see the calibration.</p>
+      <template v-else>
+        <div v-for="r in rows" :key="r.key" class="row g-2 align-items-end mb-2">
+          <div class="col-12 small text-body-secondary">{{ r.name }}: offset now {{ r.current }}</div>
+          <BFormGroup class="col-sm-4" :label="`Reading now (${r.unit})`" label-class="small mb-1" :label-for="`sv-now-${r.key}`">
+            <BFormInput :id="`sv-now-${r.key}`" :model-value="r.now" class="font-monospace" readonly tabindex="-1" />
+          </BFormGroup>
+          <BFormGroup class="col-sm-4" :label="`New offset (${r.unit})`" label-class="small mb-1" :label-for="`sv-new-${r.key}`">
+            <BFormInput
+              v-if="r.key === 'temp'"
+              :id="`sv-new-${r.key}`"
+              v-model="newTemp"
+              type="number"
+              step="0.1"
+              min="-10"
+              max="10"
+              placeholder="keep"
+            />
+            <BFormInput v-else :id="`sv-new-${r.key}`" v-model="newHum" type="number" step="0.1" min="-10" max="10" placeholder="keep" />
+          </BFormGroup>
+          <BFormGroup class="col-sm-4" :label="`If applied (${r.unit})`" label-class="small mb-1" :label-for="`sv-with-${r.key}`">
+            <BFormInput :id="`sv-with-${r.key}`" :model-value="r.with" class="font-monospace" readonly tabindex="-1" />
+          </BFormGroup>
+        </div>
+        <BFormCheckbox v-model="unset" :unchecked-value="false" class="mt-2">Return to "not set", as from the factory</BFormCheckbox>
+        <div class="d-flex gap-2 mt-3">
+          <BusyButton variant="primary" :disabled="!dirty" :action="apply">Apply…</BusyButton>
+          <BButton variant="outline-secondary" :disabled="!dirty" @click="revert">Revert</BButton>
+        </div>
+      </template>
     </template>
   </Panel>
 </template>

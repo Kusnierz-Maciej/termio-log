@@ -38,6 +38,7 @@ describe('fake device: shapes', () => {
     const d: CommonLoggerDevice = await connect('xmlLike');
     expect(d.profile.line).toBe('xml');
     expect(d.profile.battery).toBe('lowFlag');
+    expect(d.profile.multipleRecordings).toBe(true);
     expect(d.profile.channels.humidity).toBe(false);
     expect([d.triggers, d.displayMinMax, d.erase, d.lowBattery, d.captureEstimate].every((f) => f !== null)).toBe(true);
     expect([d.startMode, d.memoryFull, d.partialDownload, d.offsetCalibration, d.rawAccess]).toEqual([null, null, null, null, null]);

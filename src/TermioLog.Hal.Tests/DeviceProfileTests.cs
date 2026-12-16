@@ -36,6 +36,7 @@ public class DeviceProfileTests
         Assert.Equal(BatteryKind.Percent, p.Battery);
         Assert.Equal(TimeSpan.FromSeconds(30), p.LiveRefresh);
         Assert.Equal(32000, p.MaxSamples);
+        Assert.False(p.MultipleRecordings);
     }
 
     [Fact]

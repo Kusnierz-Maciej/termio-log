@@ -12,6 +12,7 @@ import type {
   DisplayMinMaxFeature,
   EraseFeature,
   LowBatteryFeature,
+  MeasurementCountdownFeature,
   MemoryFullFeature,
   OffsetCalibrationFeature,
   PartialDownloadFeature,
@@ -61,6 +62,7 @@ export function xmlLikeProfile(hasHumidity: boolean): DeviceProfile {
     battery: 'lowFlag',
     liveRefreshSeconds: 0.5,
     maxSamples: hasHumidity ? 16000 : 32000,
+    multipleRecordings: true,
   };
 }
 
@@ -414,6 +416,8 @@ export class FakeLoggerDevice implements CommonLoggerDevice {
   readonly erase: EraseFeature | null;
   readonly lowBattery: LowBatteryFeature | null;
   readonly rawAccess: RawAccessFeature | null = null;
+  /** No countdown: the Live page adds a point per refresh. */
+  readonly measurementCountdown: MeasurementCountdownFeature | null = null;
 
   // ---- recording rules ----
 

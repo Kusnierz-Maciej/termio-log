@@ -237,6 +237,7 @@ describe('device profile', () => {
       battery: 'percent',
       liveRefreshSeconds: 30,
       maxSamples: 32000,
+      multipleRecordings: false,
     });
   });
 

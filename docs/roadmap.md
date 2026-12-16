@@ -198,8 +198,11 @@ web app) together, on its own branch.
 - [x] Device-level fake (`FakeLoggerDevice`, TS `fake-device.ts`) switching profile and features
       between a Modbus-like and an XML-like shape, with its own recording rules; the XML features'
       members (triggers, display MIN / MAX, erase, low-battery flag and clear); tests cover both shapes.
-- [ ] CLI and web pages show or refuse by feature and profile, not by model; the demo can run the
-      XML-like fake; page tests cover "XML-like" and Modbus shapes.
+- [x] Web pages on the common interface: show or refuse by feature and profile, not by model;
+      the demo runs the XML-like fake; page tests cover the XML-like shape beside the Modbus ones.
+- [ ] XML-only UI: triggers editor, erase, low-battery clear, display MIN / MAX.
+- [ ] CLI shows or refuses by feature and profile; then drop the Modbus-only members from the
+      common interface (`ReadIntervalAsync` instead of `LoggingConfig`, as planned).
 - [ ] Download UI: after download, one chart per recording with trimming and a tag; save toggle
       single / multi file (`hal-split.md`, decisions).
 - [ ] All existing tests pass; contract changes named in the commits. Verify on both Modbus units.

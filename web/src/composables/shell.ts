@@ -180,7 +180,7 @@ function create() {
 
   async function demo(model: DemoModel) {
     await guard(session.useDemo(model));
-    const kind = model === 'temp' ? 'temperature only' : 'temperature and humidity';
+    const kind = model === 'temp' ? 'temperature only' : model === 'xml' ? 'XML-like, temperature only' : 'temperature and humidity';
     toast(`Demo mode: a simulated logger (${kind}). Changes stay in this page.`, 'secondary');
   }
 
@@ -200,13 +200,14 @@ function create() {
 
   /**
    * At page load: ?demo starts Demo mode (a link for trying the page without a logger),
-   * temperature + humidity, or ?demo=temp for the temperature-only model. Otherwise reopen a
+   * temperature + humidity, ?demo=temp for the temperature-only model or ?demo=xml for the
+   * XML-like one. Otherwise reopen a
    * logger the browser already has permission for.
    */
   function start(search: string) {
     localStorage.removeItem('termiolog.refreshMs'); // the old refresh menu's setting
     const model = new URLSearchParams(search).get('demo');
-    if (model !== null) void guard(session.useDemo(model === 'temp' ? 'temp' : 'temp-hum'));
+    if (model !== null) void guard(session.useDemo(model === 'temp' || model === 'xml' ? model : 'temp-hum'));
     else void guard(session.resumeKnown());
   }
 

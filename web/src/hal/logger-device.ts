@@ -8,6 +8,7 @@ import type {
   DisplayMinMaxFeature,
   EraseFeature,
   LowBatteryFeature,
+  MeasurementCountdownFeature,
   MemoryFullFeature,
   OffsetCalibrationFeature,
   PartialDownloadFeature,
@@ -71,6 +72,7 @@ export function modbusProfile(deviceType: number, hasHumidity: boolean): DeviceP
     battery: 'percent',
     liveRefreshSeconds: 30, // when not recording (docs/protocol.md)
     maxSamples: maxSamplesFor(deviceType),
+    multipleRecordings: false,
   };
 }
 
@@ -409,6 +411,10 @@ export class LoggerDevice implements CommonLoggerDevice {
   readonly rawAccess: RawAccessFeature = {
     kind: 'registers',
     readRegisters: (address, count) => this.readRegisters(address, count),
+  };
+
+  readonly measurementCountdown: MeasurementCountdownFeature = {
+    secondsToNext: (recording, intervalSeconds) => this.readSecondsToNextMeasurement(recording, intervalSeconds),
   };
 
   readonly triggers: TriggerFeature | null = null;

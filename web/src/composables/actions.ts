@@ -3,7 +3,7 @@
 // component's setup ("Download first" opens the Data page through the router).
 
 import { useRouter } from 'vue-router';
-import type { LoggerDevice } from '../hal/logger-device';
+import type { CommonLoggerDevice } from '../hal/device';
 import { modeText, plural } from '../format';
 import { type LoggingConfig, type StartMode, StartMode as Mode } from '../hal/models';
 import { naiveNow } from '../hal/time';
@@ -22,13 +22,16 @@ export function useLoggerActions() {
   const shell = useShell();
   const { session } = useSession();
   const router = useRouter();
-  const run = <T>(op: (d: LoggerDevice) => Promise<T>) => session.run(op);
+  const run = <T>(op: (d: CommonLoggerDevice) => Promise<T>) => session.run(op);
+  /** A start adds a recording instead of replacing the one stored (profile.multipleRecordings). */
+  const keepsRecordings = () => session.profile?.multipleRecordings ?? false;
 
   /**
    * When samples are stored, say that `what` replaces them and offer to download first.
    * True to go ahead.
    */
   async function confirmReplaceStored(what: string): Promise<boolean> {
+    if (keepsRecordings()) return true;
     const stored = await run((d) => d.readStoredSampleCount());
     if (stored === 0) return true;
     const answer = await ask(
@@ -46,6 +49,7 @@ export function useLoggerActions() {
    * too, so say so and offer to download first. True to go ahead.
    */
   async function confirmIntervalChange(from: string, to: string): Promise<boolean> {
+    if (keepsRecordings()) return true; // each recording keeps its own interval
     const stored = await run((d) => d.readStoredSampleCount());
     if (stored === 0) return true;
     const answer = await ask(
@@ -79,7 +83,7 @@ export function useLoggerActions() {
   }
 
   /**
-   * Stop recording, then switch the start mode to Button on the logger, so the next recording
+   * Stop recording, then (on a logger with a start mode) switch it to Button, so the next recording
    * starts only when asked (not again from an old schedule or start mode).
    */
   async function stop() {
@@ -91,8 +95,8 @@ export function useLoggerActions() {
       config = await run((d) => d.readLoggingConfig());
     }
     const stopped = !config.isLogging;
-    const switched = stopped && config.startMode !== Mode.Button;
-    if (switched) await run((d) => d.setStart(Mode.Button));
+    const switched = stopped && !!session.features?.startMode && config.startMode !== Mode.Button;
+    if (switched) await run((d) => d.startMode!.set(Mode.Button));
     await shell.refreshStatus();
     if (stopped) toast(`Recording stopped.${switched ? ' Start mode is now Button on the logger.' : ''}`, 'success');
     else toast('The logger did not report stopped after 3 s. Check again in a moment.', 'warning');
@@ -100,7 +104,10 @@ export function useLoggerActions() {
 
   /** Drop a pending scheduled start by switching to Button on the logger (the start time stays stored). */
   async function cancelSchedule() {
-    await run((d) => d.setStart(Mode.Button));
+    await run((d) => {
+      if (!d.startMode) throw new Error('This logger has no start mode.');
+      return d.startMode.set(Mode.Button);
+    });
     await shell.refreshStatus();
     toast('Scheduled start cancelled. Start mode is now Button on the logger.', 'success');
   }

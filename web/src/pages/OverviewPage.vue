@@ -28,7 +28,7 @@ interface Snapshot {
   now: Date;
 }
 
-const { session, live } = useSession();
+const { session, live, features } = useSession();
 const data = shallowRef<Snapshot | null>(null);
 
 async function load() {
@@ -104,7 +104,7 @@ const ends = computed(() => {
           <InfoItem label="Recording">
             <RecordingStatus v-if="data" :recording="data.config.isLogging" :detail="recordingDetail" /><template v-else>–</template>
           </InfoItem>
-          <InfoItem label="Start mode">{{ mode }}</InfoItem>
+          <InfoItem v-if="!features || features.startMode" label="Start mode">{{ mode }}</InfoItem>
           <InfoItem label="Stored">
             <template v-if="data"
               >{{ data.stored.toLocaleString('en') }} of {{ data.estimate.maxSamples.toLocaleString('en') }} samples ({{ fillPercent.toFixed(1) }} %)</template

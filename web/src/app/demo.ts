@@ -6,12 +6,49 @@
 // the real TERMIOPLUS value is not known yet.
 
 import { decodeDateTime, decodeInterval, encodeDateTime, encodeTempHum, encodeTempHumPair } from '../hal/codec';
+import { FakeLoggerDevice } from '../hal/fake-device';
 import { MockTransport } from '../hal/mock-transport';
 import { Reg } from '../hal/reg';
 import { naiveNow } from '../hal/time';
 
-/** Which simulated logger Demo mode runs. */
-export type DemoModel = 'temp' | 'temp-hum';
+/**
+ * Which simulated logger Demo mode runs: the Modbus mock (temperature only, or temperature +
+ * humidity), or the XML-like device-level fake (hal/fake-device.ts), which has no protocol
+ * underneath: it shows the pages as they would be for an XML logger (triggers, several
+ * recordings, a low-battery flag), on the documented behaviour, not seen on hardware yet.
+ */
+export type DemoModel = 'temp' | 'temp-hum' | 'xml';
+
+/** Demo mode's XML-like logger: temperature only, like the TERMIO-1 / -2. */
+export function createXmlDemo(): FakeLoggerDevice {
+  const fake = new FakeLoggerDevice('xmlLike');
+  const now = naiveNow();
+  const day = 86400_000;
+  const fridge = (t: Date): [number, null] => [fridgeTemp(t.getTime() / 1000), null];
+  // Two finished recordings, then idle: a day two days ago at 1 min, and an afternoon yesterday at 5 min.
+  const start1 = new Date(Math.floor((now.getTime() - 2 * day) / 60_000) * 60_000);
+  fake.addRecording(start1, 60, Array.from({ length: 1440 }, (_, i) => fridge(new Date(start1.getTime() + i * 60_000))), 'button', 'button');
+  const start2 = new Date(start1.getTime() + day + 6 * 3600_000);
+  fake.addRecording(start2, 300, Array.from({ length: 48 }, (_, i) => fridge(new Date(start2.getTime() + i * 300_000))), 'computer', 'computer');
+  fake.measure = fridge;
+  fake.alarms = { tempAboveMax: true, tempBelowMin: false, humAboveMax: false, humBelowMin: false };
+  fake.batteryLow = true;
+  fake.displayValues = { tempMin: 2.31, tempMax: 11.08, humMin: null, humMax: null };
+  void fake.setName('DEMO XML');
+  void fake.setClock(now);
+  return fake;
+}
+
+/** Keep the XML-like demo alive: its time follows this computer, so it records once started. */
+export function tickXmlDemo(fake: FakeLoggerDevice) {
+  const now = naiveNow();
+  if (now > fake.now) fake.advanceTo(now);
+}
+
+/** The demo fridge around 4.5 °C at a time (seconds), to two decimals as an XML logger sends. */
+function fridgeTemp(at: number): number {
+  return Math.round((4.5 + 1.2 * Math.sin(at / 300) + 0.2 * Math.sin(at / 40)) * 100) / 100;
+}
 
 /** Device type (reg 17) of the simulated temperature + humidity logger: high byte 0x02. */
 export const DemoTempHumType = 0x0210;
@@ -26,7 +63,7 @@ const DemoHumMax = 70;
  */
 export const demoTiming = { streamDelayMs: 150 };
 
-export function createDemoTransport(model: DemoModel = 'temp-hum'): MockTransport {
+export function createDemoTransport(model: Exclude<DemoModel, 'xml'> = 'temp-hum'): MockTransport {
   const mock = new MockTransport();
   mock.streamDelayMs = demoTiming.streamDelayMs;
   const humid = model === 'temp-hum';

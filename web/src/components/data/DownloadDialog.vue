@@ -2,7 +2,7 @@
 // Download from the logger, in a dialog with its progress, so the samples card stays at the top.
 // Full: reads the stored count and starts straight away (downloading only reads, and Cancel stops
 // it). Partial: shows the stored samples' times first and lets the user choose From and To; the
-// download then starts there. run() resolves with the samples, or null when cancelled or empty.
+// download then starts there (only on a logger with partialDownload). run() resolves with the samples, or null when cancelled or empty.
 import { BButton, BFormGroup, BFormInput, BModal, BProgress } from 'bootstrap-vue-next';
 import { computed, shallowRef } from 'vue';
 import { partialRange } from '../../app/data-view';
@@ -72,7 +72,10 @@ async function nothingStored(): Promise<null> {
 
 /** Partial: the stored count and the times they get from the logger's current settings. */
 async function pickRange(): Promise<SampleRange | null> {
-  const p = await session.run((d) => d.readDownloadPlan());
+  const p = await session.run((d) => {
+    if (!d.partialDownload) throw new Error('This logger cannot download part of its memory.');
+    return d.partialDownload.readPlan();
+  });
   if (p.total < 1) return nothingStored();
   plan.value = p;
   from.value = toInputValue(p.start);
@@ -109,7 +112,8 @@ async function download(range?: SampleRange): Promise<LoadedSamples | null> {
           text: `${p.read.toLocaleString('en')} / ${p.total.toLocaleString('en')}${left}`,
         };
       };
-      for await (const s of d.download(onProgress, signal, range)) samples.push(s);
+      const stream = range ? d.partialDownload!.download(range, onProgress, signal) : d.download(onProgress, signal);
+      for await (const s of stream) samples.push(s);
       const config = await d.readLoggingConfig();
       const info = d.info;
       return {

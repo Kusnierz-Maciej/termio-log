@@ -33,5 +33,6 @@ public static class ModbusProfile
         NameMaxBytes: NameMaxBytes,
         Battery: BatteryKind.Percent,
         LiveRefresh: LiveRefresh,
-        MaxSamples: DeviceCapacity.MaxSamplesFor(deviceType));
+        MaxSamples: DeviceCapacity.MaxSamplesFor(deviceType),
+        MultipleRecordings: false);
 }

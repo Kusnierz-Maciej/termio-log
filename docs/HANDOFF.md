@@ -32,7 +32,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Progress (2026-12-16)
 
-Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 281, typecheck clean):
+Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 289, typecheck clean):
 
 - `31c03fb` **Recordings.** `Recording` record (`Channels`, `RecordingEvent`), `Sample` gets
   `Recording` as its first field (TS: `recording`), `ListRecordingsAsync` / `listRecordings()`
@@ -88,7 +88,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 281, 
   records through `AdvanceTo`; new recording tests in `MockTransportTests` and "MockTransport
   recording" (web), and a demo test.
 
-- **Device-level fake** (this commit): `FakeLoggerDevice` (`Devices/FakeLoggerDevice.cs`;
+- `923a9eb` **Device-level fake**: `FakeLoggerDevice` (`Devices/FakeLoggerDevice.cs`;
   TS `hal/fake-device.ts`), the common interface with no protocol underneath, in two shapes:
   `ModbusLike` (Modbus profile; `StartMode`, `MemoryFull`, `PartialDownload`, `CaptureEstimate`,
   `OffsetCalibration`) and `XmlLike` (`XmlLikeProfile`, a stand-in TERMIO-1; `Triggers`,
@@ -109,6 +109,24 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 203, web 281, 
   `CommonLoggerDevice` (`hal/device.ts`), the mirror of `ILoggerDevice`, which `LoggerDevice`
   implements. Tests: `FakeLoggerDeviceTests` (C#), `fake-device.test.ts` (web), additions only.
 
+- **Web pages on the common interface** (this commit, first part of "UI by features and
+  profile"): the session holds a `CommonLoggerDevice` and exposes `profile` and `features`
+  (`FeatureSet`: which optional features exist, no device calls) to the pages. Demo mode gets a
+  third logger, **XML-like** (`createXmlDemo`: the fake, temperature only, two recordings, low
+  battery, `?demo=xml`). The pages call the features: start mode and memory full (Recording
+  page, `actions.ts`), partial download (`DataPage` / `DownloadDialog`; without it, a plain
+  download button), offset calibration (Service page; "This logger has no offset
+  calibration."), raw registers and calibration in the settings backup (left out when
+  missing; the backup also holds the profile and, with triggers, the triggers). Limits come
+  from the profile: interval (Recording page, `joinInterval` limits), name bytes (Device page),
+  threshold fields (`fieldLimits`). New profile field **`MultipleRecordings`** (C# / TS): a start
+  adds a recording (XML) instead of replacing the stored one (Modbus); with it the pages skip
+  "replace stored samples?" and "change the interval?" and say a new recording is added. The
+  Live page's countdown is a TS-only feature, `measurementCountdown` (Modbus regs 36 / 37; C#
+  has no live chart). Contract change: the TS profile test gains `multipleRecordings: false`.
+  Tests: `pages-xml-demo.test.ts` (Overview, Recording, Data, Device, Live, Service on the
+  XML-like demo); the Modbus page tests are unchanged.
+
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
 - Empty memory → no recording (not one with 0 samples).
@@ -119,13 +137,11 @@ Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
 Known gaps to keep in mind:
 
-- **Nothing calls the features yet.** The CLI (`StartCommand`, `WrapCommand`, `CalibrateCommand`,
-  `CapacityCommand`) and the pages (`RecordingPage`, `OverviewPage`, `actions.ts`,
-  `CalibrationPanel`, `settings-backup.ts`, `DataPage` / `DownloadDialog`, `diagnostics.ts`)
-  still call `SetStartAsync`, `SetMemoryFullPolicyAsync`, `Read/Set/UnsetCalibrationAsync`,
-  `EstimateCapture`, `download(…, range)`, `readRegisters`. Switch them with the UI step, then
-  drop those members from `ILoggerDevice` (a contract change; tests that call them move to the
-  features).
+- **The CLI does not call the features yet** (the web pages do): `StartCommand`, `WrapCommand`,
+  `CalibrateCommand`, `CapacityCommand` still call `SetStartAsync`, `SetMemoryFullPolicyAsync`,
+  `Read/Set/UnsetCalibrationAsync`, `EstimateCapture`. Switch them, check name and interval by
+  profile, then drop those members from `ILoggerDevice` / `CommonLoggerDevice` (a contract
+  change; tests that call them move to the features).
 - **Modbus-only shapes still on the common interface:** `StartLoggingNowAsync` returns the
   previous `StartMode`, and `ReadLoggingConfigAsync` returns `LoggingConfig` with start mode,
   scheduled start and memory-full policy. An XML device has none of these: decide with the UI
@@ -159,16 +175,18 @@ Known gaps to keep in mind:
   the wrap bit read-back and "recording" in the threshold / calibration / alarm-reset guards
   (`LoggerDeviceRoundTripTests`, `CalibrationThresholdTests`, `FeatureTests` memory full,
   `hal.test.ts` alarms).
-- **From the device-level fake** (for the UI step):
-  - The pages and the session use the TS `LoggerDevice` class, not `CommonLoggerDevice`; switch
-    `session.ts`, `actions.ts` and the pages to the interface so the fake can stand in. What then
-    has no home on the interface: `readRegisters` (`settings-backup.ts`, move to `rawAccess`),
-    `readDownloadPlan` and `download(…, range)` (`DownloadDialog.vue`, move to
-    `partialDownload`), `readSecondsToNextMeasurement` (`LivePage.vue`, Modbus countdown regs
-    36 / 37: an optional feature or a profile value). C#: the CLI goes through
-    `DeviceConnection` / `MockTransport` for `--mock`; nothing uses the fake there yet.
-  - The fake is not in the web demo or the CLI `--mock` yet: an "XML-like" demo choice belongs
-    to the UI step.
+- **From the device-level fake and the web pages step** (for the rest of the UI step):
+  - **XML-only UI is still missing**: no triggers editor on the Recording page (start / stop
+    triggers and times), no erase button, no "clear" for the low-battery flag, no display
+    MIN / MAX on the Live page. The Overview shows no start information on an XML logger.
+  - The CLI goes through `DeviceConnection` / `MockTransport` for `--mock`; nothing uses the
+    fake there yet (an `--mock xml` option would let the CLI be tested in the XML shape).
+  - On the XML-like demo, the link test and the diagnostics dump fail with "simulated without a
+    link" (no transport underneath). Decide whether they hide by feature, or wait for the XML
+    transport (Phase 2).
+  - The Data page downloads all recordings into one sample list; its info (`intervalSeconds`
+    from the current setting) describes only the logger's setting. The download UI step (one
+    chart per recording) fixes this.
   - The fake is **stricter** than the Modbus device: it refuses a name over
     `Profile.NameMaxBytes` and an interval outside the profile (the Modbus HAL truncates the
     name and does not check the interval). The UI step should check both by profile, so the
@@ -235,9 +253,10 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
 
 1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
    CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅, `LiveReading` ✅, Modbus mock
-   reg 0 and recording ✅, device-level fake ✅. Next, in this order: **the UI by features and
-   profile** (pages and CLI, with the fake as the XML-like test device; see "From the
-   device-level fake" above), then the download UI with save options. The roadmap checkboxes are the list. C# and
+   reg 0 and recording ✅, device-level fake ✅, web pages on the common interface ✅. Next, in
+   this order: **the XML-only UI** (triggers, erase, low-battery clear, display MIN / MAX), **the
+   CLI by features and profile** and dropping the Modbus-only members from the common interface,
+   then the download UI with save options. The roadmap checkboxes are the list. C# and
    TS together; all existing tests keep passing (a changed test = a deliberate contract change, named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
    and data parsers, a read-only dump command; unit tests from LogSoft's code.

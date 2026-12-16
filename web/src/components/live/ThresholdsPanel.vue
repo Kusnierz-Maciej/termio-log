@@ -4,7 +4,7 @@
 // panel holds the edits (exposed: dirty, revert) and writes them on Apply, then emits `applied`.
 import { BButton, BFormGroup, BFormText } from 'bootstrap-vue-next';
 import { computed, shallowRef, watch } from 'vue';
-import { FieldLimits, type ThresholdFields, thresholdFields, thresholdsDirty, thresholdsToWrite } from '../../app/live-readings';
+import { fieldLimits, type ThresholdFields, thresholdFields, thresholdsDirty, thresholdsToWrite } from '../../app/live-readings';
 import { useSession } from '../../composables/session';
 import type { Thresholds } from '../../hal/models';
 import BusyButton from '../BusyButton.vue';
@@ -13,7 +13,8 @@ import StepInput from '../StepInput.vue';
 
 const { thresholds, hasHumidity, locked } = defineProps<{ thresholds: Thresholds | null; hasHumidity: boolean; locked: boolean }>();
 const emit = defineEmits<{ applied: [] }>();
-const { session } = useSession();
+const { session, profile } = useSession();
+const limits = computed(() => fieldLimits(profile.value));
 
 const fields = shallowRef<ThresholdFields>(['', '', '', '']);
 const dirty = computed(() => !locked && thresholdsDirty(fields.value, thresholds, hasHumidity));
@@ -68,7 +69,7 @@ defineExpose({ dirty, revert });
     <div v-for="(row, r) in rows" :key="r" class="row g-3 align-items-end" :class="{ 'mt-0': r > 0 }">
       <BFormGroup v-for="f in row" :key="f.id" class="col-6" :label-for="f.id">
         <template #label>{{ f.label }} <span class="text-body-secondary">{{ f.unit }}</span></template>
-        <StepInput :id="f.id" :model-value="fields[f.i]" v-bind="FieldLimits[f.i]" :disabled="locked" @update:model-value="setField(f.i, $event)" />
+        <StepInput :id="f.id" :model-value="fields[f.i]" v-bind="limits[f.i]" :disabled="locked" @update:model-value="setField(f.i, $event)" />
       </BFormGroup>
     </div>
     <BFormText v-if="locked" text-variant="warning" class="d-block mt-2">

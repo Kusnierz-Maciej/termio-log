@@ -16,12 +16,19 @@ export function splitInterval(total: number): IntervalParts {
   return [Math.floor(total / 86400), Math.floor((total % 86400) / 3600), Math.floor((total % 3600) / 60), total % 60].map(String) as IntervalParts;
 }
 
-/** Seconds from the four fields; null when they don't make a valid interval. */
-export function joinInterval(parts: readonly string[]): number | null {
+/** The interval limits to keep to: the logger's profile.interval (default: the Modbus line's). */
+export interface IntervalLimits {
+  minSeconds: number;
+  maxSeconds: number;
+}
+const ModbusIntervalLimits: IntervalLimits = { minSeconds: 1, maxSeconds: MaxIntervalSeconds };
+
+/** Seconds from the four fields; null when they don't make a valid interval within the limits. */
+export function joinInterval(parts: readonly string[], limits: IntervalLimits = ModbusIntervalLimits): number | null {
   const [d, h, m, sec] = parts.map((p) => (String(p).trim() === '' ? 0 : Number(p)));
   if ([d, h, m, sec].some((v) => !Number.isInteger(v) || v < 0) || h > 23 || m > 59 || sec > 59) return null;
   const total = d * 86400 + h * 3600 + m * 60 + sec;
-  return total > 0 && total <= MaxIntervalSeconds ? total : null;
+  return total > 0 && total >= limits.minSeconds && total <= limits.maxSeconds ? total : null;
 }
 
 /** The start time to show: the scheduled one, or tomorrow 08:00 as a starting point. */
@@ -81,8 +88,8 @@ export const isStartEdited = (f: RecordingForm, c: LoggingConfig | null) =>
 /** The capacity estimate for the form, one short line each: capacity, the start (Scheduled),
  * when memory is full (from the start, else "if started now"), and what happens then; null when
  * the interval is not valid. */
-export function estimateLines(f: RecordingForm, maxSamples: number, now: Date = naiveNow()): string[] | null {
-  const seconds = joinInterval(f.interval);
+export function estimateLines(f: RecordingForm, maxSamples: number, now: Date = naiveNow(), limits?: IntervalLimits): string[] | null {
+  const seconds = joinInterval(f.interval, limits);
   if (!seconds) return null;
   const full = seconds * maxSamples;
   const at = f.mode === StartMode.Scheduled ? parseNaive(f.at) : null;

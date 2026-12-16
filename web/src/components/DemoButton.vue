@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Demo: the button runs the temperature + humidity model; its menu picks either.
+// Demo: the button runs the temperature + humidity model; its menu picks one of the three.
 import { BDropdown, BDropdownItem, type Size } from 'bootstrap-vue-next';
 import { useShell } from '../composables/shell';
 
@@ -21,5 +21,6 @@ const shell = useShell();
   >
     <BDropdownItem @click="shell.demo('temp-hum')">Temperature &amp; humidity</BDropdownItem>
     <BDropdownItem @click="shell.demo('temp')">Temperature only</BDropdownItem>
+    <BDropdownItem @click="shell.demo('xml')">XML-like logger (simulated, not seen on hardware)</BDropdownItem>
   </BDropdown>
 </template>

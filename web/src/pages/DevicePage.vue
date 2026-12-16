@@ -20,7 +20,9 @@ import { NameBytes, nameByteCount } from '../hal/codec';
 import type { DeviceInfo } from '../hal/models';
 import { formatDate, formatDateTime, naiveNow, parseNaive, toInputValue } from '../hal/time';
 
-const { session } = useSession();
+const { session, profile } = useSession();
+/** The name's limit in bytes, from the logger's profile. */
+const maxBytes = computed(() => profile.value?.nameMaxBytes ?? NameBytes);
 const actions = useLoggerActions();
 
 /** The name as read from the logger; null before the first read. */
@@ -34,7 +36,7 @@ const setTo = shallowRef('');
 
 const dirty = computed(() => loadedName.value !== null && name.value !== loadedName.value);
 const nameBytes = computed(() => nameByteCount(name.value));
-const tooLong = computed(() => nameBytes.value > NameBytes);
+const tooLong = computed(() => nameBytes.value > maxBytes.value);
 
 async function load() {
   const r = await session.run(async (d) => ({ name: await d.readName(), clock: await d.readClock(), info: d.info }));
@@ -65,8 +67,8 @@ onUnmounted(stopTicking);
 async function apply() {
   if (!dirty.value) return;
   const value = name.value;
-  if (nameByteCount(value) > NameBytes)
-    throw new RangeError(`The name is too long: the logger keeps ${NameBytes} bytes (letters like ą or ł take two).`);
+  if (nameByteCount(value) > maxBytes.value)
+    throw new RangeError(`The name is too long: the logger keeps ${maxBytes.value} bytes (letters like ą or ł take two).`);
   await session.run((d) => d.setName(value));
   session.refreshInfo(); // the top bar shows the name
   await load();
@@ -104,7 +106,7 @@ const activated = computed(() => {
     <div class="col-lg-6">
       <Panel title="Name" class="h-100">
         <BFormInput v-model="name" :state="tooLong ? false : null" autocomplete="off" aria-label="Logger name" />
-        <BFormText :text-variant="tooLong ? 'danger' : undefined">{{ nameBytes }} of {{ NameBytes }} bytes (letters like ą or ł take two)</BFormText>
+        <BFormText :text-variant="tooLong ? 'danger' : undefined">{{ nameBytes }} of {{ maxBytes }} bytes (letters like ą or ł take two)</BFormText>
         <div class="d-flex gap-2 mt-3">
           <BusyButton variant="primary" :disabled="!dirty" :action="apply">Apply</BusyButton>
           <BButton variant="outline-secondary" :disabled="!dirty" @click="revert">Revert</BButton>
