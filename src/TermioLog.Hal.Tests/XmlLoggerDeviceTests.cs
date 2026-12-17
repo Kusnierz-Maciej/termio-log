@@ -8,7 +8,7 @@ namespace TermioLog.Hal.Tests;
 /// <summary>
 /// The XML-line device against the byte-level mock in live mode (its tree follows the changes and
 /// commands), serving the synthetic files of testdata/xml-synthetic/. Not checked on hardware.
-/// The TS device (next) gets the same tests.
+/// Mirrored in web/test/xml-device.test.ts.
 /// </summary>
 public class XmlLoggerDeviceTests
 {

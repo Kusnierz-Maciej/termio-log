@@ -16,6 +16,7 @@ import type {
   StartMode,
   TriggerSetting,
 } from './models';
+import type { InfoTree } from './xml-files';
 
 /** How a recording starts: the mode and, in Scheduled mode, the time (naive device time). */
 export interface StartSetting {
@@ -67,8 +68,14 @@ export interface RegisterAccess {
   readRegisters(address: number, count: number): Promise<number[]>;
 }
 
-/** Low-level access for the Service page tools, one kind per line; the XML line's tree access joins in Phase 2. */
-export type RawAccessFeature = RegisterAccess;
+/** The XML logger's info tree (a), read-only: writes go through the features above. */
+export interface TreeAccess {
+  kind: 'tree';
+  readTree(): Promise<InfoTree>;
+}
+
+/** Low-level access for the Service page tools, one kind per line. */
+export type RawAccessFeature = RegisterAccess | TreeAccess;
 
 // XML-line features (null on Modbus). Their members follow docs/xml-protocol.md (the info tree and
 // the one-letter commands), not confirmed on hardware yet: the device-level fake (fake-device.ts)

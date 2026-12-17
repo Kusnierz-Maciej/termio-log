@@ -283,12 +283,14 @@ export class InfoTree {
   /**
    * The s payload that sets one value: the var with its name and type under its ancestor nodes,
    * nothing else (LogSoft cSender.ChangeParametr). Booleans go as t / f, dates and durations as
-   * their parts. A locked or unknown value is refused.
+   * their parts. A locked or unknown value is refused; evenIfLocked writes a locked one anyway, for
+   * the clock: LogSoft never treats a date as locked (cDateTimeParam), while our `locked` also takes
+   * the status node's lock.
    */
-  change(path: string, value: TreeValue): string {
+  change(path: string, value: TreeValue, evenIfLocked = false): string {
     const v = this.get(path);
     if (!v) throw new RangeError(`${path} is not in the logger's tree.`);
-    if (v.locked) throw new RangeError(`${path} is locked: the logger does not take changes to it.`);
+    if (v.locked && !evenIfLocked) throw new RangeError(`${path} is locked: the logger does not take changes to it.`);
     const tag = (name: string, n: number) => `<${name}>${n}</${name}>`;
     let inner: string;
     if (v.type === 'boolean' && typeof value === 'boolean') inner = value ? 't' : 'f';

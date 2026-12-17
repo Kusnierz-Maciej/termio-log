@@ -25,6 +25,12 @@ export class XmlMockTransport implements ByteTransport {
   readonly confirmed: string[] = [];
   /** Set by R, cleared by S. */
   recording = false;
+  /**
+   * A logger whose tree follows what the host does, for device tests: an s change is applied to the
+   * tree (files a), d answers the whole current tree, R / S set status/logger/state to 2 (Running) /
+   * 0 (Stopped) and a confirmed B clears status/device/alarm/lobatt_detected. Off: files as given.
+   */
+  live = false;
 
   // Faults, each used once.
   /** P replies before the O of the next file command. */
@@ -88,7 +94,10 @@ export class XmlMockTransport implements ByteTransport {
       case 'receiving':
         return this.takeBlockByte(b);
       case 'waitConfirm':
-        if (b === Ack) this.confirmed.push(this.confirming);
+        if (b === Ack) {
+          this.confirmed.push(this.confirming);
+          if (this.live && this.confirming === 'B') this.setTreeValue('status/device/alarm/lobatt_detected', 'f');
+        }
         this.state = 'idle';
         return;
     }
@@ -101,10 +110,11 @@ export class XmlMockTransport implements ByteTransport {
       return;
     }
     const O = [0x4f];
-    if ('cadf'.includes(c) && this.files.has(c)) {
+    const file = this.live && c === 'd' ? 'a' : c;
+    if ('cadf'.includes(c) && this.files.has(file)) {
       for (; this.busyReplies > 0; this.busyReplies--) this.reply([0x50]);
       this.reply(O);
-      this.blocks = blocksOf(new TextEncoder().encode(this.files.get(c)!));
+      this.blocks = blocksOf(new TextEncoder().encode(this.files.get(file)!));
       this.next = 0;
       this.state = 'waitStart';
     } else if (c === 's') {
@@ -115,6 +125,7 @@ export class XmlMockTransport implements ByteTransport {
       this.state = 'receiving';
     } else if (c === 'R' || c === 'S') {
       this.recording = c === 'R';
+      if (this.live) this.setTreeValue('status/logger/state', this.recording ? '2' : '0');
       this.reply(O);
     } else if (c === 'A' || c === 'B') {
       this.reply(O);
@@ -161,6 +172,7 @@ export class XmlMockTransport implements ByteTransport {
     if (this.block.length === 0 && b === Eot) {
       this.reply([Ack]);
       this.treeChanges.push(payloadText(Uint8Array.from(this.received)));
+      if (this.live) this.applyChange(this.treeChanges.at(-1)!);
       this.state = 'idle';
       return;
     }
@@ -192,6 +204,59 @@ export class XmlMockTransport implements ByteTransport {
     }
     this.reply([Ack]); // a repeated block is ACKed and dropped
   }
+
+  // ---- live tree ----
+
+  private editTree(edit: (root: Element) => void) {
+    const xml = this.files.get('a');
+    if (xml === undefined) return;
+    const doc = new DOMParser().parseFromString(xml, 'text/xml');
+    edit(doc.documentElement);
+    this.files.set('a', new XMLSerializer().serializeToString(doc));
+  }
+
+  private setTreeValue(path: string, text: string) {
+    this.editTree((root) => {
+      const v = findVar(root, path);
+      if (v) setValue(v, [v.ownerDocument.createTextNode(text)]);
+    });
+  }
+
+  /** Applies every var of an s payload that the tree has; others are ignored. */
+  private applyChange(payload: string) {
+    const change = new DOMParser().parseFromString(payload, 'text/xml').documentElement;
+    this.editTree((root) => {
+      const walk = (parent: Element, prefix: string) => {
+        for (const e of Array.from(parent.children)) {
+          const path = prefix ? `${prefix}/${e.getAttribute('name')}` : (e.getAttribute('name') ?? '');
+          if (e.tagName === 'node') walk(e, path);
+          else if (e.tagName === 'var') {
+            const v = findVar(root, path);
+            if (v) setValue(v, Array.from(e.childNodes).map((n) => root.ownerDocument.importNode(n, true)));
+          }
+        }
+      };
+      walk(change, '');
+    });
+  }
+}
+
+/** The var at path in the tree, or null. */
+function findVar(root: Element, path: string): Element | null {
+  const names = path.split('/');
+  let at: Element | null = root;
+  names.forEach((name, i) => {
+    const tag = i === names.length - 1 ? 'var' : 'node';
+    at = at && (Array.from(at.children).find((e) => e.tagName === tag && e.getAttribute('name') === name) ?? null);
+  });
+  return at;
+}
+
+/** The var's value: its text and parts, without its props and options. */
+function setValue(v: Element, value: Node[]) {
+  for (const n of Array.from(v.childNodes))
+    if (n.nodeType === 3 || (n.nodeType === 1 && !['prop', 'i'].includes((n as Element).tagName))) v.removeChild(n);
+  for (const n of value) v.appendChild(n);
 }
 
 function blocksOf(data: Uint8Array): Uint8Array[] {

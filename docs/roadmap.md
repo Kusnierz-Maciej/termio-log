@@ -247,7 +247,7 @@ web app) together, on its own branch.
 ### Phase 4 — XML device in the apps
 - [x] C# `XmlLoggerDevice` and `XmlProfile` against the synthetic files (mock in live mode);
       to recheck against the Phase 3 vectors.
-- [ ] TS `XmlLoggerDevice`, same tests.
+- [x] TS `XmlLoggerDevice` (`hal/xml-device.ts`), same tests.
 - [ ] Factory picks the line by USB ID (CLI: HidSharp enumeration; web: one picker with both
       filters).
 - [ ] WebHID filter with both IDs; Live page polls at the profile's live refresh rate.

@@ -12,7 +12,7 @@ import type {
   MemoryFullFeature,
   OffsetCalibrationFeature,
   PartialDownloadFeature,
-  RawAccessFeature,
+  RegisterAccess,
   StartModeFeature,
   TriggerFeature,
 } from './features';
@@ -414,7 +414,7 @@ export class LoggerDevice implements CommonLoggerDevice {
     unset: () => this.unsetCalibration(),
   };
 
-  readonly rawAccess: RawAccessFeature = {
+  readonly rawAccess: RegisterAccess = {
     kind: 'registers',
     readRegisters: (address, count) => this.readRegisters(address, count),
   };

@@ -93,7 +93,7 @@ session (add one line per assumption as Phase 2 goes on):
       options; `locked` on nodes; enum values 0, 1, 2… (LogSoft writes the position); what a
       convertable outside −100 … 1200 means; sensors without temperature; the root element's
       attributes. Then a first `s` with read-back: does the logger take our change payload?
-- [ ] **XML device** (`XmlLoggerDevice`, `XmlProfile`; tested only against the mock in live
+- [ ] **XML device** (`XmlLoggerDevice`, `XmlProfile`, TS `xml-device.ts`; tested only against the mock in live
       mode on the synthetic files): the tree paths LogSoft uses (`xml-protocol.md` § 4) exist
       as named. Profile: humidity from `status/sensor1/value/aktual`; resolution from the
       converter's `precision`; interval limits from `logduration`'s `min` / `max` props;

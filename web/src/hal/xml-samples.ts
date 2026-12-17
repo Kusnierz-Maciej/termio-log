@@ -10,8 +10,10 @@ import files from '../../../testdata/xml-synthetic/files.xml?raw';
 import tree from '../../../testdata/xml-synthetic/tree.xml?raw';
 import { XmlMockTransport } from './xml-mock-transport';
 
-export function xmlSampleMock(): XmlMockTransport {
+/** live: the mock's tree follows changes and commands (XmlMockTransport.live), for device tests and the demo. */
+export function xmlSampleMock(live = false): XmlMockTransport {
   const mock = new XmlMockTransport();
+  mock.live = live;
   mock.files.set('c', conf);
   mock.files.set('a', tree);
   mock.files.set('d', changes);

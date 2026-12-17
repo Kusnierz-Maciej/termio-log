@@ -43,27 +43,14 @@ import {
   noAlarms,
 } from './models';
 import { naive } from './time';
+import { xmlDefaultProfile } from './xml-device';
 
 /** Which line's profile and features the fake shows. */
 export type FakeShape = 'modbusLike' | 'xmlLike';
 
-/**
- * A stand-in profile for the XML-like shape, roughly a TERMIO-1 (docs/xml-protocol.md): the name
- * length, longest interval and capacity are guesses until a dump shows the real ones.
- */
+/** The XML-like shape's profile: the XML line's default (xmlDefaultProfile). */
 export function xmlLikeProfile(hasHumidity: boolean): DeviceProfile {
-  return {
-    line: 'xml',
-    channels: { temperature: true, humidity: hasHumidity },
-    resolution: { temperature: 0.01, humidity: hasHumidity ? 0.1 : null },
-    interval: { minSeconds: 1, maxSeconds: 24 * 3600 },
-    thresholds: { temperature: { min: -100, max: 300 }, humidity: hasHumidity ? { min: 0, max: 100 } : null },
-    nameMaxBytes: 32,
-    battery: 'lowFlag',
-    liveRefreshSeconds: 0.5,
-    maxSamples: hasHumidity ? 16000 : 32000,
-    multipleRecordings: true,
-  };
+  return xmlDefaultProfile(hasHumidity);
 }
 
 type Value = [temp: number, hum: number | null];
