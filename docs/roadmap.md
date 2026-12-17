@@ -216,9 +216,9 @@ web app) together, on its own branch.
 - [x] Byte transport interface shared by both lines: `IByteTransport` / `ByteTransport` (renamed
       from `IHidTransport` / `HidTransport`, same members).
 - [x] `Ft260Transport` (HidSharp) and `WebFt260Transport` (WebHID), framing in `Ft260` /
-      `ft260.ts`: UART setup by feature report `0xA1` (request codes from the Linux driver,
-      values to confirm on hardware), output `0xFE` `[len, data]`, input `0xF0`–`0xFE`; the
-      UART interface picked by its `0xFE` report. Not wired into the factory or the web page yet.
+      `ft260.ts`, after FTDI AN_394: UART setup by feature report `0xA1` with a `0xE0`
+      read-back, output `0xFE` `[len, data]`, input `0xF0`–`0xFE`; the UART interface picked
+      by its `0xFE` report. Not wired into the factory or the web page yet.
 - [x] `XmodemCommandClient`: command → `O`/`E`/`P`, XMODEM-CRC receive and send (CRC-16/XMODEM,
       128-byte blocks, byte filter as LogSoft), plain-text replies for `X` / `x`. With a byte-level
       `XmlMockTransport` (fault switches); forbidden letters refused in the client.

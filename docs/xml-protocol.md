@@ -73,26 +73,33 @@ it**, and its UART setup looks unfinished: baud rate is a feature report `[0xA1,
 (only two bytes of the rate), data bits `[0xA1, 0x43, bits]`. Older paths still in LogSoft: an FTDI
 FT232 cable opened by description `"Logger"` (D2XX) and a plain COM port, both at 57600 8N1.
 
-For termio-log (HidSharp and WebHID, no DLL) the UART has to be configured with FT260 feature
-reports as in FTDI's AN_394 "User Guide for FT260" ❓:
+For termio-log (HidSharp and WebHID, no DLL) the UART is set up with FT260 feature reports, as
+in FTDI's AN_394 "User Guide for FT260" v1.3 (kept outside the repo, like the other vendor
+documents):
 
-- report `0xA1` (system setting) carries the UART configuration: flow control, baud rate
-  (4 bytes, little-endian), data bits, parity, stop bits, breaking. AN_394 could not be fetched
-  (ftdichip.com refuses automated reads); the request codes are from the Linux driver's enums
-  (`drivers/hid/hid-ft260.c`, I²C only, but it lists them): `0x03` set UART mode (flow control:
-  0 off, 1 RTS/CTS, 2 DTR/DSR, 3 XON/XOFF, 4 none), `0x40` UART reset, `0x41` UART config,
-  `0x42` baud rate, `0x43` data bits, `0x44` parity, `0x45` stop bit, `0x46` breaking. LogSoft's
-  `[0xA1, 0x42, 0x80, 0x25]` is 9600, little-endian. Our transports send `0x03 = 4`, `0x42` +
-  4 bytes, `0x43 = 8`, `0x44 = 0`, `0x45 = 0`, `0x46 = 0` (the values ❓; `0x41`'s combined
-  layout is not known, so it is not used). Get `0xA1` = system status: `chip_mode` at byte 1
-  (0 all, 1 I²C, 2 UART, 3 both), `uart_mode` at byte 6 (Linux driver).
-- Unasked input reports: `0xB1` UART interrupt status, `0xE0` UART status, `0xE1` RI / DCD
-  status (Linux driver); they carry no UART bytes and are skipped.
-- The FT260 can expose two HID interfaces (I²C and UART) depending on its DCNF pins; with both,
-  interface 1 is the UART (Linux driver). Our transports pick the interface whose report
+- Report `0xA1` (system setting), one request per report (§ 4.4): `0x03` UART mode / flow
+  control (0 off, pins as GPIO; 1 RTS/CTS; 2 DTR/DSR; 3 XON/XOFF; 4 none), `0x40` UART reset,
+  `0x41` configure all at once (`flow, baud[4], data bits, parity, stop bits, breaking`),
+  `0x42` baud rate (unsigned 32-bit, **little-endian**, 1200 … 12 M), `0x43` data bits (7 / 8),
+  `0x44` parity (0 none, 1 odd, 2 even, 3 high, 4 low), `0x45` stop bits (0 one, 2 two),
+  `0x46` breaking (0 none). Our transports send `0x03 = 4`, `0x42 = 57600`, `0x43 = 8`,
+  `0x44 = 0`, `0x45 = 0`, `0x46 = 0`. LogSoft's `[0xA1, 0x42, 0x80, 0x25]` is 9600 (AN_394's
+  own example), sent as two bytes of the four.
+- **The chip starts in XON/XOFF** (§ 2.2). Left so, it would treat `0x11` / `0x13` in XMODEM's
+  binary blocks as flow control, so the mode must be set to 4 (none).
+- Read-back: feature report `0xE0` (§ 4.6.1) gives `flow, baud[4], data bits, parity, stop
+  bits, breaking`. The transports read it after the setup (`UartSettings`, `uartSetupConfirmed`)
+  and do not refuse a mismatch: it is for the dump to show ❓.
+- Get `0xA1` = system status (§ 4.4.2): byte 1 the DCNF pins, byte 2 the clock, byte 6 the UART
+  mode.
+- Data (§ 4.6.2, § 4.6.3): `[ID, length, data…]`, a report at most 64 bytes with its ID. Output
+  `0xF0` holds 4 data bytes, each next ID 4 more, `0xFE` 60; we, like LogSoft, always send
+  `0xFE`. Input comes in any of `0xF0`–`0xFE`: "ignore the report ID, but check the length".
+- Unasked: only the interrupt report `0xB1` (§ 4.8, external interrupt, DCD, RI); skipped.
+  `0xE0` and `0xE2` (DCD / RI status) are feature reports, read only when asked.
+- Interfaces (§ 1.2.1, DCNF1 / DCNF0): `00` and `11` give two HID interfaces, I²C first, UART
+  second; `01` I²C only; `10` UART only. Our transports pick the interface whose report
   descriptor has the `0xFE` output report ❓.
-- Report IDs `0xF0`–`0xFE` differ in maximum payload (up to 60 bytes for `0xFE`); the device may
-  answer with any of them ❓.
 - WebHID: `0403:6030` is not on Chrome's HID blocklist as far as known ❓; the page's filter
   would list both `7878:7000` and `0403:6030`.
 

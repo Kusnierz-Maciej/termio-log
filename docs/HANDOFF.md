@@ -250,7 +250,7 @@ Phase 2 (XML groundwork without hardware), started 2026-12-17:
   `parseErrors`. Shared synthetic vectors: `testdata/xml-synthetic/` (README: not from a logger;
   `expected.json` read by both). Tests: `XmlFilesTests` (9), `xml-files.test.ts` (9, happy-dom
   for `DOMParser`). Assumptions to check: `hardware-checks.md` § 3.
-- **FT260 transport** (this commit): framing as pure functions (C# `Transport/Ft260.cs`, TS
+- `e59b7bd` **FT260 transport**: framing as pure functions (C# `Transport/Ft260.cs`, TS
   `hal/ft260.ts`: UART setup reports, `0xFE` data reports of ≤ 60 bytes, UART bytes from
   `0xF0`–`0xFE` input reports, other reports skipped), `Ft260Transport` (HidSharp: opens the
   `0403:6030` interface with the `0xFE` output report, sets the UART up, reads reports into a
@@ -261,6 +261,13 @@ Phase 2 (XML groundwork without hardware), started 2026-12-17:
   device picker (Phase 4). Tests: `Ft260Tests` (3), `ft260.test.ts` (5, one end to end: a fake
   FT260 `HIDDevice` in front of the XML mock, the XMODEM client reading a file through it, with
   a bad block and unasked status reports).
+- **FT260 after AN_394** (this commit): the owner supplied FTDI's AN_394 v1.3 (kept outside the
+  repo). It confirms the six setup values; fixes the unasked reports (only `0xB1`; `0xE0` and
+  `0xE2` are feature reports); shows that the chip starts in XON/XOFF, so setting flow control
+  off is required for binary XMODEM. New: the `0xE0` UART settings read-back after the setup
+  (`Ft260.ParseUartSettings` / `parseUartSettings`, `UartSettings` and `UartSetupConfirmed` on
+  both transports). Reported, not enforced, until hardware shows how the chip answers.
+  `xml-protocol.md` § 1 rewritten from the note. Tests: `Ft260Tests` (4), `ft260.test.ts` (7).
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 

@@ -4,8 +4,8 @@ using TermioLog.Hal.Xml;
 namespace TermioLog.Hal.Tests;
 
 /// <summary>
-/// The FT260 bridge's report framing (codes from the Linux driver and LogSoft; not run on an
-/// FT260 yet). Mirrored in web/test/ft260.test.ts.
+/// The FT260 bridge's report framing, after FTDI AN_394 v1.3 (not run on an FT260 yet). Mirrored
+/// in web/test/ft260.test.ts.
 /// </summary>
 public class Ft260Tests
 {
@@ -48,5 +48,17 @@ public class Ft260Tests
         Assert.True(Ft260.UartData([0xE0, 1, 0x43]).IsEmpty);   // UART status
         Assert.True(Ft260.UartData([0xF3, 9, 1, 2]).IsEmpty);   // length past the report
         Assert.True(Ft260.UartData([0xF0]).IsEmpty);
+    }
+
+    [Fact]
+    public void Uart_settings_read_back_from_the_0xE0_report()
+    {
+        // AN_394 § 4.6.1: ID, flow control, baud (little-endian), data bits, parity, stop bits, break.
+        byte[] report = [0xE0, 4, 0x00, 0xE1, 0x00, 0x00, 8, 0, 0, 0, 0, 0];
+        Assert.Equal(Ft260.Expected(), Ft260.ParseUartSettings(report));
+        Assert.Equal(new Ft260UartSettings(3, 9600, 8, 0, 0, 0), Ft260.ParseUartSettings([0xE0, 3, 0x80, 0x25, 0, 0, 8, 0, 0, 0]));
+        Assert.NotEqual(Ft260.Expected(), Ft260.ParseUartSettings([0xE0, 3, 0x00, 0xE1, 0, 0, 8, 0, 0, 0])); // still XON/XOFF
+        Assert.Throws<ArgumentException>(() => Ft260.ParseUartSettings([0xA1, 4, 0, 0xE1, 0, 0, 8, 0, 0, 0]));
+        Assert.Throws<ArgumentException>(() => Ft260.ParseUartSettings([0xE0, 4]));
     }
 }

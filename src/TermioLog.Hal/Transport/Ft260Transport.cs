@@ -18,6 +18,12 @@ public sealed class Ft260Transport(int baudRate = Ft260.LoggerBaudRate) : IByteT
 
     public bool IsOpen => _stream is not null;
 
+    /// <summary>The UART settings the chip reported after the setup (null before Open, or when it would not say).</summary>
+    public Ft260UartSettings? UartSettings { get; private set; }
+
+    /// <summary>Whether the chip took the setup: its reported settings are the ones asked for.</summary>
+    public bool UartSetupConfirmed => UartSettings == Ft260.Expected(baudRate);
+
     /// <summary>Opens the first FT260 with a UART interface; the product name is not used (the bridge is found by its USB ID).</summary>
     public void Open(string productName = "Logger")
     {
@@ -32,7 +38,24 @@ public sealed class Ft260Transport(int baudRate = Ft260.LoggerBaudRate) : IByteT
         _input = new byte[Math.Max(64, _device.GetMaxInputReportLength())];
         foreach (var report in Ft260.UartSetup(baudRate))
             _stream.SetFeature(Pad(report, _device.GetMaxFeatureReportLength()));
+        UartSettings = ReadUartSettings();
         Thread.Sleep(40); // as LogSoft after opening
+    }
+
+    /// <summary>Read back, not enforced: a mismatch is for the caller to show (docs/hardware-checks.md § 3).</summary>
+    private Ft260UartSettings? ReadUartSettings()
+    {
+        try
+        {
+            var report = new byte[Math.Max(10, _device!.GetMaxFeatureReportLength())];
+            report[0] = Ft260.UartSettingsReport;
+            _stream!.GetFeature(report);
+            return Ft260.ParseUartSettings(report);
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static bool HasUartReports(HidDevice d)
@@ -55,6 +78,7 @@ public sealed class Ft260Transport(int baudRate = Ft260.LoggerBaudRate) : IByteT
         _stream?.Close();
         _stream = null;
         _device = null;
+        UartSettings = null;
         _received.Clear();
     }
 

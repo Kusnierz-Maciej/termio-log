@@ -1,8 +1,8 @@
 // The FT260 bridge's report framing (mirrors Ft260Tests.cs), and the WebHID transport end to end:
 // a fake FT260 HIDDevice in front of the byte-level XML mock logger, the XMODEM client reading a
-// file through it. Codes from the Linux driver and LogSoft; not run on an FT260 yet.
+// file through it. After FTDI AN_394 v1.3; not run on an FT260 yet.
 import { describe, expect, it } from 'vitest';
-import { WebFt260Transport, dataReports, uartData, uartSetup } from '../src/hal/ft260';
+import { WebFt260Transport, dataReports, expectedUartSettings, parseUartSettings, uartData, uartSetup } from '../src/hal/ft260';
 import { XmlMockTransport } from '../src/hal/xml-mock-transport';
 import { XmodemCommandClient, payloadText, xmodemBlock } from '../src/hal/xmodem';
 
@@ -23,8 +23,16 @@ class FakeFt260 extends EventTarget {
   async close() {
     this.opened = false;
   }
+  /** What the chip reports back for 0xE0 (with the report ID first, as Chrome gives it). */
+  settings = [0xe0, 3, 0x80, 0x25, 0, 0, 8, 0, 0, 0];
   async sendFeatureReport(id: number, data: Uint8Array) {
     this.features.push([id, ...data]);
+    if (id === 0xa1 && data[0] === 0x03) this.settings[1] = data[1];
+    if (id === 0xa1 && data[0] === 0x42) this.settings.splice(2, 4, ...data.subarray(1, 5));
+  }
+  async receiveFeatureReport(id: number) {
+    if (id !== 0xe0) throw new Error('not supported');
+    return new DataView(Uint8Array.from(this.settings).buffer);
   }
   async sendReport(id: number, data: Uint8Array) {
     this.sent.push([id, ...data]);
@@ -87,12 +95,31 @@ describe('FT260 bridge', () => {
     const transport = new WebFt260Transport(device as unknown as HIDDevice);
     await transport.open();
     expect(device.features).toEqual(uartSetup().map((r) => [...r]));
+    expect(transport.uartSettings).toEqual(expectedUartSettings());
+    expect(transport.uartSetupConfirmed).toBe(true);
     const data = await new XmodemCommandClient(transport).readFile('a');
     expect(payloadText(data)).toBe(text);
     // Every block went out as 0xFE reports of at most 60 bytes.
     expect(device.sent.every(([id, n]) => id === 0xfe && n <= 60)).toBe(true);
     await transport.close();
     expect(device.opened).toBe(false);
+  });
+
+  it('UART settings read back from the 0xE0 report, with or without its ID', () => {
+    const body = [4, 0x00, 0xe1, 0x00, 0x00, 8, 0, 0, 0];
+    expect(parseUartSettings(Uint8Array.from([0xe0, ...body, 0, 0]))).toEqual(expectedUartSettings());
+    expect(parseUartSettings(Uint8Array.from(body))).toEqual(expectedUartSettings());
+    expect(parseUartSettings(Uint8Array.from([0xe0, 3, 0x80, 0x25, 0, 0, 8, 0, 0, 0])).baudRate).toBe(9600);
+    expect(() => parseUartSettings(Uint8Array.of(4, 0))).toThrow();
+  });
+
+  it('a setup the chip did not take is reported, not hidden', async () => {
+    const device = new FakeFt260(new XmlMockTransport());
+    device.sendFeatureReport = async () => {}; // ignores the setup: stays at XON/XOFF, 9600
+    const transport = new WebFt260Transport(device as unknown as HIDDevice);
+    await transport.open();
+    expect(transport.uartSettings).toMatchObject({ flowControl: 3, baudRate: 9600 });
+    expect(transport.uartSetupConfirmed).toBe(false);
   });
 
   it('refuses an interface without the UART reports', async () => {

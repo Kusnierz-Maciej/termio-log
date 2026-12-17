@@ -1,21 +1,27 @@
 // The FTDI FT260 USB-HID ↔ UART bridge of the XML loggers (0403:6030) over WebHID. Mirrors
 // TermioLog.Hal/Transport/Ft260.cs and Ft260Transport.cs: the UART setup (feature report 0xA1),
 // data out (output report 0xFE, [len, data…]), data in (input reports 0xF0–0xFE, [len, data…]).
-// Request codes and report IDs from the Linux driver's enums (drivers/hid/hid-ft260.c), the 0xFE
-// data report and the little-endian baud rate from LogSoft. The setup payload values are
-// assumptions (docs/hardware-checks.md § 3). Nothing here has run on an FT260 yet.
+// Source: FTDI AN_394 "User Guide for FT260" v1.3 (§ 4.4, § 4.6), which LogSoft agrees with.
+// Nothing here has run on an FT260 yet (docs/hardware-checks.md § 3).
 
 import type { ByteTransport } from './transport';
 
 export const Ft260Filter: HIDDeviceFilter = { vendorId: 0x0403, productId: 0x6030 };
 export const SystemSettings = 0xa1;
+/** Feature report: the UART settings as the chip holds them (AN_394 § 4.6.1). */
+export const UartSettingsReport = 0xe0;
+/** Input report sent unasked on an external, DCD or RI interrupt (AN_394 § 4.8). */
+export const InterruptStatus = 0xb1;
 export const SetUartMode = 0x03;
 export const SetUartBaudRate = 0x42;
 export const SetUartDataBit = 0x43;
 export const SetUartParity = 0x44;
 export const SetUartStopBit = 0x45;
 export const SetUartBreaking = 0x46;
-/** UART mode (flow control): 0 off, 1 RTS/CTS, 2 DTR/DSR, 3 XON/XOFF, 4 none (Linux driver). */
+/**
+ * UART mode (flow control): 0 off, 1 RTS/CTS, 2 DTR/DSR, 3 XON/XOFF, 4 none. The chip starts in
+ * XON/XOFF, which would swallow 0x11 and 0x13 in XMODEM's binary blocks.
+ */
 export const UartNoFlowControl = 4;
 export const UartReportMin = 0xf0;
 export const UartReportMax = 0xfe;
@@ -52,13 +58,53 @@ export function dataReports(data: Uint8Array): Uint8Array[] {
 
 /**
  * The UART bytes in an input report (WebHID gives the ID apart from the data): the len bytes after
- * the length of a 0xF0–0xFE report; empty for any other report (0xB1, 0xE0, 0xE1 may come unasked)
- * or a bad length.
+ * the length of a 0xF0–0xFE report; empty for any other report (the interrupt report 0xB1 may come
+ * unasked) or a bad length.
  */
 export function uartData(reportId: number, data: Uint8Array): Uint8Array {
   if (reportId < UartReportMin || reportId > UartReportMax || data.length < 1) return new Uint8Array();
   const n = data[0];
   return n <= data.length - 1 ? data.subarray(1, 1 + n) : new Uint8Array();
+}
+
+/** The FT260's UART settings (AN_394 § 4.6.1): parity 0 none, stop bits 0 one / 2 two, breaking 0 none. */
+export interface Ft260UartSettings {
+  flowControl: number;
+  baudRate: number;
+  dataBits: number;
+  parity: number;
+  stopBits: number;
+  breaking: number;
+}
+
+/** The settings uartSetup asks for, as the 0xE0 report gives them back. */
+export const expectedUartSettings = (baudRate = LoggerBaudRate): Ft260UartSettings => ({
+  flowControl: UartNoFlowControl,
+  baudRate,
+  dataBits: 8,
+  parity: 0,
+  stopBits: 0,
+  breaking: 0,
+});
+
+export const sameUartSettings = (a: Ft260UartSettings, b: Ft260UartSettings) =>
+  (Object.keys(a) as (keyof Ft260UartSettings)[]).every((k) => a[k] === b[k]);
+
+/**
+ * The 0xE0 feature report: flow control, baud rate (little-endian), data bits, parity, stop bits,
+ * break. With or without the report ID first (WebHID's receiveFeatureReport is not clear on it).
+ */
+export function parseUartSettings(report: Uint8Array): Ft260UartSettings {
+  const r = report[0] === UartSettingsReport && report.length >= 10 ? report.subarray(1) : report;
+  if (r.length < 9) throw new Error(`Not a UART settings report (${report.length} bytes).`);
+  return {
+    flowControl: r[0],
+    baudRate: (r[1] | (r[2] << 8) | (r[3] << 16) | (r[4] << 24)) >>> 0,
+    dataBits: r[5],
+    parity: r[6],
+    stopBits: r[7],
+    breaking: r[8],
+  };
 }
 
 /** The FT260's UART interface: the one with the 0xFE output report (the chip may also show I²C). */
@@ -86,6 +132,13 @@ export class WebFt260Transport implements ByteTransport {
     private readonly baudRate = LoggerBaudRate,
   ) {}
 
+  /** The UART settings the chip reported after the setup (null before open, or when it would not say). */
+  uartSettings: Ft260UartSettings | null = null;
+
+  get uartSetupConfirmed() {
+    return this.uartSettings !== null && sameUartSettings(this.uartSettings, expectedUartSettings(this.baudRate));
+  }
+
   get isOpen() {
     return this.device.opened;
   }
@@ -95,10 +148,18 @@ export class WebFt260Transport implements ByteTransport {
     if (!this.device.opened) await this.device.open();
     this.device.addEventListener('inputreport', this.onInput);
     for (const r of uartSetup(this.baudRate)) await this.device.sendFeatureReport(r[0], r.slice(1));
+    // Read back, not enforced: a mismatch is for the caller to show (docs/hardware-checks.md § 3).
+    try {
+      const v = await this.device.receiveFeatureReport(UartSettingsReport);
+      this.uartSettings = parseUartSettings(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+    } catch {
+      this.uartSettings = null;
+    }
     await sleep(40); // as LogSoft after opening
   }
 
   async close() {
+    this.uartSettings = null;
     this.device.removeEventListener('inputreport', this.onInput);
     if (this.device.opened) await this.device.close();
   }
