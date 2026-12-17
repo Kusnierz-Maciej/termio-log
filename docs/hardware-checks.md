@@ -13,31 +13,68 @@ unit not seen before, restore the settings afterwards. Only one program can hold
 Phase 1 changed the HAL under every page and command without new hardware: the common device
 interface, feature objects, the profile, recordings, per-recording save. Modbus behaviour must be
 unchanged. Units: TERMIO 15 `000033651903` (`0x0310`, temperature) and TERMIOPLUS `000050052005`
-(`0x0210`, humidity).
+(`0x0210`, humidity). The ticks below are for the TERMIO 15 (2026-12-17); the TERMIOPLUS
+(humidity columns, humidity thresholds) and a start with the logger's button are still to do.
 
 Read-only first:
 
-- [ ] CLI `info`, `live`, `live --watch` (no display MIN / MAX lines), `interval get`,
+- [x] CLI `info`, `live`, `live --watch` (no display MIN / MAX lines), `interval get`,
       `thresholds get`, `capacity`, `test`; `triggers`, `erase`, `battery clear` refused as
-      not on this logger.
-- [ ] CLI `download --out x.csv`: same header and rows as a v0.13.1 file from the same memory;
+      not on this logger. ✅ 2026-12-17, TERMIO 15 (macOS, hub): all as before; `test` 10/10 at
+      1 and 29 registers (the USB-ID detection picks Modbus); `triggers get` refused with the
+      hint to `start --mode`; `erase` / `battery clear` refused in code before any device call
+      (features null on Modbus), not run.
+- [x] CLI `download --out x.csv`: same header and rows as a v0.13.1 file from the same memory;
       `--per-recording` gives one file `x-<start>.csv`; `--recording-column` adds the column.
-- [ ] Web: every page connects and shows as in v0.13.1 (Overview "Start mode", no "Starts by";
+      ✅ 2026-12-17: 11,636 samples, byte-identical to v0.13.1's file (3 min 12 s each);
+      `--per-recording --recording-column` → `per-20261209-1200.csv`, same rows plus `Recording`.
+- [x] Web: every page connects and shows as in v0.13.1 (Overview "Start mode", no "Starts by";
       Recording start mode and memory full; Device without "Memory" / Erase; Live without
-      display MIN / MAX; Service with offset calibration).
-- [ ] Web Data: full and partial download; one recording, so **no tabs and no save toggle**;
+      display MIN / MAX; Service with offset calibration). ✅ 2026-12-17, TERMIO 15 (Chrome,
+      dev server): all as listed; calibration "not set (raw 0xFFFF)".
+- [x] Web Data: full and partial download; one recording, so **no tabs and no save toggle**;
       notes, trim and Save CSV as before; "Include the recording number" in Custom adds the column.
-- [ ] Web diagnostics file and link test.
+      ✅ 2026-12-17: full 3 samples, no tabs or toggle; partial asks before replacing, From / To
+      14:13:59–14:14:59 → samples 2–3; Default save ISO without `Recording`; Custom with the
+      option → `Recording` column (`1`), the example line follows.
+- [x] Web diagnostics file and link test. ✅ 2026-12-17: link test 10/10 (avg 19 / 83 ms);
+      diagnostics in 6 s, 3 / 3 samples, read index restored; its 2 failed steps are the block
+      limit probe at reg 29 (28 refused, 14 at a time, each register fine one by one), as designed.
 
 Then writes (dump first, restore after):
 
-- [ ] Start now from computer (CLI `start --now`, web toggle): warns when the start mode was
+- [x] Start now from computer (CLI `start --now`, web toggle): warns when the start mode was
       Scheduled / Button and switches it, as before (now read through the start-mode feature
-      before the start). Stop.
-- [ ] Scheduled start and Cancel scheduled start; button start.
-- [ ] Interval and name set: limits now from the profile (name in UTF-8 bytes, letters like ą
-      take two); the CLI now refuses a too-long name instead of truncating.
-- [ ] Thresholds, wrap (memory full), calibration save / unset: same register writes as before.
+      before the start). Stop. CLI ✅ 2026-12-17: "Start mode was Button; switched to
+      FromComputer", stored count 1, thresholds and alarm reset refused while recording,
+      `log stop` after 2 min → 3 samples from the start time (14:12:59) a minute apart;
+      `capacity` as v0.13.1. Web ✅ 2026-12-17: asks before replacing the stored samples, then
+      "Start mode switched from Button on the logger to From computer"; Stop needs no
+      confirmation and switches the start mode back to Button.
+- [ ] Scheduled start and Cancel scheduled start; button start. CLI ✅ 2026-12-17: `start --at`
+      → Scheduled with the end estimate, `--mode Button` back. Web ✅ 2026-12-17: Scheduled for
+      2026-12-18 08:00 (asks before replacing the stored sample), Overview "Scheduled at …";
+      Cancel scheduled start → Button (the start time stays stored, reg 5–8). Button start not
+      yet (needs a hand on the logger).
+- [x] Interval and name set: limits now from the profile (name in UTF-8 bytes, letters like ą
+      take two); the CLI now refuses a too-long name instead of truncating. CLI ✅ 2026-12-17:
+      "Łódź ąę test" written and read back; 46 bytes refused ("keeps 44"); interval 30 s set,
+      0 s refused ("between 00:00:01 and 194.04:20:15"). Web ✅ 2026-12-17: name "Łódź ąę web"
+      (16 of 44 bytes) written and read back; interval 30 s after the stored-samples warning, read
+      back, 1 min restored. The warning says "The 1 sample stored now are timed" (plural verb),
+      as in v0.13.1.
+- [x] Thresholds, wrap (memory full), calibration save / unset: same register writes as before.
+      CLI ✅ 2026-12-17: thresholds 2..8 and back, 400 refused (same text as v0.13.1); wrap
+      Overwrite (capacity "continuous") and Stop; calibration +0.5 (raw `0xFF85`) and unset
+      (`0xFFFF`). Register dumps before / after (Desktop `termio-dumps/`): only the clock,
+      start time, read / write index, live value, reg 25 and their copies in 289–293 changed;
+      name, interval, thresholds, reg 0, calibration as before. Web ✅ 2026-12-17: thresholds
+      2..8 on Live read back, 400 refused before sending ("Upper temperature must be between -100
+      and 300"), 0..50 back; memory full Overwrite (Overview "overwrites the oldest samples") and
+      Stop back; calibration +0.5 (raw `0xFF85`, asks first with old → new) and "not set"
+      (`0xFFFF`). Final dump as the morning one except the clock, indexes, live value, reg 25 and
+      start time, once `alarms reset` cleared reg 0 bit 10 (↑ above max), latched while the
+      room (23 °C) was above the 8 °C test threshold.
 
 ## 2. Modbus: open questions
 
