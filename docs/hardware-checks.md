@@ -1,0 +1,80 @@
+# Checks waiting for hardware
+
+Everything built or assumed without a logger at hand, to check when one is on the desk. Work
+that needs no hardware goes on meanwhile; add a line here whenever code rests on something not
+seen on a real unit, and tick it (with the date and what was seen) when checked. Details live in
+the files named; this is the list.
+
+Routine for every unit (`HANDOFF.md`, working rules): **dump before write**, read-only first on a
+unit not seen before, restore the settings afterwards. Only one program can hold a logger.
+
+## 1. Modbus units: Phase 1 regression (both units)
+
+Phase 1 changed the HAL under every page and command without new hardware: the common device
+interface, feature objects, the profile, recordings, per-recording save. Modbus behaviour must be
+unchanged. Units: TERMIO 15 `000033651903` (`0x0310`, temperature) and TERMIOPLUS `000050052005`
+(`0x0210`, humidity).
+
+Read-only first:
+
+- [ ] CLI `info`, `live`, `live --watch` (no display MIN / MAX lines), `interval get`,
+      `thresholds get`, `capacity`, `test`; `triggers`, `erase`, `battery clear` refused as
+      not on this logger.
+- [ ] CLI `download --out x.csv`: same header and rows as a v0.13.1 file from the same memory;
+      `--per-recording` gives one file `x-<start>.csv`; `--recording-column` adds the column.
+- [ ] Web: every page connects and shows as in v0.13.1 (Overview "Start mode", no "Starts by";
+      Recording start mode and memory full; Device without "Memory" / Erase; Live without
+      display MIN / MAX; Service with offset calibration).
+- [ ] Web Data: full and partial download; one recording, so **no tabs and no save toggle**;
+      notes, trim and Save CSV as before; "Include the recording number" in Custom adds the column.
+- [ ] Web diagnostics file and link test.
+
+Then writes (dump first, restore after):
+
+- [ ] Start now from computer (CLI `start --now`, web toggle): warns when the start mode was
+      Scheduled / Button and switches it, as before (now read through the start-mode feature
+      before the start). Stop.
+- [ ] Scheduled start and Cancel scheduled start; button start.
+- [ ] Interval and name set: limits now from the profile (name in UTF-8 bytes, letters like ą
+      take two); the CLI now refuses a too-long name instead of truncating.
+- [ ] Thresholds, wrap (memory full), calibration save / unset: same register writes as before.
+
+## 2. Modbus: open questions
+
+- [ ] **Wrap-around** (`roadmap.md`, Phase 1): write index and start time after the memory wraps
+      (16,000 samples at 1 s ≈ 4.5 h on the TERMIOPLUS). Decides the times of a wrapped
+      recording; the mock's guess is in `HANDOFF.md` ("From the mock steps").
+- [ ] Firmware rules the Modbus mock **assumes** (`HANDOFF.md`, "From the mock steps"): reg 82 = 1
+      while running changes nothing; 82 = 1 in scheduled mode is ignored; a start now copies the
+      clock to regs 5–8 and sample 1 is at the start time; the button only starts, in mode 0; a
+      passed scheduled time does not start again.
+- [ ] TERMIOPLUS capacity 16,000 (from the manual, not measured).
+- [ ] Calibration offsets (regs 300 / 301) had no visible effect on the TERMIOPLUS: when does
+      the firmware apply them?
+- [ ] Interval shorter than the 30 s sampling period: does every sample change with a fast
+      temperature change? (`roadmap.md`, Known unknowns.)
+- [ ] Windows: the trimmed `termiolog.exe` from a release zip on the real logger.
+
+## 3. XML line (Phase 3, Termio-2 and the new TERMIOPLUS)
+
+The read-only session is in `roadmap.md`, Phase 3, under the safety rules of `xml-protocol.md`
+§ 7. Never send `D`, `e`, `v`, `F`, `U`, `?`, `r`. Assumptions made by code written before that
+session (add one line per assumption as Phase 2 goes on):
+
+- [ ] USB ID of each unit (`7878:7000` Modbus or `0403:6030` FT260); which HID interface
+      carries the UART.
+- [ ] XML-only UI built on the device-level fake only (`HANDOFF.md`, "From the XML-only UI
+      step"): whether triggers can change while recording, whether a start clears the alarm
+      arrows, LogSoft's `devon = f` before `S`, whether the low-battery flag returns while the
+      battery stays low, erase leaves no recordings, live refresh rate.
+
+## 4. In a browser (no logger needed, but a person)
+
+Built and tested in happy-dom only:
+
+- [ ] Demo dialog (family and sensors), its kept choice, `?demo=xml-hum`.
+- [ ] XML demo Data page: recording tabs, the One file / File per recording toggle (does the
+      toolbar wrap well on a narrow window?), a file per recording asking once per file in
+      Chrome's Save dialog, cancelling one.
+- [ ] XML demo: triggers editor, Erase (Device and Data, "Download first"), battery Clear,
+      display MIN / MAX on Live.

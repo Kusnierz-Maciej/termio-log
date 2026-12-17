@@ -1,6 +1,7 @@
 # Session Handoff
 
-Date: 2026-12-16. Read this first, then `docs/roadmap.md` ("XML line and HAL split").
+Date: 2026-12-16. Read this first, then `docs/roadmap.md` ("XML line and HAL split"). What
+waits for a logger on the desk: `docs/hardware-checks.md`.
 
 ## TL;DR
 
@@ -366,8 +367,10 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
    CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅, `LiveReading` ✅, Modbus mock
    reg 0 and recording ✅, device-level fake ✅, web pages on the common interface ✅, XML-only UI
    (web) ✅, CLI by features and profile ✅, demo dialog ✅, Modbus-only members off the common
-   interface ✅, download UI with save options (web and CLI) ✅. Next: hardware checks on both
-   Modbus units (the last Phase 1 item), then Phase 2. The roadmap checkboxes are the list. C# and
+   interface ✅, download UI with save options (web and CLI) ✅. Left: the hardware checks on
+   both Modbus units, kept with every other check that needs a unit in `hardware-checks.md`
+   (the owner's choice, 2026-12-16: go on with what needs no hardware, check later). Phase 2
+   goes on meanwhile. The roadmap checkboxes are the list. C# and
    TS together; all existing tests keep passing (a changed test = a deliberate contract change, named in the commit).
 2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
    and data parsers, a read-only dump command; unit tests from LogSoft's code.

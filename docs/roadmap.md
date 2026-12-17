@@ -209,7 +209,8 @@ web app) together, on its own branch.
 - [x] Download UI: after download, one chart per recording with trimming and a tag; save toggle
       single / multi file (`hal-split.md`, decisions). Web: a tab per recording on the Data page;
       CLI: `download --per-recording`, `--recording-column`.
-- [ ] All existing tests pass; contract changes named in the commits. Verify on both Modbus units.
+- [ ] All existing tests pass; contract changes named in the commits. Verify on both Modbus units
+      (the list: `hardware-checks.md`, section 1; Phase 2 goes on meanwhile).
 
 ### Phase 2 — XML groundwork without hardware
 - [ ] Byte transport interface shared by both lines; `Ft260Transport` (HidSharp, WebHID):
