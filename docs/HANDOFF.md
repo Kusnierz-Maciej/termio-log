@@ -384,6 +384,8 @@ v0.13.1, except one old fault found with the button start:
   recording. Checked: Chrome on `?demo=xml` (Device: asks with the count, erased, 0 stored;
   disabled while recording; Data: asks with "Download first", erased); CLI `erase --mock-xml`.
   Web 393, C# 277. Still to check on a unit first thing (`hardware-checks.md` § 3).
+  Later (owner): Erase memory also on the Recording page, beside Start now / Stop (reloads the
+  form after, so Stored follows); not on Modbus. Web 394.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 

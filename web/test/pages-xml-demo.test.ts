@@ -258,6 +258,15 @@ describe('XML-like demo', () => {
     expect(await useSession().session.run((d) => d.listRecordings())).toEqual([]);
   });
 
+  it('Recording: Erase memory beside Start now; the Stored row follows', async () => {
+    const w = await open('/recording', (w) => expect(button(w, 'Erase memory')).toBeDefined());
+    await vi.waitFor(() => expect(row(w, 'Stored')).toBe('1,488 samples of 32,000'));
+    await button(w, 'Erase memory')!.trigger('click');
+    await vi.waitFor(() => expect(activeDialog.value?.title).toBe('Erase the logger’s memory?'));
+    dialogClosed({ button: 0, value: '' }); // Erase
+    await vi.waitFor(() => expect(row(w, 'Stored')).toBe('0 samples of 32,000'));
+  });
+
   it('Device: Erase memory is refused while recording', async () => {
     const w = await open('/device', (w) => expect(button(w, 'Erase memory')).toBeDefined());
     await useSession().session.run((d) => d.startLoggingNow());

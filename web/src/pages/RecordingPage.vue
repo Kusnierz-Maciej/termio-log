@@ -22,6 +22,7 @@ import {
 } from '../app/recording-form';
 import { checkTriggers, isTriggerFormDirty, type TriggerForm, triggerFormFrom, triggerSettingFrom } from '../app/triggers';
 import BusyButton from '../components/BusyButton.vue';
+import EraseButton from '../components/EraseButton.vue';
 import InfoItem from '../components/InfoItem.vue';
 import InfoList from '../components/InfoList.vue';
 import Panel from '../components/Panel.vue';
@@ -347,6 +348,7 @@ const since = computed(() => {
       <BButton variant="outline-secondary" :disabled="!dirty" @click="revert">Revert</BButton>
       <div class="vr mx-1"></div>
       <RecordingButtons :config="status" @done="reload" />
+      <EraseButton v-if="features?.erase" @done="reload" />
     </div>
   </Panel>
 </template>

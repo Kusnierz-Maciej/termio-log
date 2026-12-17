@@ -183,5 +183,5 @@ Built and tested in happy-dom only:
 - [ ] XML demo Data page: recording tabs, the One file / File per recording toggle (does the
       toolbar wrap well on a narrow window?), a file per recording asking once per file in
       Chrome's Save dialog, cancelling one.
-- [ ] XML demo: triggers editor, Erase (Device and Data, "Download first"), battery Clear,
+- [ ] XML demo: triggers editor, Erase (Device, Recording, and Data with "Download first"), battery Clear,
       display MIN / MAX on Live.

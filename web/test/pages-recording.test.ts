@@ -58,6 +58,8 @@ describe('Recording', () => {
     expect(lines()[1]).toMatch(/^Starts \d{4}-\d\d-\d\d \d\d:\d\d$/);
     expect(lines()[2]).toMatch(/^Memory full around /);
     expect(lines()[3]).toBe('Then it overwrites the oldest samples');
+    // Modbus has no erase: a new recording replaces the samples.
+    expect(w.findAll('button').some((b) => b.text().includes('Erase memory'))).toBe(false);
   });
 
   it('memory-full change: unsaved until Apply, which writes it and nothing else', async () => {
