@@ -70,6 +70,9 @@ export class XmlMockTransport implements ByteTransport {
   private received: number[] = [];
   private expected = 1;
   private confirming = '';
+  private receiving = '';
+  /** Erases done (D confirmed, or e with DELETE): the command letters. */
+  readonly erased: string[] = [];
 
   async open() {
     this.isOpen = true;
@@ -111,6 +114,7 @@ export class XmlMockTransport implements ByteTransport {
         if (b === Ack) {
           this.confirmed.push(this.confirming);
           if (this.live && this.confirming === 'B') this.setTreeValue('status/device/alarm/lobatt_detected', 'f');
+          if (this.confirming === 'D') this.eraseData('D');
         }
         this.state = 'idle';
         return;
@@ -131,7 +135,8 @@ export class XmlMockTransport implements ByteTransport {
       this.blocks = blocksOf(new TextEncoder().encode(this.files.get(file)!));
       this.next = 0;
       this.state = 'waitStart';
-    } else if (c === 's') {
+    } else if (c === 's' || c === 'e') {
+      this.receiving = c;
       this.reply(O, [CrcStart]);
       this.received = [];
       this.block = [];
@@ -146,7 +151,7 @@ export class XmlMockTransport implements ByteTransport {
         this.setTreeValue('status/logger/state', this.recording ? '2' : '0');
       }
       this.reply(O);
-    } else if (c === 'A' || c === 'B') {
+    } else if (c === 'A' || c === 'B' || c === 'D') {
       this.reply(O);
       this.confirming = c;
       this.state = 'waitConfirm';
@@ -190,8 +195,13 @@ export class XmlMockTransport implements ByteTransport {
   private takeBlockByte(b: number) {
     if (this.block.length === 0 && b === Eot) {
       this.reply([Ack]);
-      this.treeChanges.push(payloadText(Uint8Array.from(this.received)));
-      if (this.live) this.applyChange(this.treeChanges.at(-1)!);
+      const payload = payloadText(Uint8Array.from(this.received));
+      if (this.receiving === 'e') {
+        if (payload === 'DELETE') this.eraseData('e');
+      } else {
+        this.treeChanges.push(payload);
+        if (this.live) this.applyChange(payload);
+      }
       this.state = 'idle';
       return;
     }
@@ -285,6 +295,18 @@ export class XmlMockTransport implements ByteTransport {
       if (this.stored() !== before || !this.files.has('f')) this.files.set('f', dataFileXml(this.recordings));
     }
     this.setValues(values);
+  }
+
+  /** The data file emptied (and, live, the recordings and counts with it). */
+  private eraseData(command: string) {
+    this.erased.push(command);
+    this.recordings?.splice(0);
+    this.files.set('f', dataFileXml(this.recordings ?? []));
+    if (this.live && this.recordings && this.capacity !== null)
+      this.setValues([
+        ['devinfo/logger/reccnt', 0],
+        ['status/logger/free_records', this.capacity],
+      ]);
   }
 
   /** Samples in every recording. */

@@ -18,8 +18,8 @@ export const BlockData = 128;
 const BlockLength = 3 + BlockData + 2; // SOH, number, 255 − number, data, CRC
 
 /**
- * Never sent: D and e erase, v enters service mode, F writes a debug test file, U ? r belong to
- * the bootloader (where d loads firmware).
+ * Never sent by the general commands: D and e erase (only erase() sends them), v enters service
+ * mode, F writes a debug test file, U ? r belong to the bootloader (where d loads firmware).
  */
 export const Forbidden: ReadonlySet<string> = new Set(['D', 'e', 'v', 'F', 'U', '?', 'r']);
 
@@ -141,6 +141,21 @@ export class XmodemCommandClient {
     await this.transport.write(Uint8Array.of(Ack));
   }
 
+  /**
+   * Erase every recording, as LogSoft does (its "Kasuj"): firmware below 1.42 gets D, confirmed
+   * with ACK; 1.42 and up gets e with the payload DELETE, sent like s. The only way D or e leave
+   * this client.
+   */
+  async erase(beforeFirmware142: boolean, signal?: AbortSignal): Promise<void> {
+    if (beforeFirmware142) {
+      await this.command('D', signal, true);
+      await this.transport.write(Uint8Array.of(Ack));
+    } else {
+      await this.command('e', signal, true);
+      await this.send(new TextEncoder().encode('DELETE'), signal);
+    }
+  }
+
   /** X errors, x status report: plain text after the O, read until silence. */
   async readText(command: string, signal?: AbortSignal): Promise<string> {
     return new TextDecoder().decode(await this.readTextBytes(command, signal));
@@ -163,8 +178,8 @@ export class XmodemCommandClient {
   // ---- command layer ----------------------------------------------------------------------
 
   /** Send the letter and wait for O. P keeps waiting; no reply sends the letter again; E is a refusal. */
-  private async command(command: string, signal?: AbortSignal): Promise<void> {
-    if (Forbidden.has(command)) throw new XmlProtocolError(`'${command}' is never sent: it erases, enters service mode or talks to the bootloader.`);
+  private async command(command: string, signal?: AbortSignal, erasing = false): Promise<void> {
+    if (Forbidden.has(command) && !(erasing && (command === 'D' || command === 'e'))) throw new XmlProtocolError(`'${command}' is never sent: it erases, enters service mode or talks to the bootloader.`);
     if (command.length !== 1 || ascii(command) > 0x7f) throw new RangeError('A command is one ASCII letter.');
     for (let attempt = 0; attempt <= this.opt.commandRetries; attempt++) {
       signal?.throwIfAborted();

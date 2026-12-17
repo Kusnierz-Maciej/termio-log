@@ -12,8 +12,8 @@ namespace TermioLog.Hal.Devices;
 /// for commands, the <c>f</c> file for the recordings. Follows LogSoft where the protocol leaves a
 /// choice (reads the whole tree again after every change, writes one value per <c>s</c>, clears the
 /// power-on trigger before a stop). <b>Not checked on hardware yet</b>: built against the synthetic
-/// files and the mock (docs/hardware-checks.md § 3). The client refuses the erasing and service
-/// commands, so <see cref="Erase"/> stays null until they are checked.
+/// files and the mock (docs/hardware-checks.md § 3). <see cref="Erase"/> follows LogSoft (<c>D</c> or
+/// <c>e DELETE</c> by firmware); the client refuses the service commands.
 /// <para>Not thread-safe, like the Modbus device: one caller at a time.</para>
 /// </summary>
 public sealed class XmlLoggerDevice : ILoggerDevice
@@ -30,6 +30,7 @@ public sealed class XmlLoggerDevice : ILoggerDevice
         Triggers = new TriggerFeature(this);
         DisplayMinMax = new DisplayMinMaxFeature(this);
         LowBattery = new LowBatteryFeature(this);
+        Erase = new EraseFeature(this);
         CaptureEstimate = new CaptureEstimateFeature(this);
         RawAccess = new TreeAccessFeature(this);
     }
@@ -273,7 +274,7 @@ public sealed class XmlLoggerDevice : ILoggerDevice
     public IOffsetCalibrationFeature? OffsetCalibration => null;
     public IDisplayMinMaxFeature? DisplayMinMax { get; }
     /// <summary>Null: <c>D</c> / <c>e</c> are refused by the client until checked on hardware.</summary>
-    public IEraseFeature? Erase => null;
+    public IEraseFeature? Erase { get; }
     public ILowBatteryFeature? LowBattery { get; }
     public IRawAccessFeature? RawAccess { get; }
 
@@ -327,6 +328,30 @@ public sealed class XmlLoggerDevice : ILoggerDevice
             bool hum = d.Profile.HasHumidity;
             return new MinMaxValues(Value(t, P.Value(0, "min")), Value(t, P.Value(0, "max")),
                 hum ? Value(t, P.Value(1, "min")) : null, hum ? Value(t, P.Value(1, "max")) : null);
+        }
+    }
+
+    /// <summary>
+    /// As LogSoft's "Kasuj": refused while recording; firmware below 1.42 (<c>devinfo/device/fwver</c>)
+    /// gets <c>D</c>, newer <c>e DELETE</c>. LogSoft compares the digits without the dot (so "2.0"
+    /// would be 20, below 142); here major then minor, the same for every 1.xx. Then the tree again,
+    /// and the recordings are read afresh.
+    /// </summary>
+    private sealed class EraseFeature(XmlLoggerDevice d) : IEraseFeature
+    {
+        public async Task EraseAsync(CancellationToken ct = default)
+        {
+            await d.RefuseWhileRecordingAsync("erasing", ct).ConfigureAwait(false);
+            string version = Need(d.Tree.String(P.Firmware), P.Firmware);
+            ushort firmware = XmlProfile.Firmware(version);
+            if (firmware == 0)
+                throw new XmlFileException($"Firmware version \"{version}\" is not major.minor: erase needs it to pick the command.");
+            await Task.Run(() =>
+            {
+                d._client.Erase(beforeFirmware142: firmware < (1 << 8 | 42), ct);
+                d._recordings = null;
+                d._tree = d.ReadTree(ct);
+            }, ct).ConfigureAwait(false);
         }
     }
 

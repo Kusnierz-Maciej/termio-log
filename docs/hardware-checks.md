@@ -111,10 +111,13 @@ session (add one line per assumption as Phase 2 goes on):
       refused while `status/logger/state` is `Running`; asks first; firmware below 1.42 (from
       `devinfo/device/fwver`, compared without the dot) gets `D` (host ACKs), 1.42 and up gets
       `e` with payload `DELETE` (sent like `s`); on success LogSoft forgets its downloaded files.
-      Not on our XML device yet (`Erase` null, so not in the demo either). On the unit: dump
-      and download first, erase, then check `f` is empty, `reccnt` 0, `free_records` = capacity,
-      and that a new recording starts as recording 1. Then add it to `XmlLoggerDevice` (C#, TS)
-      with the same firmware split and the mock.
+      **Built the same way** (owner, 2026-12-17; tested on the mock only): `XmlLoggerDevice`
+      `Erase` (C#, TS) through `XmodemCommandClient.Erase` / `erase()`, the only path that sends
+      `D` / `e`; firmware compared major then minor (LogSoft's digit comparison agrees on every
+      1.xx; it would take "2.0" as 20). Web: Device and Data pages; CLI `erase`. On the unit:
+      dump and download first, erase, then check `f` is empty, `reccnt` 0, `free_records` =
+      capacity, the reply (`O` then `C` for `e`? does `D` want the ACK?), how long it takes (`P`
+      replies?), and that a new recording starts as recording 1.
 - [ ] USB ID of each unit (`7878:7000` Modbus or `0403:6030` FT260); which HID interface
       carries the UART.
 - [ ] **Read-only dump** (`termiolog dump`, Service → XML logger dump; tested on the mock with
@@ -158,8 +161,8 @@ session (add one line per assumption as Phase 2 goes on):
       reading reports none — does `d` carry them anywhere? Thresholds refused while recording,
       as on Modbus (does the logger refuse them itself?). A stop sends `devon = f` first, then
       `S` (LogSoft). Download progress estimated from the bytes against `reccnt`. A recording
-      with no samples is listed as the logger gives it. `Erase` and `MemoryFull` stay null
-      until `e` / `D` and `logmode` are checked.
+      with no samples is listed as the logger gives it. `MemoryFull` stays null until `logmode`
+      is checked; `Erase` is built (see the erase item above).
 - [ ] **Line by USB ID** (CLI `LoggerUsb`, web `requestLogger` / session; tested only on a fake
       FT260): HidSharp lists the FT260's UART interface and its report descriptor
       (`HasUartReports`) on macOS and Windows; Chrome's picker shows the FT260 with the two
@@ -180,5 +183,5 @@ Built and tested in happy-dom only:
 - [ ] XML demo Data page: recording tabs, the One file / File per recording toggle (does the
       toolbar wrap well on a narrow window?), a file per recording asking once per file in
       Chrome's Save dialog, cancelling one.
-- [ ] XML demo: triggers editor, battery Clear, display MIN / MAX on Live (Erase is not on the
-      XML device yet, so not in the demo).
+- [ ] XML demo: triggers editor, Erase (Device and Data, "Download first"), battery Clear,
+      display MIN / MAX on Live.

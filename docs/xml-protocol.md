@@ -306,7 +306,9 @@ Read-only first, like the Modbus dump-before-write routine:
 2. Then single writes with a read-back: `s` for the name, the clock, one threshold.
 3. Only then `R`, `S`, `A`, `B`.
 4. **Never** in tests: `D`, `e` (`DELETE`), `v` (service mode), `F` (debug test file), `U`, `?`,
-   `r`, anything while the button is held at power-on.
+   `r`, anything while the button is held at power-on. The one exception is the planned erase
+   check (`hardware-checks.md` § 3), after a dump and a download; only the client's erase sends
+   `D` / `e`.
 
 ## Unknowns
 

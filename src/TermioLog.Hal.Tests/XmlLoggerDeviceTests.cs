@@ -211,6 +211,35 @@ public class XmlLoggerDeviceTests
         Assert.False(await device.LowBattery.ReadAsync());
     }
 
+    [Theory]
+    [InlineData("1.42", 'e')]
+    [InlineData("2.0", 'e')]
+    [InlineData("1.41", 'D')]
+    public async Task Erase_picks_the_command_by_firmware_as_LogSoft_and_leaves_no_recordings(string firmware, char command)
+    {
+        var (device, mock) = await Connected(m =>
+        {
+            m.Files['a'] = m.Files['a'].Replace(">1.42</var>", $">{firmware}</var>");
+            m.Recordings = [new XmlRecording(1, Channels.Temperature, new DateTime(2026, 12, 1), TimeSpan.FromMinutes(1), "BTN", "BTN", new List<int> { 4000, 4100 })];
+            m.Files['f'] = DataFile.Xml(m.Recordings);
+            m.Capacity = 32000;
+        });
+        Assert.Single(await device.ListRecordingsAsync());
+        await device.Erase!.EraseAsync();
+        Assert.Equal([command], mock.Erased);
+        Assert.Empty(await device.ListRecordingsAsync());
+        Assert.Equal(0, await device.ReadStoredSampleCountAsync());
+    }
+
+    [Fact]
+    public async Task Erase_is_refused_while_recording()
+    {
+        var (device, mock) = await Connected();
+        await device.StartLoggingNowAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => device.Erase!.EraseAsync());
+        Assert.Empty(mock.Erased);
+    }
+
     [Fact]
     public async Task Features_follow_what_the_line_can_do()
     {
@@ -219,7 +248,7 @@ public class XmlLoggerDeviceTests
         Assert.Null(device.MemoryFull);
         Assert.Null(device.PartialDownload);
         Assert.Null(device.OffsetCalibration);
-        Assert.Null(device.Erase); // D / e stay refused until checked on hardware
+        Assert.NotNull(device.Erase); // as LogSoft; the owner chose it before the hardware check (2026-12-17)
         Assert.NotNull(device.Triggers);
         Assert.NotNull(device.DisplayMinMax);
         Assert.NotNull(device.LowBattery);

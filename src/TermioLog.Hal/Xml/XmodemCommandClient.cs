@@ -21,8 +21,9 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
     private const int BlockLength = 3 + BlockData + 2; // SOH, number, 255 − number, data, CRC
 
     /// <summary>
-    /// Never sent: <c>D</c> and <c>e</c> erase, <c>v</c> enters service mode, <c>F</c> writes a debug
-    /// test file, <c>U</c> <c>?</c> <c>r</c> belong to the bootloader (where <c>d</c> loads firmware).
+    /// Never sent by the general commands: <c>D</c> and <c>e</c> erase (only <see cref="Erase"/> sends
+    /// them), <c>v</c> enters service mode, <c>F</c> writes a debug test file, <c>U</c> <c>?</c>
+    /// <c>r</c> belong to the bootloader (where <c>d</c> loads firmware).
     /// </summary>
     public static readonly IReadOnlySet<char> Forbidden = new HashSet<char> { 'D', 'e', 'v', 'F', 'U', '?', 'r' };
 
@@ -72,6 +73,25 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
         transport.Write([Ack]);
     }
 
+    /// <summary>
+    /// Erase every recording, as LogSoft does (its "Kasuj"): firmware below 1.42 gets <c>D</c>,
+    /// confirmed with ACK; 1.42 and up gets <c>e</c> with the payload <c>DELETE</c>, sent like
+    /// <c>s</c>. The only way <c>D</c> or <c>e</c> leave this client.
+    /// </summary>
+    public void Erase(bool beforeFirmware142, CancellationToken ct = default)
+    {
+        if (beforeFirmware142)
+        {
+            Command('D', ct, erasing: true);
+            transport.Write([Ack]);
+        }
+        else
+        {
+            Command('e', ct, erasing: true);
+            Send(Encoding.ASCII.GetBytes("DELETE"), ct);
+        }
+    }
+
     /// <summary><c>X</c> errors, <c>x</c> status report: plain text after the <c>O</c>, read until silence.</summary>
     public string ReadText(char command, CancellationToken ct = default) =>
         Encoding.UTF8.GetString(ReadTextBytes(command, ct));
@@ -112,9 +132,9 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
     /// <see cref="XmodemOptions.BusyTimeout"/>); no reply sends the letter again (up to
     /// <see cref="XmodemOptions.CommandRetries"/> times, as LogSoft); <c>E</c> is a refusal.
     /// </summary>
-    private void Command(char command, CancellationToken ct)
+    private void Command(char command, CancellationToken ct, bool erasing = false)
     {
-        if (Forbidden.Contains(command))
+        if (Forbidden.Contains(command) && !(erasing && command is 'D' or 'e'))
             throw new XmlProtocolException($"'{command}' is never sent: it erases, enters service mode or talks to the bootloader.");
         if (command > 0x7F)
             throw new ArgumentException("A command is one ASCII letter.", nameof(command));

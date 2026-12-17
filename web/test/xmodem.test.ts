@@ -2,6 +2,7 @@
 // mock logger. Mirrors XmodemCommandClientTests.cs. Nothing here is from hardware: the vectors
 // follow the protocol description.
 import { describe, expect, it } from 'vitest';
+import { dataFileXml } from '../src/hal/xml-files';
 import { XmlMockTransport } from '../src/hal/xml-mock-transport';
 import { Forbidden, XmlProtocolError, XmodemCommandClient, payloadText, xmodemBlock, xmodemCrc16 } from '../src/hal/xmodem';
 
@@ -77,6 +78,7 @@ describe('XMODEM-CRC and the XML command layer', () => {
     await expect(client.readFile('f')).rejects.toThrow(XmlProtocolError);
   });
 
+  // By the general commands; only erase() sends D / e.
   it.each([...Forbidden])('the forbidden command %s is never sent', async (c) => {
     const { mock, client } = open();
     await expect(client.readFile(c)).rejects.toThrow();
@@ -84,6 +86,16 @@ describe('XMODEM-CRC and the XML command layer', () => {
     await expect(client.runConfirmed(c)).rejects.toThrow();
     await expect(client.readText(c)).rejects.toThrow();
     expect(mock.commands).toEqual([]);
+  });
+
+  it('erase sends e with DELETE from firmware 1.42, and D confirmed with ACK before', async () => {
+    const { mock, client } = open();
+    mock.files.set('f', '<files><file/></files>');
+    await client.erase(false);
+    expect([mock.commands, mock.erased, mock.treeChanges]).toEqual([['e'], ['e'], []]); // DELETE is not a tree change
+    await client.erase(true);
+    expect([mock.commands, mock.erased]).toEqual([['e', 'D'], ['e', 'D']]);
+    expect(mock.files.get('f')).toBe(dataFileXml([])); // no recordings left
   });
 
   it('a tree change goes out in blocks; a rejected one is an error', async () => {

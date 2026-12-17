@@ -267,7 +267,8 @@ web app) together, on its own branch.
 - [ ] XML calibration (`x0` / `x1`, service mode `v`): only once its meaning is known.
 
 ## Known unknowns (need real hardware / vendor)
-- **Erase**: no firmware command exists; "remove data" = fresh run / overwrite only.
+- **Erase**: no Modbus firmware command exists; "remove data" = fresh run / overwrite only. (The
+  XML line has one, `D` / `e DELETE`, built as LogSoft and not checked on a unit yet.)
 - **Device-type → capacity** for other models — `DeviceCapacity` knows only `0x0310` = 32000
   (this unit, confirmed by the owner); humidity models (`0x02xx`, the TERMIOPLUS reads `0x0210`)
   get 16000 from the TERMIOPLUS manual (not measured: filling it takes days); other unknown

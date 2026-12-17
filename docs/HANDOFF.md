@@ -291,7 +291,7 @@ Phase 4 (XML device in the apps), started 2026-12-17 before the hardware session
   per value, then `a` again (LogSoft); start `R`, stop `devon = f` (if on) then `S`; alarms `A`,
   battery `B`; recordings and samples from one `f` (cached until a start or stop). Features:
   `Triggers`, `DisplayMinMax`, `LowBattery`, `CaptureEstimate`, `RawAccess` (`ITreeAccess`,
-  new); `Erase` and `MemoryFull` null until checked. `XmlProfile` builds the profile from the
+  new); `MemoryFull` null until checked (`Erase` added later, see "Erase on the XML line"). `XmlProfile` builds the profile from the
   tree and the configuration (`Default` is the old fake's XML profile; the fake now uses it)
   and names the tree paths. `InfoTree.Change(…, evenIfLocked)` for the clock. The mock's
   `Live` mode (`WithSamples(live: true)`) applies `s` to its tree, answers `d` with the whole
@@ -371,7 +371,19 @@ v0.13.1, except one old fault found with the button start:
   `InfoItem indent`). Changed tests: the demo's defaults (now XML) and the Live humidity Min
   (no "Humidity min" label any more). Erase on the XML line: LogSoft has it (`D` below firmware
   1.42, `e DELETE` from 1.42, refused while Running); the owner wants it tested first thing
-  after the dumps (`hardware-checks.md` § 3), then added to the XML device.
+  after the dumps (`hardware-checks.md` § 3).
+- **Erase on the XML line** (this commit; the owner's choice, as LogSoft has it): `XmlLoggerDevice`
+  `Erase` (C#, TS): refused while recording, firmware below 1.42 sends `D` + ACK, newer `e` with
+  `DELETE` sent like `s` (`XmodemCommandClient.Erase` / `erase()`, the only path past the
+  forbidden list); then the tree again and the recordings read afresh. Firmware compared major
+  then minor (LogSoft compares the digits, so "2.0" would be 20 there; the same for 1.xx). The
+  mock takes both and empties `f` (live: recordings, `reccnt` 0, `free_records` = capacity).
+  The pages and `erase` were already built for the fake, so the demo and `--mock-xml` have it
+  now. Changed tests: the XML device's and `--mock-xml`'s features now have erase. New: client
+  erase (C#, TS), device erase by firmware (1.42 / 2.0 → `e`, 1.41 → `D`) and refused while
+  recording. Checked: Chrome on `?demo=xml` (Device: asks with the count, erased, 0 stored;
+  disabled while recording; Data: asks with "Download first", erased); CLI `erase --mock-xml`.
+  Web 393, C# 277. Still to check on a unit first thing (`hardware-checks.md` § 3).
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 

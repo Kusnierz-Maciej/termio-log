@@ -27,6 +27,10 @@ public sealed class XmlMockTransport : IByteTransport
     private readonly List<byte> _received = [];
     private byte _expected = 1;
     private char _confirming;
+    private char _receiving;
+
+    /// <summary>Erases done (<c>D</c> confirmed, or <c>e</c> with <c>DELETE</c>): the command letters.</summary>
+    public List<char> Erased { get; } = [];
 
     public bool IsOpen { get; private set; }
 
@@ -158,6 +162,7 @@ public sealed class XmlMockTransport : IByteTransport
                 {
                     Confirmed.Add(_confirming);
                     if (Live && _confirming == 'B') SetTreeValue("status/device/alarm/lobatt_detected", "f");
+                    if (_confirming == 'D') EraseData('D');
                 }
                 _state = State.Idle;
                 break;
@@ -181,7 +186,8 @@ public sealed class XmlMockTransport : IByteTransport
                 _next = 0;
                 _state = State.WaitStart;
                 break;
-            case 's':
+            case 's' or 'e':
+                _receiving = c;
                 Reply((byte)'O', XmodemCommandClient.CrcStart);
                 _received.Clear();
                 _block.Clear();
@@ -199,7 +205,7 @@ public sealed class XmlMockTransport : IByteTransport
                 }
                 Reply((byte)'O');
                 break;
-            case 'A' or 'B':
+            case 'A' or 'B' or 'D':
                 Reply((byte)'O');
                 _confirming = c;
                 _state = State.WaitConfirm;
@@ -271,8 +277,16 @@ public sealed class XmlMockTransport : IByteTransport
         if (_block.Count == 0 && b == XmodemCommandClient.Eot)
         {
             Reply(XmodemCommandClient.Ack);
-            TreeChanges.Add(XmodemCommandClient.PayloadText([.. _received]));
-            if (Live) ApplyChange(TreeChanges[^1]);
+            string payload = XmodemCommandClient.PayloadText([.. _received]);
+            if (_receiving == 'e')
+            {
+                if (payload == "DELETE") EraseData('e');
+            }
+            else
+            {
+                TreeChanges.Add(payload);
+                if (Live) ApplyChange(payload);
+            }
             _state = State.Idle;
             return;
         }
@@ -401,6 +415,16 @@ public sealed class XmlMockTransport : IByteTransport
             if (Stored() != before || !Files.ContainsKey('f')) Files['f'] = DataFile.Xml(recordings);
         }
         SetValues(values);
+    }
+
+    /// <summary>The data file emptied (and, live, the recordings and counts with it).</summary>
+    private void EraseData(char command)
+    {
+        Erased.Add(command);
+        Recordings?.Clear();
+        Files['f'] = DataFile.Xml(Recordings ?? []);
+        if (Live && Recordings is not null && Capacity is { } capacity)
+            SetValues([("devinfo/logger/reccnt", 0), ("status/logger/free_records", capacity)]);
     }
 
     /// <summary>Samples in every recording.</summary>

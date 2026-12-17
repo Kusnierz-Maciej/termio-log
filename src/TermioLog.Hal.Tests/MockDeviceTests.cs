@@ -43,7 +43,7 @@ public class MockDeviceTests
         Assert.NotNull(device.Triggers);
         Assert.NotNull(device.LowBattery);
         Assert.NotNull(device.DisplayMinMax);
-        Assert.Null(device.Erase);   // not on the XML device until checked on hardware
+        Assert.NotNull(device.Erase);
         Assert.Null(device.StartMode);
         Assert.Null(device.MemoryFull);
         Assert.Null(device.OffsetCalibration);

@@ -89,9 +89,10 @@ Modbus logger) says so and changes nothing. `name set` and `interval set` refuse
 the logger's limits (name length in bytes, shortest and longest interval) before writing, and
 `live` adds the display's MIN / MAX on a logger that keeps them.
 
-On the loggers this tool supports today (Modbus), a new recording replaces the samples stored on
-the logger. There is no separate erase: the firmware has no command for it, so starting a new
-recording is how old data goes away.
+On the Modbus loggers a new recording replaces the samples stored on the logger. There is no
+separate erase: the firmware has no command for it, so starting a new recording is how old data
+goes away. The XML loggers keep each recording and can erase them (`erase`, as the vendor's
+LogSoft; not checked on a unit yet).
 `start --now`, `log start` and `start --at` therefore ask first when there are stored samples
 (download them before you say yes). Add `--yes` (`-y`) to skip the question, e.g. in scripts:
 without a terminal to ask on, these commands refuse rather than guess.

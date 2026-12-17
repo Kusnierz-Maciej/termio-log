@@ -3,13 +3,14 @@
 // values, s for changes, R / S / A / B for commands, the f file for the recordings. Follows LogSoft
 // where the protocol leaves a choice (reads the whole tree again after every change, writes one
 // value per s, clears the power-on trigger before a stop). Not checked on hardware yet: built
-// against the synthetic files and the mock (docs/hardware-checks.md § 3). The client refuses the
-// erasing and service commands, so erase stays null until they are checked.
+// against the synthetic files and the mock (docs/hardware-checks.md § 3). erase follows LogSoft
+// (D or e DELETE by firmware); the client refuses the service commands.
 
 import type { CommonLoggerDevice } from './device';
 import type {
   CaptureEstimateFeature,
   DisplayMinMaxFeature,
+  EraseFeature,
   LowBatteryFeature,
   TreeAccess,
   TriggerFeature,
@@ -164,8 +165,7 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
   readonly memoryFull = null;
   readonly partialDownload = null;
   readonly offsetCalibration = null;
-  /** Null: D / e are refused by the client until checked on hardware. */
-  readonly erase = null;
+  readonly erase: EraseFeature;
   readonly measurementCountdown = null;
   readonly triggers: TriggerFeature;
   readonly displayMinMax: DisplayMinMaxFeature;
@@ -204,6 +204,22 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
       clear: async () => {
         await this.client.runConfirmed('B');
         await this.refresh();
+      },
+    };
+    this.erase = {
+      /**
+       * As LogSoft's "Kasuj": refused while recording; firmware below 1.42 gets D, newer e DELETE.
+       * LogSoft compares the digits without the dot ("2.0" would be 20, below 142); here major then
+       * minor, the same for every 1.xx. Then the tree again, and the recordings read afresh.
+       */
+      run: async () => {
+        if (this.isRunning(await this.refresh())) throw new RefusedError('Recording is running; stop it before erasing.');
+        const version = this.currentTree.string(P.firmware);
+        const firmware = xmlFirmware(version);
+        if (firmware === 0) throw new Error(`Firmware version "${version ?? ''}" is not major.minor: erase needs it to pick the command.`);
+        await this.client.erase(firmware < ((1 << 8) | 42));
+        this.recordings = null;
+        this.tree = await this.readTree();
       },
     };
     this.captureEstimate = { estimate: (config, stored) => captureEstimateFor(this.profile.maxSamples, config, stored) };

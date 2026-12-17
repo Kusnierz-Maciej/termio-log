@@ -7,6 +7,7 @@ import { RefusedError } from '../src/hal/logger-device';
 import { MemoryFullPolicy, StartMode, type DownloadProgress, type Sample } from '../src/hal/models';
 import { naive } from '../src/hal/time';
 import { XmlLoggerDevice } from '../src/hal/xml-device';
+import { dataFileXml } from '../src/hal/xml-files';
 import type { XmlMockTransport } from '../src/hal/xml-mock-transport';
 import { xmlSampleMock } from '../src/hal/xml-samples';
 import { XmodemCommandClient } from '../src/hal/xmodem';
@@ -203,13 +204,40 @@ describe('XML logger device', () => {
     expect(await device.lowBattery.read()).toBe(false);
   });
 
+  it.each([
+    ['1.42', 'e'],
+    ['2.0', 'e'],
+    ['1.41', 'D'],
+  ])('erase on firmware %s sends %s (as LogSoft) and leaves no recordings', async (firmware, command) => {
+    const { device, mock } = await connected((m) => {
+      m.files.set('a', m.files.get('a')!.replace('>1.42</var>', `>${firmware}</var>`));
+      m.recordings = [
+        { number: 1, channels: { temperature: true, humidity: false }, start: naive(2026, 12, 1, 0, 0, 0), intervalSeconds: 60, startEvent: 'BTN', stopEvent: 'BTN', values: [4000, 4100] },
+      ];
+      m.files.set('f', dataFileXml(m.recordings));
+      m.capacity = 32000;
+    });
+    expect(await device.listRecordings()).toHaveLength(1);
+    await device.erase.run();
+    expect(mock.erased).toEqual([command]);
+    expect(await device.listRecordings()).toEqual([]);
+    expect(await device.readStoredSampleCount()).toBe(0);
+  });
+
+  it('erase is refused while recording', async () => {
+    const { device, mock } = await connected();
+    await device.startLoggingNow();
+    await expect(device.erase.run()).rejects.toBeInstanceOf(RefusedError);
+    expect(mock.erased).toEqual([]);
+  });
+
   it('features follow what the line can do', async () => {
     const { device } = await connected();
     expect(device.startMode).toBeNull();
     expect(device.memoryFull).toBeNull();
     expect(device.partialDownload).toBeNull();
     expect(device.offsetCalibration).toBeNull();
-    expect(device.erase).toBeNull(); // D / e stay refused until checked on hardware
+    expect(device.erase).not.toBeNull(); // as LogSoft; the owner chose it before the hardware check (2026-12-17)
     expect(device.measurementCountdown).toBeNull();
     expect(device.rawAccess.kind).toBe('tree');
     expect((await device.rawAccess.readTree()).string('config/device/name')).toBe('Fridge 2');

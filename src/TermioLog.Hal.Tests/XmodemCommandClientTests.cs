@@ -119,13 +119,29 @@ public class XmodemCommandClientTests
     {
         var (mock, _) = Open();
         var client = new XmodemCommandClient(mock);
-        // Every public entry point refuses them (most by their own letter check first).
+        // Every general entry point refuses them (most by their own letter check first); only Erase sends D / e.
         Assert.ThrowsAny<Exception>(() => client.ReadFile(command));
         Assert.ThrowsAny<Exception>(() => client.Run(command));
         Assert.ThrowsAny<Exception>(() => client.RunConfirmed(command));
         Assert.ThrowsAny<Exception>(() => client.ReadText(command));
         Assert.Empty(mock.Commands);
         Assert.Contains(command, XmodemCommandClient.Forbidden);
+    }
+
+    [Fact]
+    public void Erase_sends_e_with_DELETE_from_firmware_142_and_D_confirmed_with_ACK_before()
+    {
+        var (mock, client) = Open();
+        mock.Files['f'] = "<files><file/></files>";
+        client.Erase(beforeFirmware142: false);
+        Assert.Equal(['e'], mock.Commands);
+        Assert.Equal(['e'], mock.Erased);
+        Assert.Empty(mock.TreeChanges); // DELETE is not a tree change
+
+        client.Erase(beforeFirmware142: true);
+        Assert.Equal(['e', 'D'], mock.Commands);
+        Assert.Equal(['e', 'D'], mock.Erased);
+        Assert.Empty(DataFile.Parse(mock.Files['f']));
     }
 
     [Fact]
