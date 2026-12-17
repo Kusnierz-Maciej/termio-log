@@ -5,8 +5,8 @@ split"). What waits for a logger on the desk: `docs/hardware-checks.md`.
 
 ## Where we stopped (2026-12-17)
 
-All work is committed and pushed on `feat/xml-logger-docs` (last commit `f498d78`); nothing is
-uncommitted, no dev server or Chrome is running. Tests: web 394, C# 277, typecheck clean.
+All work is committed and pushed on `xml-logger` (renamed from `feat/xml-logger-docs`); nothing
+is uncommitted, no dev server or Chrome is running. Tests: web 394, C# 277, typecheck clean.
 
 Done today (details under "Progress", newest last):
 - Phase 2 finished (XMODEM client, parsers, FT260 transport after AN_394, read-only dump),
@@ -68,7 +68,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 ## Where things are
 
 - `main`: released code (v0.13.1).
-- `feat/xml-logger-docs` (pushed, **not merged**): the XML protocol docs, the HAL split plan, the
+- `xml-logger` (pushed, **not merged**; was `feat/xml-logger-docs`): the XML protocol docs, the HAL split plan, the
   vendor software and product survey, this handoff and the roadmap, **and the Phase 1 work so
   far** (the owner chose to continue on this branch, not a branch per phase).
 
