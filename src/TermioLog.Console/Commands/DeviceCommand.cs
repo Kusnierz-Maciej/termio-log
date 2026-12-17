@@ -18,11 +18,12 @@ internal static class DeviceCommand
         new("--mock-humidity") { Description = "Use an in-memory simulated temperature + humidity device.", Recursive = true, Hidden = true };
 
     /// <summary>
-    /// Like <c>--mock</c>, with a simulated XML-like logger (the device-level fake): triggers instead
-    /// of a start mode, erase, a low-battery flag, display MIN / MAX, several recordings.
+    /// Like <c>--mock</c>, with a simulated XML logger: the real XML device over the XML mock
+    /// (synthetic files, a clock and values that move, recording): triggers instead of a start
+    /// mode, a low-battery flag, display MIN / MAX, several recordings.
     /// </summary>
     public static readonly Option<bool> MockXmlOption =
-        new("--mock-xml") { Description = "Use an in-memory simulated XML-like device.", Recursive = true, Hidden = true };
+        new("--mock-xml") { Description = "Use an in-memory simulated XML logger.", Recursive = true, Hidden = true };
 
     /// <summary>The device the options choose: <c>--mock-xml</c>, <c>--mock-humidity</c>, <c>--mock</c>, or the real logger.</summary>
     public static DeviceSource Source(ParseResult parse) =>

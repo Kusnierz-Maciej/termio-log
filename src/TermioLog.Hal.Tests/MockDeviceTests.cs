@@ -1,10 +1,11 @@
 using TermioLog.Application.Devices;
 using TermioLog.Hal.Devices;
 using TermioLog.Hal.Model;
+using TermioLog.Hal.Transport;
 
 namespace TermioLog.Hal.Tests;
 
-/// <summary>The CLI's simulated loggers (<c>--mock</c>, <c>--mock-humidity</c>).</summary>
+/// <summary>The CLI's simulated loggers (<c>--mock</c>, <c>--mock-humidity</c>, <c>--mock-xml</c>).</summary>
 public class MockDeviceTests
 {
     [Fact]
@@ -33,15 +34,16 @@ public class MockDeviceTests
     }
 
     [Fact]
-    public async Task Xml_mock_is_the_XML_like_fake_seeded_as_the_web_demo()
+    public async Task Xml_mock_is_the_real_XML_device_on_the_XML_mock_seeded_as_the_web_demo()
     {
         await using var device = await DeviceConnection.OpenAsync(DeviceSource.MockXml, "Logger", default);
+        Assert.IsType<XmlLoggerDevice>(device);
         Assert.Equal(LoggerLine.Xml, device.Profile.Line);
         Assert.True(device.Profile.MultipleRecordings);
         Assert.NotNull(device.Triggers);
-        Assert.NotNull(device.Erase);
         Assert.NotNull(device.LowBattery);
         Assert.NotNull(device.DisplayMinMax);
+        Assert.Null(device.Erase);   // not on the XML device until checked on hardware
         Assert.Null(device.StartMode);
         Assert.Null(device.MemoryFull);
         Assert.Null(device.OffsetCalibration);
@@ -49,6 +51,6 @@ public class MockDeviceTests
         Assert.Equal([1440, 48], (await device.ListRecordingsAsync()).Select(r => r.SampleCount));
         Assert.True((await device.ReadLiveAsync()).Battery.Low);
         Assert.Equal(11.08f, (await device.DisplayMinMax!.ReadAsync()).TempMax);
-        Assert.Throws<NotSupportedException>(() => DeviceConnection.CreateTransport(DeviceSource.MockXml));
+        Assert.IsType<XmlMockTransport>(DeviceConnection.CreateTransport(DeviceSource.MockXml));
     }
 }

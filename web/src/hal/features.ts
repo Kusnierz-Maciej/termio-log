@@ -78,8 +78,8 @@ export interface TreeAccess {
 export type RawAccessFeature = RegisterAccess | TreeAccess;
 
 // XML-line features (null on Modbus). Their members follow docs/xml-protocol.md (the info tree and
-// the one-letter commands), not confirmed on hardware yet: the device-level fake (fake-device.ts)
-// implements them so the pages can be built against them; the XML device (Phase 4) may change them.
+// the one-letter commands), not confirmed on hardware yet: the XML device (xml-device.ts) and the
+// device-level fake (fake-device.ts, for tests) implement them; the hardware may change them.
 
 /**
  * Start and stop triggers and the start / stop time (XML: config/logger/start_triggers,

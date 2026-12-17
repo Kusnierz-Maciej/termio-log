@@ -43,7 +43,7 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 | Command | What it does |
 |---|---|
 | `test [--rounds N]` | Check the USB link to a Modbus logger (read-only) and suggest a fix; refused for an XML logger (use `dump`) |
-| `dump [--out FILE] [--only c,a,…]` | Newer (XML) loggers with the FT260 bridge: read everything they let us read (`c a d X x f`, nothing that changes the logger) into one JSON file to send us. Run it first on a new XML logger: the other commands' support for these loggers is not checked on one yet. `--mock-xml` reads made-up sample files |
+| `dump [--out FILE] [--only c,a,…]` | Newer (XML) loggers with the FT260 bridge: read everything they let us read (`c a d X x f`, nothing that changes the logger) into one JSON file to send us. Run it first on a new XML logger: the other commands' support for these loggers is not checked on one yet. `--mock-xml` reads the simulated XML logger (made-up sample files) |
 | `info` | Show device identity, clock, battery and alarm state |
 | `live [--watch]` | Show the current temperature / humidity |
 | `clock get` / `clock set --to … \| --now` | Read or set the device clock |
@@ -66,8 +66,9 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 Global options: `--device <name>` sets the HID product name (default `Logger`),
 `--mock` uses a simulated temperature-only device, so you can try the tool without a logger, and
 `--mock-humidity` a simulated temperature + humidity one (TERMIOPLUS), and `--mock-xml` a
-simulated logger shaped like the XML line (triggers, erase, low-battery flag, display MIN / MAX,
-several recordings; no `test`) (none is shown in `--help`).
+simulated XML-line logger: the XML device over an in-memory XML logger on made-up files
+(triggers, low-battery flag, display MIN / MAX, several recordings; no `test`, which is Modbus)
+(none is shown in `--help`).
 Add `--help` to any command for its options.
 
 Humidity loggers (TERMIOPLUS, called TERMIO+ on the unit) work as well, tried on one on

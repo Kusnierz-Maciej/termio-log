@@ -21,3 +21,20 @@ export function xmlSampleMock(live = false): XmlMockTransport {
   mock.errorsText = errors;
   return mock;
 }
+
+/** The sample tree with a humidity sensor (sensor1: live values and alarm thresholds), as a TERMIOPLUS-E might have. */
+export function withHumidity(tree: string): string {
+  return tree
+    .replace(
+      '<node name="sensor0"><node name="value">',
+      '<node name="sensor1"><node name="value"><var name="aktual" type="convertable">55500</var>' +
+        '<var name="min" type="convertable">40000</var><var name="max" type="convertable">61200</var></node></node>' +
+        '<node name="sensor0"><node name="value">',
+    )
+    .replace(
+      '<node name="sensor0"><node name="alarm">',
+      '<node name="sensor1"><node name="alarm"><var name="min" type="convertable"><prop name="min">0</prop><prop name="max">100000</prop>30000</var>' +
+        '<var name="max" type="convertable"><prop name="min">0</prop><prop name="max">100000</prop>70000</var></node></node>' +
+        '<node name="sensor0"><node name="alarm">',
+    );
+}

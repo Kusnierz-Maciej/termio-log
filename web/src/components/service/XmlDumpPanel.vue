@@ -62,21 +62,21 @@ async function readAll(transport: ByteTransport) {
 async function dump() {
   replies.value = [];
   device.value = null;
-  if (demo.value) {
-    const mock = xmlSampleMock();
-    await mock.open();
-    device.value = { transport: 'mock (synthetic files)', uartSettings: null, uartSetupConfirmed: null };
-    await readAll(mock);
-  } else if (session.line === 'xml') {
-    // The session's own XML logger: the session lends its link for the dump.
+  if (session.line === 'xml') {
+    // The session's own XML logger (or the XML demo): the session lends its link for the dump.
     await session.runRaw(
       async (t) => {
-        if (t instanceof WebFt260Transport) device.value = bridgeDevice(t);
+        device.value = t instanceof WebFt260Transport ? bridgeDevice(t) : { transport: 'mock (demo logger)', uartSettings: null, uartSetupConfirmed: null };
         await readAll(t);
       },
       undefined,
       'xml',
     );
+  } else if (demo.value) {
+    const mock = xmlSampleMock();
+    await mock.open();
+    device.value = { transport: 'mock (synthetic files)', uartSettings: null, uartSetupConfirmed: null };
+    await readAll(mock);
   } else {
     const bridge = await openBridge();
     if (!bridge) return;
@@ -108,7 +108,7 @@ async function dump() {
     </template>
     <p class="small text-body-secondary">
       Reads everything a newer (XML) logger lets us read into a file, changing nothing.
-      {{ demo ? 'Demo: reads the sample files.' : profile?.line === 'xml' ? 'Reads the connected logger.' : 'Pick the logger (it shows as an FTDI device) when asked.' }}
+      {{ profile?.line === 'xml' ? (demo ? 'Demo: reads the demo logger.' : 'Reads the connected logger.') : demo ? 'Demo: reads the sample files.' : 'Pick the logger (it shows as an FTDI device) when asked.' }}
     </p>
     <BusyButton variant="outline-primary" :action="dump"><i class="bi bi-filetype-json"></i> Read and save…</BusyButton>
     <div v-if="step" class="font-monospace small text-body-secondary mt-2">{{ step }}</div>

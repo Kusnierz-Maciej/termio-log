@@ -116,7 +116,8 @@ describe('App frame', () => {
     expect(useSession().profile.value).toMatchObject({ line: 'xml', channels: { humidity: true } });
     const live = await useSession().session.readLive();
     expect(live.humidity).toEqual(expect.any(Number));
-    expect((await useSession().session.run((d) => d.displayMinMax!.read())).humMax).toBe(71.5);
+    // The real XML device on the synthetic tree (testdata/xml-synthetic): its display MAX is 61.2 %RH.
+    expect((await useSession().session.run((d) => d.displayMinMax!.read())).humMax).toBe(61.2);
   });
 
   it('the active page is highlighted; a page with edits gets the modified badge', async () => {

@@ -220,7 +220,7 @@ function create() {
   /**
    * At page load: ?demo starts Demo mode (a link for trying the page without a logger),
    * temperature + humidity, ?demo=temp for the temperature-only model, ?demo=xml or ?demo=xml-hum
-   * for the XML-like ones. Otherwise reopen a
+   * for the XML ones. Otherwise reopen a
    * logger the browser already has permission for.
    */
   function start(search: string) {

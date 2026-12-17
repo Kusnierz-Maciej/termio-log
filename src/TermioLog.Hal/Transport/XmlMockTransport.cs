@@ -1,11 +1,13 @@
+using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using TermioLog.Hal.Model;
 using TermioLog.Hal.Xml;
 
 namespace TermioLog.Hal.Transport;
 
 /// <summary>
-/// In-memory XML-line logger at the byte level, for tests and (later) the offline CLI and web
+/// In-memory XML-line logger at the byte level, for tests, the CLI's --mock-xml and the web
 /// demo: it answers command letters with <c>O</c> / <c>E</c> / <c>P</c>, sends its files with
 /// XMODEM-CRC after the host's <c>C</c>, receives <c>s</c> changes, and waits for the host's ACK
 /// after <c>A</c> / <c>B</c>, as docs/xml-protocol.md describes the logger. Files are served as
@@ -54,6 +56,24 @@ public sealed class XmlMockTransport : IByteTransport
     /// confirmed <c>B</c> clears <c>status/device/alarm/lobatt_detected</c>. Off: files are served as given.
     /// </summary>
     public bool Live { get; set; }
+
+    // ---- simulation (live) ----
+
+    /// <summary>What the logger measures at a time: °C, and %RH (null without humidity). Null: values stay.</summary>
+    public Func<DateTime, (double Temperature, double? Humidity)>? Measure { get; set; }
+
+    /// <summary>
+    /// The recordings of the data file, which then follows them (<c>f</c>); <c>R</c> starts one at
+    /// the logger's time and <see cref="AdvanceTo"/> adds its samples (a recording's values must be
+    /// a <see cref="List{T}"/>). Null: <c>f</c> as given.
+    /// </summary>
+    public List<XmlRecording>? Recordings { get; set; }
+
+    /// <summary>Samples the memory holds (reccnt + free_records); from the tree at the first <see cref="AdvanceTo"/> when null.</summary>
+    public int? Capacity { get; set; }
+
+    /// <summary>The logger's time as of the last <see cref="AdvanceTo"/>; null before.</summary>
+    public DateTime? Time { get; private set; }
 
     // ---- faults, each used once ---------------------------------------------------------------
 
@@ -169,8 +189,14 @@ public sealed class XmlMockTransport : IByteTransport
                 _state = State.Receiving;
                 break;
             case 'R' or 'S':
+                bool was = Recording;
                 Recording = c == 'R';
-                if (Live) SetTreeValue("status/logger/state", Recording ? "2" : "0");
+                if (Live)
+                {
+                    if (Recording && !was) BeginRecording();
+                    if (!Recording && was) EndRecording("PC");
+                    SetTreeValue("status/logger/state", Recording ? "2" : "0");
+                }
                 Reply((byte)'O');
                 break;
             case 'A' or 'B':
@@ -301,6 +327,102 @@ public sealed class XmlMockTransport : IByteTransport
     {
         foreach (var n in var.Nodes().Where(n => n is XText || n is XElement { Name.LocalName: not ("prop" or "i") }).ToList()) n.Remove();
         var.Add(value.Select(n => n is XElement e ? new XElement(e) : (XNode)new XText(((XText)n).Value)));
+    }
+
+    // ---- simulation ----
+
+    /// <summary>The tree as it stands (<c>Files['a']</c>).</summary>
+    public InfoTree Tree => InfoTree.Parse(Files.GetValueOrDefault('a', "<tploggerdata/>"));
+
+    /// <summary>Sets tree values as an <c>s</c> change would, locked ones too (the logger's own values).</summary>
+    public void SetValues(IEnumerable<(string Path, object Value)> values)
+    {
+        var tree = Tree;
+        foreach (var (path, value) in values)
+        {
+            var v = tree[path];
+            if (v is null || (value is int n && v.Text == n.ToString(CultureInfo.InvariantCulture))) continue;
+            ApplyChange(tree.Change(path, value, evenIfLocked: true));
+        }
+    }
+
+    /// <summary>
+    /// The logger's time moves to <paramref name="time"/> (live): status/device/time, the live values
+    /// and their MIN / MAX from <see cref="Measure"/>, and, while recording, the samples due by then
+    /// (sample n at start + interval × (n − 1)), reccnt and free_records. A full memory stops the
+    /// recording (<c>EOM</c>).
+    /// </summary>
+    public void AdvanceTo(DateTime time)
+    {
+        if (!Live) return;
+        Time = time;
+        var tree = Tree;
+        var values = new List<(string, object)> { ("status/device/time", time) };
+        bool humidity = tree["status/sensor1/value/aktual"] is not null;
+        if (Measure is { } measure)
+        {
+            var (temp, hum) = measure(time);
+            void Sensor(int n, double v)
+            {
+                int raw = (int)Math.Round(v * 1000);
+                string At(string w) => $"status/sensor{n}/value/{w}";
+                values.Add((At("aktual"), raw));
+                values.Add((At("min"), Math.Min(raw, tree.Int(At("min")) ?? raw)));
+                values.Add((At("max"), Math.Max(raw, tree.Int(At("max")) ?? raw)));
+            }
+            Sensor(0, temp);
+            if (humidity && hum is { } h) Sensor(1, h);
+        }
+        if (Recordings is { } recordings)
+        {
+            Capacity ??= (tree.Int("devinfo/logger/reccnt") ?? 0) + (tree.Int("status/logger/free_records") ?? 0);
+            int before = Stored();
+            if (Recording && recordings.Count > 0 && Measure is { } m)
+            {
+                var r = recordings[^1];
+                var list = (List<int>)r.Values;
+                int per = r.Channels.HasFlag(Channels.Humidity) ? 2 : 1;
+                long due = (time - r.Start).Ticks / r.Interval.Ticks + 1;
+                for (int n = list.Count / per; n < due && Stored() < Capacity; n++)
+                {
+                    var (temp, hum) = m(r.Start + r.Interval * n);
+                    list.Add((int)Math.Round(temp * 1000));
+                    if (per == 2) list.Add((int)Math.Round((hum ?? 0) * 1000));
+                }
+                if (Stored() >= Capacity)
+                {
+                    Recording = false;
+                    EndRecording("EOM");
+                    values.Add(("status/logger/state", 0));
+                }
+            }
+            values.Add(("devinfo/logger/reccnt", Stored()));
+            values.Add(("status/logger/free_records", Capacity.Value - Stored()));
+            if (Stored() != before || !Files.ContainsKey('f')) Files['f'] = DataFile.Xml(recordings);
+        }
+        SetValues(values);
+    }
+
+    /// <summary>Samples in every recording.</summary>
+    private int Stored() => Recordings?.Sum(r => r.SampleCount) ?? 0;
+
+    /// <summary><c>R</c>: a new recording from the logger's time at its interval, as the computer started it.</summary>
+    private void BeginRecording()
+    {
+        if (Recordings is not { } recordings) return;
+        var tree = Tree;
+        var start = tree.Time("status/device/time") ?? DateTime.MinValue;
+        var channels = tree["status/sensor1/value/aktual"] is null ? Channels.Temperature : Channels.Temperature | Channels.Humidity;
+        recordings.Add(new XmlRecording(recordings.Count + 1, channels, start,
+            tree.Duration("config/logger/logduration") ?? TimeSpan.FromMinutes(1), "PC", "CONT", new List<int>()));
+        AdvanceTo(start);
+    }
+
+    private void EndRecording(string ev)
+    {
+        if (Recordings is not { Count: > 0 } recordings) return;
+        if (recordings[^1].StopEvent == "CONT") recordings[^1] = recordings[^1] with { StopEvent = ev };
+        Files['f'] = DataFile.Xml(recordings);
     }
 
     private void SetTreeValue(string path, string text)

@@ -38,15 +38,15 @@ internal static class TestCommand
         string product = parse.GetValue(DeviceCommand.DeviceOption)!;
         var source = DeviceCommand.Source(parse);
         bool mock = source != DeviceSource.Hardware;
-        if (source == DeviceSource.MockXml)
-        {
-            Ui.Error("The simulated XML-like logger has no link underneath: there is nothing to test.");
-            return 1;
-        }
         LoggerLine? line;
         try
         {
-            line = source == DeviceSource.Hardware ? LoggerUsb.Detect(product) : LoggerLine.Modbus;
+            line = source switch
+            {
+                DeviceSource.Hardware => LoggerUsb.Detect(product),
+                DeviceSource.MockXml => LoggerLine.Xml,
+                _ => LoggerLine.Modbus,
+            };
         }
         catch (InvalidOperationException ex)
         {
@@ -55,7 +55,7 @@ internal static class TestCommand
         }
         if (line == LoggerLine.Xml)
         {
-            Ui.Error("An XML logger (FT260, 0403:6030) is connected: test is the Modbus link test. Use 'termiolog dump' (read-only) for it.");
+            Ui.Error("This is an XML logger (FT260, 0403:6030): test is the Modbus link test. Use 'termiolog dump' (read-only) for it.");
             return 1;
         }
         using var transport = DeviceConnection.CreateTransport(source);

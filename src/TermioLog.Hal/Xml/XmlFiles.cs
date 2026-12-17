@@ -414,6 +414,20 @@ public static class DataFile
             System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(i * 4, 4), list[i]);
         return Convert.ToBase64String(bytes);
     }
+
+    /// <summary>A data file (<c>f</c>) holding recordings, as <see cref="Parse"/> reads it: for mocks and tests.</summary>
+    public static string Xml(IEnumerable<XmlRecording> recordings) => new XElement("files", recordings.Select(r =>
+    {
+        var t = r.Start;
+        int s = (int)Math.Round(r.Interval.TotalSeconds);
+        return new XElement("file",
+            new XElement("sensors", r.Channels.HasFlag(Channels.Humidity) ? 3 : 1),
+            new XElement("time", new XElement("year", t.Year), new XElement("month", t.Month), new XElement("day", t.Day),
+                new XElement("hour", t.Hour), new XElement("min", t.Minute), new XElement("sec", t.Second)),
+            new XElement("duration", new XElement("days", s / 86400), new XElement("hours", s / 3600 % 24),
+                new XElement("mins", s / 60 % 60), new XElement("secs", s % 60), new XElement("msecs", 0)),
+            new XElement("evStart", r.StartEvent), new XElement("data", EncodeValues(r.Values)), new XElement("evStop", r.StopEvent));
+    })).ToString(SaveOptions.DisableFormatting);
 }
 
 // ---- errors (X) ---------------------------------------------------------------------------------

@@ -44,7 +44,7 @@ internal static class DumpCommand
             return 1;
         }
         bool mock = source == DeviceSource.MockXml;
-        IByteTransport transport = mock ? XmlMockTransport.WithSamples() : new Ft260Transport();
+        IByteTransport transport = mock ? DeviceConnection.CreateXmlMock(DateTime.Now) : new Ft260Transport();
         using var _ = transport;
         try
         {

@@ -343,6 +343,27 @@ v0.13.1, except one old fault found with the button start:
   0.5 s after, now 1 s, the owner's choice).
   Tests: `shell.test.ts` +2, `measurement.test.ts` +2. Web 381. The status strip still reads
   every second on XML too (two `d` reads); `displayMinMax` is one more `d` per Live read.
+- **XML demo on the XML device** (this commit; the owner's choice over keeping the fake): `?demo=xml`
+  / `xml-hum` and `--mock-xml` run `XmlLoggerDevice` over `XmlMockTransport` (live, on the
+  synthetic files), so the demo exercises the commands, XMODEM and the parsers the logger will
+  get. The mock simulates: `measure` (the fridge curve), `advanceTo(time)` (clock, live values,
+  their MIN / MAX, samples due while recording, memory full = `EOM`, `reccnt` /
+  `free_records`, `f` rewritten via the new `dataFileXml` / `DataFile.Xml`), `R` adds a
+  recording from the logger time (`PC`/`CONT`), `S` ends it (`PC`); `setValues` sets locked
+  values. The web demo advances once a second; each CLI call starts at the current time. Seeded
+  as before: two recordings (1440 × 1 min BTN, 48 × 5 min PC), name, low battery (the web's
+  `DEMO XML`, the CLI's `MOCK XML`). The XML-line demo now has a link: the dump reads it (Service
+  → XML logger dump, `dump --mock-xml`), the link test hides on the XML line, and `runRaw` takes
+  the demo's line, so the Modbus tools are refused there as on an FT260. Not on the XML device
+  (so not in the demo): erase, the alarm arrow, display MIN / MAX from its own values (the
+  synthetic tree's 2.3 / 11.1). The fake (`createFakeXmlLogger` in `web/test/fake-xml-logger.ts`,
+  `session.useDeviceForTests`) still drives `pages-xml-demo.test.ts`; `FakeLoggerDevice` stays
+  for C# tests. Changed test: the humidity demo's display MAX in `app-shell.test.ts` (71.5 from
+  the fake → 61.2 from the synthetic tree). New: `xml-demo.test.ts` (7), `XmlMockSimulationTests`
+  (3); `MockDeviceTests` now pins the XML device. Checked in Chrome on `?demo=xml`: every page,
+  start / stop (recording 3), download and CSV, name, clock sync, triggers, thresholds, dump.
+  CLI on `--mock-xml`: info, live, triggers, capacity, interval, thresholds, download, log start,
+  dump; `test` and `erase` refused. Web 388, C# 272.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -389,11 +410,10 @@ Known gaps to keep in mind:
   `hal.test.ts` alarms).
 - **From the device-level fake and the web pages step** (for the rest of the UI step):
   - XML-only UI: done (see Progress); its own gaps are listed under "From the XML-only UI step".
-  - The CLI has `--mock-xml` now (the fake). Each CLI call starts a fresh mock, so a `triggers
-    set` does not carry over to the next command (as for `--mock`).
-  - On the XML-like demo, the link test and the diagnostics dump fail with "simulated without a
-    link" (no transport underneath). Decide whether they hide by feature, or wait for the XML
-    transport (Phase 2).
+  - The CLI has `--mock-xml` (now the XML device on the XML mock). Each CLI call starts a fresh
+    mock, so a `triggers set` does not carry over to the next command (as for `--mock`).
+  - The XML demo has a link now (the XML mock): the dump reads it, the link test hides, and
+    the diagnostics dump is refused as on an FT260 (Modbus only).
   - The Data page downloads all recordings into one sample list; its info (`intervalSeconds`
     from the current setting) describes only the logger's setting. The download UI step (one
     chart per recording) fixes this.
@@ -506,9 +526,9 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
    live refresh rate test, save everything to `testdata/`, fill the unknowns in
    `xml-protocol.md`.
 4. **Phase 4 — `XmlLoggerDevice`**, factory by USB ID, UI. Started on the synthetic files
-   (C# and TS devices ✅, line by USB ID in the CLI and the web app ✅); next the pages and the
-   CLI commands against the real XML device on the mock (so far only on the fake); the Live
-   page's polling by the profile ✅; docs and release after Phase 3. Everything rechecked against
+   (C# and TS devices ✅, line by USB ID in the CLI and the web app ✅, the demo and
+   `--mock-xml` on the XML device ✅, the Live page's polling by the profile ✅); docs and
+   release after Phase 3. Everything rechecked against
    the Phase 3 dumps.
 
 ## Commands

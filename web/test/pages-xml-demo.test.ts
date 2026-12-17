@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The pages on the XML-like Demo logger (hal/fake-device.ts): they show or refuse by the logger's
+// The pages on the XML-like device-level fake (hal/fake-device.ts, set up in fake-xml-logger.ts): they show or refuse by the logger's
 // features and profile, not by model. No start mode, memory-full choice, partial download or
 // offset calibration; a start adds a recording instead of replacing the stored samples; limits
 // come from the profile. The XML-only controls: the triggers editor (Recording), start and stop
@@ -46,6 +46,7 @@ import { createAppRouter } from '../src/router';
 import type { DemoModel } from '../src/app/demo';
 import type { TriggerSetting } from '../src/hal/models';
 import { naiveNow, toInputValue } from '../src/hal/time';
+import { createFakeXmlLogger } from './fake-xml-logger';
 
 let wrapper: VueWrapper | null = null;
 
@@ -54,7 +55,9 @@ async function open(path: string, ready: (w: VueWrapper) => void, model: DemoMod
   await router.push(path);
   wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body });
   await router.isReady();
-  await useShell().demo(model);
+  // The XML-like fake for the XML models: the pages on every XML-only control (see fake-xml-logger.ts).
+  if (model === 'xml' || model === 'xml-hum') await useSession().session.useDeviceForTests(createFakeXmlLogger(model === 'xml-hum'));
+  else await useShell().demo(model);
   await vi.waitFor(() => ready(wrapper!));
   return wrapper;
 }

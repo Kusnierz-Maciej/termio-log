@@ -2,6 +2,7 @@ using TermioLog.Hal.Devices;
 using TermioLog.Hal.Model;
 using TermioLog.Hal.Registers;
 using TermioLog.Hal.Transport;
+using TermioLog.Hal.Xml;
 
 namespace TermioLog.Application.Devices;
 
@@ -14,8 +15,8 @@ public enum DeviceSource
     /// <summary>Simulated temperature + humidity logger (TERMIOPLUS), like the web app's demo.</summary>
     MockHumidity,
     /// <summary>
-    /// Simulated XML-like logger: the device-level fake (<see cref="FakeLoggerDevice"/>), with its
-    /// triggers, erase, low-battery flag and display MIN / MAX, like the web app's <c>?demo=xml</c>.
+    /// Simulated XML logger: the real <see cref="XmlLoggerDevice"/> over the XML mock
+    /// (<see cref="XmlMockTransport"/>, live, on the synthetic files), like the web app's <c>?demo=xml</c>.
     /// </summary>
     MockXml,
 }
@@ -36,54 +37,48 @@ public static class DeviceConnection
     public static async Task<ILoggerDevice> OpenAsync(DeviceSource source, string productName, CancellationToken ct)
     {
         if (source == DeviceSource.MockXml)
-        {
-            var fake = CreateXmlMock(DateTime.Now);
-            await fake.ConnectAsync(ct).ConfigureAwait(false);
-            return fake;
-        }
+            return await LoggerDeviceFactory.CreateXmlAsync(CreateXmlMock(DateTime.Now), ct: ct).ConfigureAwait(false);
         if (source == DeviceSource.Hardware && LoggerUsb.Detect(productName) == LoggerLine.Xml)
             return await LoggerDeviceFactory.CreateXmlAsync(new Ft260Transport(), ct: ct).ConfigureAwait(false);
         IByteTransport transport = CreateTransport(source);
         return await LoggerDeviceFactory.CreateAsync(transport, productName, ct).ConfigureAwait(false);
     }
 
-    /// <summary>The raw Modbus transport, unopened: a seeded mock or the real HID device (never an FT260).</summary>
+    /// <summary>The raw transport, unopened: a seeded mock (Modbus or, for MockXml, XML) or the real Modbus HID device (never an FT260).</summary>
     public static IByteTransport CreateTransport(DeviceSource source) => source switch
     {
         DeviceSource.Mock => CreateSeededMock(humidity: false),
         DeviceSource.MockHumidity => CreateSeededMock(humidity: true),
-        DeviceSource.MockXml => throw new NotSupportedException(
-            "The simulated XML-like logger has no link underneath: there is nothing to test or dump."),
+        DeviceSource.MockXml => CreateXmlMock(DateTime.Now),
         _ => new HidSharpTransport(),
     };
 
     /// <summary>
-    /// The XML-like fake as the web demo seeds it: temperature only, two finished recordings (a day
-    /// at 1 min two days before <paramref name="now"/>, an afternoon at 5 min the day after), the
-    /// low-battery flag set, an upper-alarm arrow and display MIN / MAX; its clock at
-    /// <paramref name="now"/>, not running on (each CLI call starts afresh).
+    /// The XML mock as the web demo seeds it (live, on the synthetic files): temperature only, two
+    /// finished recordings (a day at 1 min two days before <paramref name="now"/>, an afternoon at
+    /// 5 min the day after), the low-battery flag set; its clock at <paramref name="now"/>, not
+    /// running on (each CLI call starts afresh). The real <see cref="XmlLoggerDevice"/> runs over it.
     /// </summary>
-    public static FakeLoggerDevice CreateXmlMock(DateTime now)
+    public static XmlMockTransport CreateXmlMock(DateTime now)
     {
-        var fake = new FakeLoggerDevice(FakeShape.XmlLike);
-        static (float, float?) Fridge(DateTime t)
+        var mock = XmlMockTransport.WithSamples(live: true);
+        static (double, double?) Fridge(DateTime t)
         {
             double s = (t - DateTime.UnixEpoch).TotalSeconds;
-            return ((float)Math.Round(4.5 + 1.2 * Math.Sin(s / 300) + 0.2 * Math.Sin(s / 40), 2), null);
+            return (Math.Round(4.5 + 1.2 * Math.Sin(s / 300) + 0.2 * Math.Sin(s / 40), 2), null);
         }
+        static XmlRecording Recording(int number, DateTime start, TimeSpan interval, int count, string startEvent, string stopEvent)
+            => new(number, Channels.Temperature, start, interval, startEvent, stopEvent,
+                Enumerable.Range(0, count).Select(i => (int)Math.Round(Fridge(start + interval * i).Item1 * 1000)).ToList());
         var start1 = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0).AddDays(-2);
-        fake.AddRecording(start1, TimeSpan.FromMinutes(1),
-            Enumerable.Range(0, 1440).Select(i => Fridge(start1.AddMinutes(i))), RecordingEvent.Button, RecordingEvent.Button);
         var start2 = start1.AddDays(1).AddHours(6);
-        fake.AddRecording(start2, TimeSpan.FromMinutes(5),
-            Enumerable.Range(0, 48).Select(i => Fridge(start2.AddMinutes(5 * i))), RecordingEvent.Computer, RecordingEvent.Computer);
-        fake.Measure = Fridge;
-        fake.Alarms = new AlarmState(TempAboveMax: true, TempBelowMin: false, HumAboveMax: false, HumBelowMin: false);
-        fake.BatteryLow = true;
-        fake.DisplayValues = new MinMaxValues(2.31f, 11.08f, null, null);
-        fake.SetNameAsync("MOCK XML").GetAwaiter().GetResult();
-        fake.SetClockAsync(now).GetAwaiter().GetResult();
-        return fake;
+        mock.Recordings = [Recording(1, start1, TimeSpan.FromMinutes(1), 1440, "BTN", "BTN"), Recording(2, start2, TimeSpan.FromMinutes(5), 48, "PC", "PC")];
+        mock.Files['f'] = DataFile.Xml(mock.Recordings);
+        mock.Capacity = 32000;
+        mock.Measure = Fridge;
+        mock.SetValues([("config/device/name", "MOCK XML"), ("status/device/alarm/lobatt_detected", true)]);
+        mock.AdvanceTo(now);
+        return mock;
     }
 
     /// <summary>

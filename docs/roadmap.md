@@ -228,7 +228,7 @@ web app) together, on its own branch.
       `testdata/xml-synthetic/`, shared by both ports).
 - [x] Read-only dump command (`termiolog dump`, Service → XML logger dump): allow-list
       `c a d X x f` only, saves raw bytes and decoded XML as JSON test data with what our
-      parsers read; refuses everything else. Demo / `--mock-xml` read the synthetic files.
+      parsers read; refuses everything else. Demo / `--mock-xml` read the simulated logger.
 
 ### Phase 3 — first session with the new loggers (read-only)
 - [ ] USB ID, manufacturer, product, report descriptor of both units (`ioreg`); hub needed?
@@ -252,6 +252,9 @@ web app) together, on its own branch.
       web picker with both filters (an FT260's UART interface), session builds the XML device.
       The Modbus tools (link test, diagnostics) refused on an FT260; the dump borrows the
       session's link. Not run on hardware.
+- [x] XML demo and `--mock-xml` on the XML device: the XML mock simulates the logger (clock,
+      live values and MIN / MAX, recording into the data file at the interval, memory full,
+      reccnt / free_records); the device-level fake stays in page tests only.
 - [x] Live page polls at the profile's live refresh rate: just after each measurement the
       Modbus countdown gives, every 0.5 s on XML or a rate chosen under "Read every"; the
       status strip stays at 1 s, the page's clocks tick every second.

@@ -6,17 +6,17 @@
 // the real TERMIOPLUS value is not known yet.
 
 import { decodeDateTime, decodeInterval, encodeDateTime, encodeTempHum, encodeTempHumPair } from '../hal/codec';
-import { FakeLoggerDevice } from '../hal/fake-device';
 import { MockTransport } from '../hal/mock-transport';
 import { Reg } from '../hal/reg';
 import { naiveNow } from '../hal/time';
+import { type XmlRecording, dataFileXml } from '../hal/xml-files';
+import type { XmlMockTransport } from '../hal/xml-mock-transport';
+import { withHumidity, xmlSampleMock } from '../hal/xml-samples';
 
 /**
- * Which simulated logger Demo mode runs, by line and sensors: the Modbus mock (`temp`,
- * `temp-hum`), or the XML-like device-level fake (`xml`, `xml-hum`; hal/fake-device.ts), which
- * has no protocol underneath: it shows the pages as they would be for an XML logger (triggers,
- * several recordings, a low-battery flag, erase, display MIN / MAX), on the documented
- * behaviour, not seen on hardware yet.
+ * Which simulated logger Demo mode runs, by line and sensors: the Modbus device on the Modbus mock
+ * (`temp`, `temp-hum`), or the XML device on the XML mock (`xml`, `xml-hum`): both the real device
+ * code over a byte-level mock, the XML one on the documented behaviour, not seen on hardware yet.
  */
 export type DemoModel = 'temp' | 'temp-hum' | 'xml' | 'xml-hum';
 export const DemoModels = ['temp', 'temp-hum', 'xml', 'xml-hum'] as const satisfies readonly DemoModel[];
@@ -33,37 +33,54 @@ export const isXmlDemo = (m: DemoModel) => m === 'xml' || m === 'xml-hum';
 /** How the toast and the dialog name a model. */
 export function demoModelText(m: DemoModel): string {
   const sensors = m === 'temp' || m === 'xml' ? 'temperature only' : 'temperature and humidity';
-  return isXmlDemo(m) ? `XML-like, ${sensors}` : sensors;
+  return isXmlDemo(m) ? `XML, ${sensors}` : sensors;
 }
 
-/** Demo mode's XML-like logger: temperature only like the TERMIO-1 / -2, or with humidity. */
-export function createXmlDemo(humidity = false): FakeLoggerDevice {
-  const fake = new FakeLoggerDevice('xmlLike', { hasHumidity: humidity });
+/**
+ * Demo mode's XML logger: the real XML device (hal/xml-device.ts) over the byte-level XML mock in
+ * live mode, on the synthetic files (testdata/xml-synthetic), temperature only like the TERMIO-1 /
+ * -2, or with humidity. Two finished recordings, then idle; R records at the tree's interval.
+ */
+export function createXmlDemo(humidity = false): XmlMockTransport {
+  const mock = xmlSampleMock(true);
+  if (humidity) mock.files.set('a', withHumidity(mock.files.get('a')!));
   const now = naiveNow();
   const day = 86400_000;
-  // Humidity rises a little as the fridge warms, to one decimal as an XML logger sends it.
+  // Humidity rises a little as the fridge warms, to one decimal.
   const fridge = (t: Date): [number, number | null] => {
     const temp = fridgeTemp(t.getTime() / 1000);
     return [temp, humidity ? Math.round((55 + 4 * (temp - 4.5)) * 10) / 10 : null];
   };
-  // Two finished recordings, then idle: a day two days ago at 1 min, and an afternoon yesterday at 5 min.
+  const recording = (number: number, start: Date, intervalSeconds: number, count: number, startEvent: string, stopEvent: string): XmlRecording => ({
+    number,
+    channels: { temperature: true, humidity },
+    start,
+    intervalSeconds,
+    startEvent,
+    stopEvent,
+    values: Array.from({ length: count }, (_, i) => fridge(new Date(start.getTime() + i * intervalSeconds * 1000))).flatMap(([t, h]) =>
+      humidity ? [Math.round(t * 1000), Math.round((h ?? 0) * 1000)] : [Math.round(t * 1000)],
+    ),
+  });
+  // A day two days ago at 1 min (started and stopped by the button), an afternoon yesterday at 5 min.
   const start1 = new Date(Math.floor((now.getTime() - 2 * day) / 60_000) * 60_000);
-  fake.addRecording(start1, 60, Array.from({ length: 1440 }, (_, i) => fridge(new Date(start1.getTime() + i * 60_000))), 'button', 'button');
   const start2 = new Date(start1.getTime() + day + 6 * 3600_000);
-  fake.addRecording(start2, 300, Array.from({ length: 48 }, (_, i) => fridge(new Date(start2.getTime() + i * 300_000))), 'computer', 'computer');
-  fake.measure = fridge;
-  fake.alarms = { tempAboveMax: true, tempBelowMin: false, humAboveMax: false, humBelowMin: false };
-  fake.batteryLow = true;
-  fake.displayValues = { tempMin: 2.31, tempMax: 11.08, humMin: humidity ? 48.2 : null, humMax: humidity ? 71.5 : null };
-  void fake.setName('DEMO XML');
-  void fake.setClock(now);
-  return fake;
+  mock.recordings = [recording(1, start1, 60, 1440, 'BTN', 'BTN'), recording(2, start2, 300, 48, 'PC', 'PC')];
+  mock.files.set('f', dataFileXml(mock.recordings));
+  mock.capacity = humidity ? 16000 : 32000;
+  mock.measure = fridge;
+  mock.setValues([
+    ['config/device/name', 'DEMO XML'],
+    ['status/device/alarm/lobatt_detected', true],
+  ]);
+  mock.advanceTo(now);
+  return mock;
 }
 
-/** Keep the XML-like demo alive: its time follows this computer, so it records once started. */
-export function tickXmlDemo(fake: FakeLoggerDevice) {
+/** Keep the XML demo alive: its time follows this computer (once a second), so it records once started. */
+export function tickXmlDemo(mock: XmlMockTransport) {
   const now = naiveNow();
-  if (now > fake.now) fake.advanceTo(now);
+  if (!mock.time || Math.floor(now.getTime() / 1000) !== Math.floor(mock.time.getTime() / 1000)) mock.advanceTo(now);
 }
 
 /** The demo fridge around 4.5 °C at a time (seconds), to two decimals as an XML logger sends. */

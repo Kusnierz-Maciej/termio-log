@@ -433,6 +433,24 @@ export function encodeValues(values: readonly number[]): string {
   return btoa(text);
 }
 
+/** A data file (f) holding recordings, as parseDataFile reads it: for mocks and tests. */
+export function dataFileXml(recordings: readonly XmlRecording[]): string {
+  const tag = (name: string, n: number) => `<${name}>${n}</${name}>`;
+  const file = (r: XmlRecording) => {
+    const t = r.start;
+    const s = Math.round(r.intervalSeconds);
+    return (
+      `<file><sensors>${r.channels.humidity ? 3 : 1}</sensors>` +
+      `<time>${tag('year', t.getUTCFullYear())}${tag('month', t.getUTCMonth() + 1)}${tag('day', t.getUTCDate())}` +
+      `${tag('hour', t.getUTCHours())}${tag('min', t.getUTCMinutes())}${tag('sec', t.getUTCSeconds())}</time>` +
+      `<duration>${tag('days', Math.floor(s / 86400))}${tag('hours', Math.floor(s / 3600) % 24)}${tag('mins', Math.floor(s / 60) % 60)}` +
+      `${tag('secs', s % 60)}${tag('msecs', 0)}</duration>` +
+      `<evStart>${r.startEvent}</evStart><data>${encodeValues(r.values)}</data><evStop>${r.stopEvent}</evStop></file>`
+    );
+  };
+  return `<files>${recordings.map(file).join('')}</files>`;
+}
+
 // ---- errors (X) ---------------------------------------------------------------------------------
 
 /** One module with an error: its name, the kind of value (enum or flags) and the value. */

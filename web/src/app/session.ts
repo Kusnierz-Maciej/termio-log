@@ -4,7 +4,6 @@
 // logger (Web Locks), reconnect when it is plugged back in, and keep a protocol log.
 
 import type { CommonLoggerDevice } from '../hal/device';
-import type { FakeLoggerDevice } from '../hal/fake-device';
 import { createLoggerDevice } from '../hal/logger-device';
 import { ModbusClient, ModbusError, type FrameEvent } from '../hal/modbus';
 import { type FeatureSet, featureSet } from '../hal/features';
@@ -17,6 +16,7 @@ import { WebHidTransport, isAnyLogger, isWebHidSupported, knownLoggers, loggerLi
 import { XmlLoggerDevice } from '../hal/xml-device';
 import { XmlProtocolError, XmodemCommandClient } from '../hal/xmodem';
 import { runLinkTest, type LinkTestStep } from '../hal/link-test';
+import { XmlMockTransport } from '../hal/xml-mock-transport';
 import { type DemoModel, createDemoTransport, createXmlDemo, isXmlDemo, tickDemo, tickXmlDemo } from './demo';
 
 export type SessionMode = 'none' | 'device' | 'demo';
@@ -45,8 +45,10 @@ export class Session extends EventTarget {
   private hid: HIDDevice | null = null;
   private transport: ByteTransport | null = null;
   private demo: MockTransport | null = null;
-  /** The XML-like demo: a device with no transport underneath. */
-  private fake: FakeLoggerDevice | null = null;
+  /** Demo mode's XML logger (the XML mock), when that is the demo. */
+  private xmlDemo: XmlMockTransport | null = null;
+  /** Tests: a device used as it is, without a link (useDeviceForTests). */
+  private preset: (CommonLoggerDevice & { connect(): Promise<void> }) | null = null;
   private device: CommonLoggerDevice | null = null;
   private tail: Promise<unknown> = Promise.resolve();
   private pending = 0;
@@ -102,8 +104,19 @@ export class Session extends EventTarget {
   async useDemo(model: DemoModel = 'temp-hum'): Promise<void> {
     await this.disconnect();
     this.mode = 'demo';
-    if (isXmlDemo(model)) this.fake = createXmlDemo(model === 'xml-hum');
+    if (isXmlDemo(model)) this.xmlDemo = createXmlDemo(model === 'xml-hum');
     else this.demo = createDemoTransport(model);
+    await this.run(() => Promise.resolve());
+  }
+
+  /**
+   * Tests: Demo mode on a ready device without a link (the device-level fake), to test the pages
+   * on features no demo logger has.
+   */
+  async useDeviceForTests(device: CommonLoggerDevice & { connect(): Promise<void> }): Promise<void> {
+    await this.disconnect();
+    this.mode = 'demo';
+    this.preset = device;
     await this.run(() => Promise.resolve());
   }
 
@@ -113,7 +126,8 @@ export class Session extends EventTarget {
       this.mode = 'none';
       this.hid = null;
       this.demo = null;
-      this.fake = null;
+      this.xmlDemo = null;
+      this.preset = null;
       this.info = null;
       this.profile = null;
       this.features = null;
@@ -153,9 +167,11 @@ export class Session extends EventTarget {
     return this.runRaw((t) => runLinkTest(t, rounds, onAttempt));
   }
 
-  /** The line of the chosen logger (by its USB ID); null in Demo or before a logger is chosen. */
+  /** The line of the chosen logger (by its USB ID) or of the demo; null before a logger is chosen. */
   get line(): LoggerLine | null {
-    return this.hid ? loggerLine(this.hid) : null;
+    if (this.hid) return loggerLine(this.hid);
+    if (this.mode === 'demo') return this.xmlDemo ? 'xml' : 'modbus';
+    return null;
   }
 
   /**
@@ -166,14 +182,14 @@ export class Session extends EventTarget {
    *
    * `line` is the protocol op speaks: a device of the other line is refused before anything is
    * sent (Modbus bytes reaching an XML logger could be taken as commands, an erase among them).
-   * Demo counts as Modbus, its link being the Modbus mock.
+   * Demo by its line: the Modbus mock, or the XML mock of the XML demo.
    */
   runRaw<T>(op: (t: ByteTransport) => Promise<T>, other?: HIDDevice, line: LoggerLine = 'modbus'): Promise<T> {
     return this.enqueue(async () => {
       const target = other ?? this.hid;
-      const targetLine = target ? loggerLine(target) : 'modbus';
+      const targetLine = target ? loggerLine(target) : (this.line ?? 'modbus');
       if (targetLine === 'xml' && line !== 'xml')
-        throw new Error('This is an XML logger (FT260): the Modbus tools would send it bytes it could take as commands.');
+        throw new Error('This is an XML logger: the Modbus tools would send it bytes it could take as commands.');
       if (targetLine !== 'xml' && line === 'xml') throw new Error('This is not an XML logger (FT260, 0403:6030).');
       if (other && other !== this.hid) {
         const t = new WebHidTransport(other);
@@ -223,15 +239,15 @@ export class Session extends EventTarget {
 
   private async ensureConnected(): Promise<CommonLoggerDevice> {
     if (this.mode === 'demo' && this.demo) tickDemo(this.demo);
-    if (this.mode === 'demo' && this.fake) tickXmlDemo(this.fake);
+    if (this.mode === 'demo' && this.xmlDemo) tickXmlDemo(this.xmlDemo);
     if (this.device) return this.device;
-    if (this.fake) {
-      await this.fake.connect();
-      return this.connected(this.fake);
+    if (this.preset) {
+      await this.preset.connect();
+      return this.connected(this.preset);
     }
     try {
       this.transport = await this.openTransport();
-      if (this.transport instanceof WebFt260Transport) {
+      if (this.transport instanceof WebFt260Transport || this.transport instanceof XmlMockTransport) {
         const xml = new XmlLoggerDevice(new XmodemCommandClient(this.transport));
         await xml.connect();
         return this.connected(xml);
@@ -255,7 +271,10 @@ export class Session extends EventTarget {
   }
 
   private async openTransport(): Promise<ByteTransport> {
-    if (this.fake) throw new Error('The XML-like demo logger is simulated without a link: there is nothing to test or dump.');
+    if (this.mode === 'demo' && this.xmlDemo) {
+      await this.xmlDemo.open();
+      return this.xmlDemo;
+    }
     if (this.mode === 'demo' && this.demo) {
       await this.demo.open();
       return this.demo;
