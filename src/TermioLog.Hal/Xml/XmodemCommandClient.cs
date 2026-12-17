@@ -73,7 +73,11 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
     }
 
     /// <summary><c>X</c> errors, <c>x</c> status report: plain text after the <c>O</c>, read until silence.</summary>
-    public string ReadText(char command, CancellationToken ct = default)
+    public string ReadText(char command, CancellationToken ct = default) =>
+        Encoding.UTF8.GetString(ReadTextBytes(command, ct));
+
+    /// <summary>As <see cref="ReadText"/>, the bytes as they came (for dumps).</summary>
+    public byte[] ReadTextBytes(char command, CancellationToken ct = default)
     {
         if (command is not ('X' or 'x'))
             throw new ArgumentException($"'{command}' does not answer with text (X or x).", nameof(command));
@@ -86,7 +90,7 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
             bytes.Add((byte)b);
             b = transport.ReadByte(_opt.TextSilence);
         }
-        return Encoding.UTF8.GetString([.. bytes]);
+        return [.. bytes];
     }
 
     /// <summary>

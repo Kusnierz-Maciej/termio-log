@@ -299,7 +299,10 @@ bootloader, and never send `U`.
 
 Read-only first, like the Modbus dump-before-write routine:
 
-1. Allowed: `c`, `a`, `d`, `x`, `X`, `f`. Save every reply as test data (`testdata/`).
+1. Allowed: `c`, `a`, `d`, `x`, `X`, `f`. Save every reply as test data (`testdata/`):
+   `termiolog dump` or Service → XML logger dump send only these and write one JSON file
+   (`termiolog-xml-dump` v1: the FT260's UART settings read back, then per command the reply's
+   bytes in base64, its text, the time it took and what our parsers made of it).
 2. Then single writes with a read-back: `s` for the name, the clock, one threshold.
 3. Only then `R`, `S`, `A`, `B`.
 4. **Never** in tests: `D`, `e` (`DELETE`), `v` (service mode), `F` (debug test file), `U`, `?`,

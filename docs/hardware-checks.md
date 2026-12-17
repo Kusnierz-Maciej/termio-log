@@ -63,6 +63,11 @@ session (add one line per assumption as Phase 2 goes on):
 
 - [ ] USB ID of each unit (`7878:7000` Modbus or `0403:6030` FT260); which HID interface
       carries the UART.
+- [ ] **Read-only dump** (`termiolog dump`, Service → XML logger dump; tested on the mock with
+      the synthetic files): run it first on each XML unit, CLI on macOS and Windows, web in
+      Chrome. Its table answers most of the lines below at once (UART read-back, which commands
+      answer, what our parsers read). Save the JSON to `testdata/xml-<unit>/`, never over the
+      synthetic files. If `x` hangs or answers oddly, `--only c,a,d,X,f`.
 - [ ] **FT260 transport** (`Ft260Transport`, `WebFt260Transport`; after AN_394, tested only on
       a fake device): the `0xE0` read-back after the setup shows 57600, 8 data bits, no parity,
       one stop bit, flow control 4 (`UartSetupConfirmed`); if not, try the one `0x41` report.

@@ -8,7 +8,7 @@ namespace TermioLog.Hal.Transport;
 /// demo: it answers command letters with <c>O</c> / <c>E</c> / <c>P</c>, sends its files with
 /// XMODEM-CRC after the host's <c>C</c>, receives <c>s</c> changes, and waits for the host's ACK
 /// after <c>A</c> / <c>B</c>, as docs/xml-protocol.md describes the logger. Files are served as
-/// given (<see cref="Files"/>); the info tree behind them comes with the parsers. Fault switches
+/// given (<see cref="Files"/>); <see cref="WithSamples"/> serves the synthetic ones. Fault switches
 /// make it misbehave once, to test the client's retries. Answers at once: a byte the host waits
 /// for that is not queued is a timeout.
 /// </summary>
@@ -68,6 +68,26 @@ public sealed class XmlMockTransport : IByteTransport
 
     /// <summary>When receiving, cancel (CAN) instead of taking the first block: the logger rejects the change.</summary>
     public bool RejectChange { get; set; }
+
+    /// <summary>
+    /// A mock serving the synthetic files of testdata/xml-synthetic/ (embedded): <c>c</c>, <c>a</c>,
+    /// <c>d</c>, <c>f</c> and <c>X</c>. Not from a logger; for the offline dump and tests.
+    /// </summary>
+    public static XmlMockTransport WithSamples()
+    {
+        static string Sample(string name)
+        {
+            using var stream = typeof(XmlMockTransport).Assembly.GetManifestResourceStream($"xml-synthetic/{name}")
+                ?? throw new InvalidOperationException($"The sample {name} is not embedded.");
+            return new StreamReader(stream, Encoding.UTF8).ReadToEnd();
+        }
+        var mock = new XmlMockTransport { ErrorsText = Sample("errors.xml") };
+        mock.Files['c'] = Sample("conf.xml");
+        mock.Files['a'] = Sample("tree.xml");
+        mock.Files['d'] = Sample("changes.xml");
+        mock.Files['f'] = Sample("files.xml");
+        return mock;
+    }
 
     public void Open(string productName = "Logger") => IsOpen = true;
     public void Close() => IsOpen = false;

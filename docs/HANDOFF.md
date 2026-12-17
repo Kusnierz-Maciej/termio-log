@@ -261,13 +261,26 @@ Phase 2 (XML groundwork without hardware), started 2026-12-17:
   device picker (Phase 4). Tests: `Ft260Tests` (3), `ft260.test.ts` (5, one end to end: a fake
   FT260 `HIDDevice` in front of the XML mock, the XMODEM client reading a file through it, with
   a bad block and unasked status reports).
-- **FT260 after AN_394** (this commit): the owner supplied FTDI's AN_394 v1.3 (kept outside the
+- `913d218` **FT260 after AN_394**: the owner supplied FTDI's AN_394 v1.3 (kept outside the
   repo). It confirms the six setup values; fixes the unasked reports (only `0xB1`; `0xE0` and
   `0xE2` are feature reports); shows that the chip starts in XON/XOFF, so setting flow control
   off is required for binary XMODEM. New: the `0xE0` UART settings read-back after the setup
   (`Ft260.ParseUartSettings` / `parseUartSettings`, `UartSettings` and `UartSetupConfirmed` on
   both transports). Reported, not enforced, until hardware shows how the chip answers.
   `xml-protocol.md` § 1 rewritten from the note. Tests: `Ft260Tests` (4), `ft260.test.ts` (7).
+- **Read-only XML dump** (this commit): `XmlDump` (C# `Hal/Xml/XmlDump.cs`, TS `hal/xml-dump.ts`):
+  the allow-list `c a d X x f` (in that order, `f` last; anything else refused, naming the
+  harmful ones), `Read` per command (a refusal, timeout or bad transfer recorded, not thrown),
+  `Check` (what our parsers make of it: counts, or "not read: …"), and the JSON
+  (`termiolog-xml-dump` v1; same keys and order in both ports). `ReadTextBytes` /
+  `readTextBytes` keep `X` / `x` replies as bytes. The mock serves the synthetic files
+  (`XmlMockTransport.WithSamples`, embedded in the Hal assembly; TS `hal/xml-samples.ts` with
+  `?raw` imports, so `vite.config.ts` lets the dev server read `..`). CLI `termiolog dump
+  [--out] [--only]` (FT260 on hardware, `--mock-xml` the samples, the Modbus mocks refused) shows
+  the UART read-back and a table, writes the file. Web: Service → XML logger dump panel (picks
+  the FT260 with its own WebHID filter, outside the session; Demo reads the samples). Tests:
+  `XmlDumpTests` (4), `xml-dump.test.ts` (4), `pages-xml-demo` (+1). Docs: cli.md,
+  xml-protocol.md § 7, hardware-checks § 3 (run the dump first), roadmap.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -423,8 +436,10 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
    (the owner's choice, 2026-12-16: go on with what needs no hardware, check later). Phase 2
    goes on meanwhile. The roadmap checkboxes are the list. C# and
    TS together; all existing tests keep passing (a changed test = a deliberate contract change, named in the commit).
-2. **Phase 2 — XML groundwork without hardware**: FT260 transport, XMODEM-CRC client, XML tree
-   and data parsers, a read-only dump command; unit tests from LogSoft's code.
+2. **Phase 2 — XML groundwork without hardware** ✅ (2026-12-17): FT260 transport, XMODEM-CRC
+   client, XML tree and data parsers, the read-only dump (`termiolog dump`, Service → XML
+   logger dump); unit tests on synthetic vectors. Every assumption waits in
+   `hardware-checks.md` § 3.
 3. **Phase 3 — first session with the new loggers**: identify both by USB ID, read-only dumps,
    live refresh rate test, save everything to `testdata/`, fill the unknowns in
    `xml-protocol.md`.

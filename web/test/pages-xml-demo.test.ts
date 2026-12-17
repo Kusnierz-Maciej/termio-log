@@ -5,7 +5,7 @@
 // come from the profile. The XML-only controls: the triggers editor (Recording), start and stop
 // triggers and the low-battery Clear (Overview), Erase memory (Device, Data), the display's MIN /
 // MAX (Live); none of them on the Modbus demo. Data: a tab per recording, saved in one file or one
-// file per recording. Chart.js is stood in for (no canvas in happy-dom),
+// file per recording. Service: the XML logger dump reads the synthetic files in Demo. Chart.js is stood in for (no canvas in happy-dom),
 // as in pages-data.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -366,5 +366,21 @@ describe('XML-like demo', () => {
     wrapper!.unmount();
     w = await open('/live', (w) => expect(row(w, 'Min')).toMatch(/°C$/), 'temp-hum');
     expect(labels(w)).not.toContain('Display MIN');
+  });
+
+  it('Service: the XML logger dump reads the sample files in Demo and saves them', async () => {
+    const w = await open('/service', (w) => expect(button(w, 'Read and save')).toBeTruthy());
+    await button(w, 'Read and save')!.trigger('click');
+    await vi.waitFor(() => expect(fake.files).toHaveLength(1), { timeout: 10000 });
+    expect(fake.files[0].name).toMatch(/^termiolog-dump-.+\.json$/);
+    const file = JSON.parse(fake.files[0].text);
+    expect(file.format).toBe('termiolog-xml-dump');
+    expect(file.device.transport).toBe('mock (synthetic files)');
+    expect(file.replies.map((r: { command: string; ok: boolean }) => [r.command, r.ok])).toEqual(
+      ['c', 'a', 'd', 'X', 'x', 'f'].map((c) => [c, true]),
+    );
+    await flushPromises();
+    const rows = w.findAll('tbody tr').filter((r) => r.find('td.font-monospace').exists());
+    expect(rows.map((r) => r.findAll('td').map((d) => d.text())[4])).toContain('data: 3 recordings, 7 samples');
   });
 });

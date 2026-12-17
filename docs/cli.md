@@ -39,6 +39,7 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 | Command | What it does |
 |---|---|
 | `test [--rounds N]` | Check the USB link to the logger (read-only) and suggest a fix |
+| `dump [--out FILE] [--only c,a,…]` | Newer (XML) loggers with the FT260 bridge, which the other commands do not support yet: read everything they let us read (`c a d X x f`, nothing that changes the logger) into one JSON file to send us. `--mock-xml` reads made-up sample files |
 | `info` | Show device identity, clock, battery and alarm state |
 | `live [--watch]` | Show the current temperature / humidity |
 | `clock get` / `clock set --to … \| --now` | Read or set the device clock |
@@ -120,6 +121,9 @@ add `--info-lines` for those files.
 ```sh
 # try it without a device
 termiolog info --mock
+
+# a newer (XML) logger: save everything it lets us read, changing nothing
+termiolog dump --out termio2.json
 
 # check the logger and its current reading
 termiolog info

@@ -218,7 +218,7 @@ web app) together, on its own branch.
 - [x] `Ft260Transport` (HidSharp) and `WebFt260Transport` (WebHID), framing in `Ft260` /
       `ft260.ts`, after FTDI AN_394: UART setup by feature report `0xA1` with a `0xE0`
       read-back, output `0xFE` `[len, data]`, input `0xF0`–`0xFE`; the UART interface picked
-      by its `0xFE` report. Not wired into the factory or the web page yet.
+      by its `0xFE` report. Used by the dump only; not wired into the factory yet (Phase 4).
 - [x] `XmodemCommandClient`: command → `O`/`E`/`P`, XMODEM-CRC receive and send (CRC-16/XMODEM,
       128-byte blocks, byte filter as LogSoft), plain-text replies for `X` / `x`. With a byte-level
       `XmlMockTransport` (fault switches); forbidden letters refused in the client.
@@ -226,8 +226,9 @@ web app) together, on its own branch.
       int32 / 1000, several recordings, events), `errors`. Also the `s` change builder.
 - [x] Unit tests from LogSoft's code and the vendor's examples (synthetic vectors in
       `testdata/xml-synthetic/`, shared by both ports).
-- [ ] Read-only dump command (CLI and Service page): allow-list `c a d x X f` only, saves raw
-      bytes and decoded XML as JSON test data. Refuses everything else.
+- [x] Read-only dump command (`termiolog dump`, Service → XML logger dump): allow-list
+      `c a d X x f` only, saves raw bytes and decoded XML as JSON test data with what our
+      parsers read; refuses everything else. Demo / `--mock-xml` read the synthetic files.
 
 ### Phase 3 — first session with the new loggers (read-only)
 - [ ] USB ID, manufacturer, product, report descriptor of both units (`ioreg`); hub needed?

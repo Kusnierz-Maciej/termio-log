@@ -11,4 +11,9 @@
       <PackageReference Include="HidSharp" Version="2.6.4" />
     </ItemGroup>
 
+    <ItemGroup>
+      <!-- The synthetic XML-line files, served by XmlMockTransport.WithSamples (the offline dump). -->
+      <EmbeddedResource Include="..\..\testdata\xml-synthetic\*.xml" LogicalName="xml-synthetic/%(Filename)%(Extension)" />
+    </ItemGroup>
+
 </Project>

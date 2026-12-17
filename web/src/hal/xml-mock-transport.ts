@@ -1,8 +1,8 @@
 // In-memory XML-line logger at the byte level, for tests and (later) the web demo. Mirrors
 // TermioLog.Hal/Transport/XmlMockTransport.cs: it answers command letters with O / E / P, sends its
 // files with XMODEM-CRC after the host's C, receives s changes, and waits for the host's ACK after
-// A / B, as docs/xml-protocol.md describes the logger. Files are served as given (files); the info
-// tree behind them comes with the parsers. Fault switches make it misbehave once, to test the
+// A / B, as docs/xml-protocol.md describes the logger. Files are served as given (files); xmlSampleMock
+// (hal/xml-samples.ts) serves the synthetic ones. Fault switches make it misbehave once, to test the
 // client's retries. Answers at once: a byte the host waits for that is not queued is a timeout.
 
 import type { ByteTransport } from './transport';

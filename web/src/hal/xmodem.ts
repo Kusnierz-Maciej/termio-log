@@ -143,6 +143,11 @@ export class XmodemCommandClient {
 
   /** X errors, x status report: plain text after the O, read until silence. */
   async readText(command: string, signal?: AbortSignal): Promise<string> {
+    return new TextDecoder().decode(await this.readTextBytes(command, signal));
+  }
+
+  /** As readText, the bytes as they came (for dumps). */
+  async readTextBytes(command: string, signal?: AbortSignal): Promise<Uint8Array> {
     if (command !== 'X' && command !== 'x') throw new RangeError(`'${command}' does not answer with text (X or x).`);
     await this.command(command, signal);
     const bytes: number[] = [];
@@ -152,7 +157,7 @@ export class XmodemCommandClient {
       bytes.push(b);
       b = await this.transport.readByte(this.opt.textSilenceMs);
     }
-    return new TextDecoder().decode(Uint8Array.from(bytes));
+    return Uint8Array.from(bytes);
   }
 
   // ---- command layer ----------------------------------------------------------------------

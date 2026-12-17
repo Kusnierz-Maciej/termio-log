@@ -25,6 +25,8 @@ export default defineConfig({
   base: './',
   define: { __APP_VERSION__: JSON.stringify(appVersion()) },
   plugins: [vue(), viteSingleFile()],
+  // The dev server may read the shared synthetic files (hal/xml-samples.ts imports them from testdata/).
+  server: { fs: { allow: ['..'] } },
   build: { assetsInlineLimit: Number.MAX_SAFE_INTEGER, chunkSizeWarningLimit: 2048 },
   test: { include: ['test/**/*.test.ts'], setupFiles: ['test/setup.ts'] },
 });
