@@ -142,6 +142,10 @@ As built (Phase 1, `Devices/Features.cs`, `LoggerDevice.Features.cs`; TS `hal/fe
   power-on, stop triggers button / clock, start and stop time; a clock trigger needs its time),
   `DisplayMinMax` reads `MinMaxValues`, `Erase` (`EraseAsync`, TS `run()`, refused while
   recording), `LowBattery` reads and clears the flag.
+- **XML device** (Phase 4, C#): `XmlLoggerDevice` over the command client and the info tree,
+  `XmlProfile` (the profile from the tree, the tree paths). `RawAccess` on XML is
+  `ITreeAccess` (read the whole tree). `Erase` and `MemoryFull` stay null on it until checked
+  on hardware; the fake keeps `Erase` for the UI.
 - **Device-level fake** (decision 6): `FakeLoggerDevice` (TS `hal/fake-device.ts`), shape
   `ModbusLike` or `XmlLike`, holds settings, recording state and samples, time moved by
   `AdvanceTo`. TS has a common interface for it, `CommonLoggerDevice` (`hal/device.ts`), which

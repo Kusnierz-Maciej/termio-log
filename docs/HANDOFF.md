@@ -1,6 +1,6 @@
 # Session Handoff
 
-Date: 2026-12-16. Read this first, then `docs/roadmap.md` ("XML line and HAL split"). What
+Date: 2026-12-17. Read this first, then `docs/roadmap.md` ("XML line and HAL split"). What
 waits for a logger on the desk: `docs/hardware-checks.md`.
 
 ## TL;DR
@@ -268,7 +268,7 @@ Phase 2 (XML groundwork without hardware), started 2026-12-17:
   (`Ft260.ParseUartSettings` / `parseUartSettings`, `UartSettings` and `UartSetupConfirmed` on
   both transports). Reported, not enforced, until hardware shows how the chip answers.
   `xml-protocol.md` § 1 rewritten from the note. Tests: `Ft260Tests` (4), `ft260.test.ts` (7).
-- **Read-only XML dump** (this commit): `XmlDump` (C# `Hal/Xml/XmlDump.cs`, TS `hal/xml-dump.ts`):
+- `3311a65` **Read-only XML dump**: `XmlDump` (C# `Hal/Xml/XmlDump.cs`, TS `hal/xml-dump.ts`):
   the allow-list `c a d X x f` (in that order, `f` last; anything else refused, naming the
   harmful ones), `Read` per command (a refusal, timeout or bad transfer recorded, not thrown),
   `Check` (what our parsers make of it: counts, or "not read: …"), and the JSON
@@ -281,6 +281,22 @@ Phase 2 (XML groundwork without hardware), started 2026-12-17:
   the FT260 with its own WebHID filter, outside the session; Demo reads the samples). Tests:
   `XmlDumpTests` (4), `xml-dump.test.ts` (4), `pages-xml-demo` (+1). Docs: cli.md,
   xml-protocol.md § 7, hardware-checks § 3 (run the dump first), roadmap.
+
+Phase 4 (XML device in the apps), started 2026-12-17 before the hardware session (the owner's
+"continue"), on the synthetic files only:
+
+- **C# `XmlLoggerDevice`** (this commit, `Devices/XmlLoggerDevice.cs`): `ILoggerDevice` over
+  `XmodemCommandClient` and `InfoTree`. Connect reads `c` then `a`; status reads (`ReadLive`,
+  clock, stored count, MIN / MAX, low battery) read `d` over the tree; every change is one `s`
+  per value, then `a` again (LogSoft); start `R`, stop `devon = f` (if on) then `S`; alarms `A`,
+  battery `B`; recordings and samples from one `f` (cached until a start or stop). Features:
+  `Triggers`, `DisplayMinMax`, `LowBattery`, `CaptureEstimate`, `RawAccess` (`ITreeAccess`,
+  new); `Erase` and `MemoryFull` null until checked. `XmlProfile` builds the profile from the
+  tree and the configuration (`Default` is the old fake's XML profile; the fake now uses it)
+  and names the tree paths. `InfoTree.Change(…, evenIfLocked)` for the clock. The mock's
+  `Live` mode (`WithSamples(live: true)`) applies `s` to its tree, answers `d` with the whole
+  tree, follows `R` / `S` / `B`. Tests: `XmlLoggerDeviceTests` (13). Not yet in the factory, the
+  CLI or the web app; TS mirror next. Assumptions: hardware-checks § 3, "XML device".
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -443,7 +459,9 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
 3. **Phase 3 — first session with the new loggers**: identify both by USB ID, read-only dumps,
    live refresh rate test, save everything to `testdata/`, fill the unknowns in
    `xml-protocol.md`.
-4. **Phase 4 — `XmlLoggerDevice`**, factory by USB ID, UI.
+4. **Phase 4 — `XmlLoggerDevice`**, factory by USB ID, UI. Started on the synthetic files
+   (C# device ✅); next the TS device, the factory and the device pickers by USB ID, then the
+   CLI and web wiring. Everything rechecked against the Phase 3 dumps.
 
 ## Commands
 

@@ -60,7 +60,7 @@ public interface IOffsetCalibrationFeature
 
 /// <summary>
 /// Low-level access for the Service page tools. One kind per line: <see cref="IRegisterAccess"/>
-/// (Modbus); the XML line's tree access joins it in Phase 2.
+/// (Modbus), <see cref="ITreeAccess"/> (XML).
 /// </summary>
 public interface IRawAccessFeature;
 
@@ -68,6 +68,12 @@ public interface IRawAccessFeature;
 public interface IRegisterAccess : IRawAccessFeature
 {
     Task<ushort[]> ReadRegistersAsync(ushort address, ushort count, CancellationToken ct = default);
+}
+
+/// <summary>The XML logger's info tree (<c>a</c>), read-only: writes go through the features above.</summary>
+public interface ITreeAccess : IRawAccessFeature
+{
+    Task<Xml.InfoTree> ReadTreeAsync(CancellationToken ct = default);
 }
 
 // XML-line features (null on Modbus). Their members follow docs/xml-protocol.md (the info tree

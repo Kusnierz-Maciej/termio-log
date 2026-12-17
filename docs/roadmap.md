@@ -245,7 +245,11 @@ web app) together, on its own branch.
 - [ ] Then single writes with read-back (`s`: name, clock, one threshold), then `R` / `S` / `A`.
 
 ### Phase 4 — XML device in the apps
-- [ ] `XmlLoggerDevice` (C#, TS) against the Phase 3 vectors; factory picks the line by USB ID.
+- [x] C# `XmlLoggerDevice` and `XmlProfile` against the synthetic files (mock in live mode);
+      to recheck against the Phase 3 vectors.
+- [ ] TS `XmlLoggerDevice`, same tests.
+- [ ] Factory picks the line by USB ID (CLI: HidSharp enumeration; web: one picker with both
+      filters).
 - [ ] WebHID filter with both IDs; Live page polls at the profile's live refresh rate.
 - [ ] Erase, low-battery clear, display MIN / MAX, start / stop triggers in the UI.
 - [ ] Docs (`cli.md`, README, `devices.md`), release.

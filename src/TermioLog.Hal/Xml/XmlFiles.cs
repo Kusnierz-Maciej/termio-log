@@ -278,12 +278,14 @@ public sealed class InfoTree
     /// <summary>
     /// The <c>s</c> payload that sets one value: the var with its name and type under its ancestor
     /// nodes, nothing else (LogSoft <c>cSender.ChangeParametr</c>). Booleans go as <c>t</c> / <c>f</c>,
-    /// dates and durations as their parts. A locked or unknown value is refused.
+    /// dates and durations as their parts. A locked or unknown value is refused; <paramref name="evenIfLocked"/>
+    /// writes a locked one anyway, for the clock: LogSoft never treats a date as locked
+    /// (<c>cDateTimeParam</c>), while our <see cref="TreeVar.Locked"/> also takes the <c>status</c> node's lock.
     /// </summary>
-    public string Change(string path, object value)
+    public string Change(string path, object value, bool evenIfLocked = false)
     {
         var v = this[path] ?? throw new ArgumentException($"{path} is not in the logger's tree.", nameof(path));
-        if (v.Locked) throw new InvalidOperationException($"{path} is locked: the logger does not take changes to it.");
+        if (v.Locked && !evenIfLocked) throw new InvalidOperationException($"{path} is locked: the logger does not take changes to it.");
         var var = new XElement("var", new XAttribute("name", path[(path.LastIndexOf('/') + 1)..]), new XAttribute("type", v.Type));
         switch (v.Type, value)
         {

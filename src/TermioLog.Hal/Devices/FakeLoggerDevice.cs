@@ -81,24 +81,8 @@ public sealed class FakeLoggerDevice : ILoggerDevice
         CaptureEstimate = new CaptureEstimateFeature(this);
     }
 
-    /// <summary>
-    /// A stand-in profile for the XML-like shape, roughly a TERMIO-1 (docs/xml-protocol.md): the
-    /// name length, longest interval and capacity are guesses until a dump shows the real ones.
-    /// </summary>
-    public static DeviceProfile XmlLikeProfile(bool hasHumidity) => new(
-        Line: LoggerLine.Xml,
-        Channels: hasHumidity ? Channels.Temperature | Channels.Humidity : Channels.Temperature,
-        TemperatureResolution: 0.01f,
-        HumidityResolution: hasHumidity ? 0.1f : null,
-        MinInterval: TimeSpan.FromSeconds(1),
-        MaxInterval: TimeSpan.FromHours(24),
-        TemperatureThresholds: new ValueRange(-100f, 300f),
-        HumidityThresholds: hasHumidity ? new ValueRange(0f, 100f) : null,
-        NameMaxBytes: 32,
-        Battery: BatteryKind.LowFlag,
-        LiveRefresh: TimeSpan.FromSeconds(0.5),
-        MaxSamples: hasHumidity ? 16000 : 32000,
-        MultipleRecordings: true);
+    /// <summary>The XML-like shape's profile: the XML line's default (<see cref="XmlProfile.Default"/>).</summary>
+    public static DeviceProfile XmlLikeProfile(bool hasHumidity) => XmlProfile.Default(hasHumidity);
 
     public FakeShape Shape { get; }
     public bool IsConnected { get; private set; }

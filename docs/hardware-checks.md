@@ -93,6 +93,19 @@ session (add one line per assumption as Phase 2 goes on):
       options; `locked` on nodes; enum values 0, 1, 2… (LogSoft writes the position); what a
       convertable outside −100 … 1200 means; sensors without temperature; the root element's
       attributes. Then a first `s` with read-back: does the logger take our change payload?
+- [ ] **XML device** (`XmlLoggerDevice`, `XmlProfile`; tested only against the mock in live
+      mode on the synthetic files): the tree paths LogSoft uses (`xml-protocol.md` § 4) exist
+      as named. Profile: humidity from `status/sensor1/value/aktual`; resolution from the
+      converter's `precision`; interval limits from `logduration`'s `min` / `max` props;
+      threshold limits from the alarm vars' `min` / `max` props; memory = `reccnt` +
+      `free_records` (are they samples?); the name length (32 bytes) is a guess. The clock
+      written with `s` on `status/device/time` (our parser reads it as locked through the
+      `status` node; LogSoft writes dates regardless). No alarm arrows in the tree: the live
+      reading reports none — does `d` carry them anywhere? Thresholds refused while recording,
+      as on Modbus (does the logger refuse them itself?). A stop sends `devon = f` first, then
+      `S` (LogSoft). Download progress estimated from the bytes against `reccnt`. A recording
+      with no samples is listed as the logger gives it. `Erase` and `MemoryFull` stay null
+      until `e` / `D` and `logmode` are checked.
 - [ ] XML-only UI built on the device-level fake only (`HANDOFF.md`, "From the XML-only UI
       step"): whether triggers can change while recording, whether a start clears the alarm
       arrows, LogSoft's `devon = f` before `S`, whether the low-battery flag returns while the

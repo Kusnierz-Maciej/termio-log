@@ -1,4 +1,5 @@
 using System.Text;
+using System.Xml.Linq;
 using TermioLog.Hal.Xml;
 
 namespace TermioLog.Hal.Transport;
@@ -46,6 +47,14 @@ public sealed class XmlMockTransport : IByteTransport
     /// <summary>Set by <c>R</c>, cleared by <c>S</c>.</summary>
     public bool Recording { get; private set; }
 
+    /// <summary>
+    /// A logger whose tree follows what the host does, for device tests: an <c>s</c> change is
+    /// applied to the tree (<c>Files['a']</c>), <c>d</c> answers the whole current tree,
+    /// <c>R</c> / <c>S</c> set <c>status/logger/state</c> to 2 (Running) / 0 (Stopped) and a
+    /// confirmed <c>B</c> clears <c>status/device/alarm/lobatt_detected</c>. Off: files are served as given.
+    /// </summary>
+    public bool Live { get; set; }
+
     // ---- faults, each used once ---------------------------------------------------------------
 
     /// <summary><c>P</c> replies before the <c>O</c> of the next file command.</summary>
@@ -72,8 +81,9 @@ public sealed class XmlMockTransport : IByteTransport
     /// <summary>
     /// A mock serving the synthetic files of testdata/xml-synthetic/ (embedded): <c>c</c>, <c>a</c>,
     /// <c>d</c>, <c>f</c> and <c>X</c>. Not from a logger; for the offline dump and tests.
+    /// <paramref name="live"/>: see <see cref="Live"/>.
     /// </summary>
-    public static XmlMockTransport WithSamples()
+    public static XmlMockTransport WithSamples(bool live = false)
     {
         static string Sample(string name)
         {
@@ -86,6 +96,7 @@ public sealed class XmlMockTransport : IByteTransport
         mock.Files['a'] = Sample("tree.xml");
         mock.Files['d'] = Sample("changes.xml");
         mock.Files['f'] = Sample("files.xml");
+        mock.Live = live;
         return mock;
     }
 
@@ -123,7 +134,11 @@ public sealed class XmlMockTransport : IByteTransport
                 break;
             case State.Receiving: TakeBlockByte(b); break;
             case State.WaitConfirm:
-                if (b == XmodemCommandClient.Ack) Confirmed.Add(_confirming);
+                if (b == XmodemCommandClient.Ack)
+                {
+                    Confirmed.Add(_confirming);
+                    if (Live && _confirming == 'B') SetTreeValue("status/device/alarm/lobatt_detected", "f");
+                }
                 _state = State.Idle;
                 break;
         }
@@ -139,7 +154,7 @@ public sealed class XmlMockTransport : IByteTransport
         }
         switch (c)
         {
-            case 'c' or 'a' or 'd' or 'f' when Files.TryGetValue(c, out var text):
+            case 'c' or 'a' or 'd' or 'f' when Files.TryGetValue(Live && c == 'd' ? 'a' : c, out var text):
                 for (; BusyReplies > 0; BusyReplies--) Reply((byte)'P');
                 Reply((byte)'O');
                 _blocks = Blocks(Encoding.UTF8.GetBytes(text));
@@ -155,6 +170,7 @@ public sealed class XmlMockTransport : IByteTransport
                 break;
             case 'R' or 'S':
                 Recording = c == 'R';
+                if (Live) SetTreeValue("status/logger/state", Recording ? "2" : "0");
                 Reply((byte)'O');
                 break;
             case 'A' or 'B':
@@ -230,6 +246,7 @@ public sealed class XmlMockTransport : IByteTransport
         {
             Reply(XmodemCommandClient.Ack);
             TreeChanges.Add(XmodemCommandClient.PayloadText([.. _received]));
+            if (Live) ApplyChange(TreeChanges[^1]);
             _state = State.Idle;
             return;
         }
@@ -265,5 +282,51 @@ public sealed class XmlMockTransport : IByteTransport
             _expected++;
         }
         Reply(XmodemCommandClient.Ack); // a repeated block is ACKed and dropped
+    }
+
+    // ---- live tree ----------------------------------------------------------------------------
+
+    /// <summary>The var at <paramref name="path"/> in the tree, or null.</summary>
+    private static XElement? FindVar(XElement root, string path)
+    {
+        XElement? at = root;
+        var names = path.Split('/');
+        for (int i = 0; i < names.Length && at is not null; i++)
+            at = at.Elements(i == names.Length - 1 ? "var" : "node").FirstOrDefault(e => (string?)e.Attribute("name") == names[i]);
+        return at;
+    }
+
+    /// <summary>The var's value: its text and parts, without its props and options.</summary>
+    private static void SetValue(XElement var, IEnumerable<XNode> value)
+    {
+        foreach (var n in var.Nodes().Where(n => n is XText || n is XElement { Name.LocalName: not ("prop" or "i") }).ToList()) n.Remove();
+        var.Add(value.Select(n => n is XElement e ? new XElement(e) : (XNode)new XText(((XText)n).Value)));
+    }
+
+    private void SetTreeValue(string path, string text)
+    {
+        if (!Files.TryGetValue('a', out var xml)) return;
+        var root = XElement.Parse(xml);
+        if (FindVar(root, path) is not { } var) return;
+        SetValue(var, [new XText(text)]);
+        Files['a'] = root.ToString(SaveOptions.DisableFormatting);
+    }
+
+    /// <summary>Applies every var of an <c>s</c> payload that the tree has; others are ignored.</summary>
+    private void ApplyChange(string payload)
+    {
+        if (!Files.TryGetValue('a', out var xml)) return;
+        var root = XElement.Parse(xml);
+        void Walk(XElement parent, string prefix)
+        {
+            foreach (var e in parent.Elements())
+            {
+                string path = prefix.Length == 0 ? (string?)e.Attribute("name") ?? "" : $"{prefix}/{(string?)e.Attribute("name")}";
+                if (e.Name.LocalName == "node") Walk(e, path);
+                else if (e.Name.LocalName == "var" && FindVar(root, path) is { } var) SetValue(var, e.Nodes());
+            }
+        }
+        Walk(XElement.Parse(payload), "");
+        Files['a'] = root.ToString(SaveOptions.DisableFormatting);
     }
 }
