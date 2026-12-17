@@ -1,13 +1,14 @@
 using TermioLog.Hal.Modbus;
 using TermioLog.Hal.Registers;
 using TermioLog.Hal.Transport;
+using TermioLog.Hal.Xml;
 
 namespace TermioLog.Hal.Devices;
 
 /// <summary>
-/// Creates the right <see cref="ILoggerDevice"/> for the attached hardware by reading the
-/// device-type register before committing to a concrete implementation. Callers only ever see
-/// <see cref="ILoggerDevice"/>.
+/// Creates the right <see cref="ILoggerDevice"/> for the attached hardware: the line by USB ID
+/// (<see cref="LoggerUsb"/>, the caller's choice of transport), then on Modbus the variant by the
+/// device-type register. Callers only ever see <see cref="ILoggerDevice"/>.
 /// </summary>
 public static class LoggerDeviceFactory
 {
@@ -25,6 +26,20 @@ public static class LoggerDeviceFactory
             () => modbus.ReadHoldingRegisters(Reg.DeviceType, 1)[0], ct).ConfigureAwait(false);
 
         ILoggerDevice device = Select(deviceType, modbus);
+        await device.ConnectAsync(ct).ConfigureAwait(false);
+        return device;
+    }
+
+    /// <summary>
+    /// The XML-line device (<see cref="XmlLoggerDevice"/>) over an FT260 transport or the XML mock,
+    /// already connected. Ownership of <paramref name="transport"/> passes to the returned device,
+    /// as with <see cref="CreateAsync"/>.
+    /// </summary>
+    public static async Task<ILoggerDevice> CreateXmlAsync(
+        IByteTransport transport, XmodemOptions? options = null, CancellationToken ct = default)
+    {
+        if (!transport.IsOpen) await Task.Run(() => transport.Open(), ct).ConfigureAwait(false);
+        var device = new XmlLoggerDevice(new XmodemCommandClient(transport, options));
         await device.ConnectAsync(ct).ConfigureAwait(false);
         return device;
     }

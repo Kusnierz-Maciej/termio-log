@@ -7,25 +7,41 @@
 // bytes, and on the Service page (protocol log redrawn per frame) every request then went
 // unanswered. writePacingMs > 0 falls back to one byte at a time with that gap.
 
+import { Ft260Filter, hasUartReports, isFt260 } from './ft260';
+import type { LoggerLine } from './models';
 import type { ByteTransport } from './transport';
 
+/** The Modbus line's reader (TERMIO 15, TERMIOPLUS). */
 export const LoggerFilter: HIDDeviceFilter = { vendorId: 0x7878, productId: 0x7000 };
+
+/** Both lines: the Modbus reader and the XML loggers' FT260 bridge. */
+export const LoggerFilters: HIDDeviceFilter[] = [LoggerFilter, Ft260Filter];
 
 export const isWebHidSupported = () => typeof navigator !== 'undefined' && 'hid' in navigator;
 
-/** Ask the user to pick a logger (needs a user gesture). Null if they cancel. */
+/**
+ * Ask the user to pick a logger of either line (needs a user gesture). Null if they cancel. An
+ * FT260 may come as two interfaces (I²C and UART): the UART one is taken.
+ */
 export async function requestLogger(): Promise<HIDDevice | null> {
-  const [device] = await navigator.hid.requestDevice({ filters: [LoggerFilter] });
-  return device ?? null;
+  const devices = await navigator.hid.requestDevice({ filters: LoggerFilters });
+  return devices.find(isAnyLogger) ?? null;
 }
 
 /** Loggers this site already has permission for (no picker needed). */
 export async function knownLoggers(): Promise<HIDDevice[]> {
   const all = await navigator.hid.getDevices();
-  return all.filter((d) => isLogger(d));
+  return all.filter(isAnyLogger);
 }
 
+/** The Modbus reader (7878:7000). */
 export const isLogger = (d: HIDDevice) => d.vendorId === LoggerFilter.vendorId && d.productId === LoggerFilter.productId;
+
+/** A logger of either line: the Modbus reader, or an FT260's UART interface. */
+export const isAnyLogger = (d: HIDDevice) => isLogger(d) || (isFt260(d) && hasUartReports(d));
+
+/** The line a device speaks, by its USB ID, never by its model name (docs/hal-split.md). */
+export const loggerLine = (d: HIDDevice): LoggerLine | null => (isLogger(d) ? 'modbus' : isFt260(d) ? 'xml' : null);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

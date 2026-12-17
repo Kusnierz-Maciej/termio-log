@@ -23,6 +23,10 @@ xattr -d com.apple.quarantine termiolog   # macOS: only after a browser download
 adapter is not enough (not even Apple's): without a hub in between the logger loses bytes and
 nothing works. Run `./termiolog test` to check the connection.
 
+**Which logger.** The commands find the logger by its USB ID: `7878:7000` (TERMIO 15, TERMIOPLUS
+with the external reader, Modbus) or `0403:6030` (newer loggers with the FT260 bridge, XML; not
+yet checked on one, run `dump` first). With both plugged in, they refuse: unplug one.
+
 ### macOS: "Apple could not verify…"
 
 The binaries aren't signed by Apple, so after a browser download macOS blocks them. Either
@@ -38,8 +42,8 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 
 | Command | What it does |
 |---|---|
-| `test [--rounds N]` | Check the USB link to the logger (read-only) and suggest a fix |
-| `dump [--out FILE] [--only c,a,…]` | Newer (XML) loggers with the FT260 bridge, which the other commands do not support yet: read everything they let us read (`c a d X x f`, nothing that changes the logger) into one JSON file to send us. `--mock-xml` reads made-up sample files |
+| `test [--rounds N]` | Check the USB link to a Modbus logger (read-only) and suggest a fix; refused for an XML logger (use `dump`) |
+| `dump [--out FILE] [--only c,a,…]` | Newer (XML) loggers with the FT260 bridge: read everything they let us read (`c a d X x f`, nothing that changes the logger) into one JSON file to send us. Run it first on a new XML logger: the other commands' support for these loggers is not checked on one yet. `--mock-xml` reads made-up sample files |
 | `info` | Show device identity, clock, battery and alarm state |
 | `live [--watch]` | Show the current temperature / humidity |
 | `clock get` / `clock set --to … \| --now` | Read or set the device clock |

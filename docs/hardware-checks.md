@@ -106,6 +106,13 @@ session (add one line per assumption as Phase 2 goes on):
       `S` (LogSoft). Download progress estimated from the bytes against `reccnt`. A recording
       with no samples is listed as the logger gives it. `Erase` and `MemoryFull` stay null
       until `e` / `D` and `logmode` are checked.
+- [ ] **Line by USB ID** (CLI `LoggerUsb`, web `requestLogger` / session; tested only on a fake
+      FT260): HidSharp lists the FT260's UART interface and its report descriptor
+      (`HasUartReports`) on macOS and Windows; Chrome's picker shows the FT260 with the two
+      filters and gives the UART interface (one or two entries?); the session's XML device
+      connects (`c`, `a`) and polls (`d`); unplug / replug reconnects; the Service dump through
+      the session's link; the link test and diagnostics refuse the FT260; the CLI refuses with
+      both lines plugged in (is the Modbus reader seen without its logger?).
 - [ ] XML-only UI built on the device-level fake only (`HANDOFF.md`, "From the XML-only UI
       step"): whether triggers can change while recording, whether a start clears the alarm
       arrows, LogSoft's `devon = f` before `S`, whether the low-battery flag returns while the

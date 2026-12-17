@@ -22,7 +22,8 @@ public enum DeviceSource
 
 /// <summary>
 /// Opens an <see cref="ILoggerDevice"/> for the CLI. With a mock source it runs offline
-/// against a seeded <see cref="MockTransport"/>; otherwise it uses the real HID device.
+/// against a seeded <see cref="MockTransport"/>; otherwise it uses the real HID device, of the
+/// line its USB ID tells (<see cref="LoggerUsb"/>): the Modbus reader or the XML logger's FT260.
 /// </summary>
 public static class DeviceConnection
 {
@@ -40,11 +41,13 @@ public static class DeviceConnection
             await fake.ConnectAsync(ct).ConfigureAwait(false);
             return fake;
         }
+        if (source == DeviceSource.Hardware && LoggerUsb.Detect(productName) == LoggerLine.Xml)
+            return await LoggerDeviceFactory.CreateXmlAsync(new Ft260Transport(), ct: ct).ConfigureAwait(false);
         IByteTransport transport = CreateTransport(source);
         return await LoggerDeviceFactory.CreateAsync(transport, productName, ct).ConfigureAwait(false);
     }
 
-    /// <summary>The raw transport, unopened: a seeded mock or the real HID device.</summary>
+    /// <summary>The raw Modbus transport, unopened: a seeded mock or the real HID device (never an FT260).</summary>
     public static IByteTransport CreateTransport(DeviceSource source) => source switch
     {
         DeviceSource.Mock => CreateSeededMock(humidity: false),

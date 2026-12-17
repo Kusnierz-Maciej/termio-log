@@ -11,7 +11,11 @@ import { type FeatureSet, featureSet } from '../hal/features';
 import type { DeviceInfo, DeviceProfile, LiveReading } from '../hal/models';
 import type { MockTransport } from '../hal/mock-transport';
 import type { ByteTransport } from '../hal/transport';
-import { WebHidTransport, isLogger, isWebHidSupported, knownLoggers } from '../hal/webhid-transport';
+import { WebFt260Transport } from '../hal/ft260';
+import type { LoggerLine } from '../hal/models';
+import { WebHidTransport, isAnyLogger, isWebHidSupported, knownLoggers, loggerLine } from '../hal/webhid-transport';
+import { XmlLoggerDevice } from '../hal/xml-device';
+import { XmlProtocolError, XmodemCommandClient } from '../hal/xmodem';
 import { runLinkTest, type LinkTestStep } from '../hal/link-test';
 import { type DemoModel, createDemoTransport, createXmlDemo, isXmlDemo, tickDemo, tickXmlDemo } from './demo';
 
@@ -58,7 +62,7 @@ export class Session extends EventTarget {
         }
       });
       navigator.hid.addEventListener('connect', (e) => {
-        if (this.mode === 'device' && !this.hid && isLogger(e.device)) {
+        if (this.mode === 'device' && !this.hid && isAnyLogger(e.device)) {
           this.hid = e.device;
           void this.run(() => Promise.resolve()).catch(() => {});
         }
@@ -145,14 +149,28 @@ export class Session extends EventTarget {
     return this.runRaw((t) => runLinkTest(t, rounds, onAttempt));
   }
 
+  /** The line of the chosen logger (by its USB ID); null in Demo or before a logger is chosen. */
+  get line(): LoggerLine | null {
+    return this.hid ? loggerLine(this.hid) : null;
+  }
+
   /**
    * Run op on the raw transport, with nothing else talking to the device. With no `other`, or
    * `other` being this session's device: the session's logger (or Demo), its connection closed
    * for the call and opened again on the next one. Otherwise `other` (any HID device the user
    * picked) is opened just for the call; the session's own connection stays as it is.
+   *
+   * `line` is the protocol op speaks: a device of the other line is refused before anything is
+   * sent (Modbus bytes reaching an XML logger could be taken as commands, an erase among them).
+   * Demo counts as Modbus, its link being the Modbus mock.
    */
-  runRaw<T>(op: (t: ByteTransport) => Promise<T>, other?: HIDDevice): Promise<T> {
+  runRaw<T>(op: (t: ByteTransport) => Promise<T>, other?: HIDDevice, line: LoggerLine = 'modbus'): Promise<T> {
     return this.enqueue(async () => {
+      const target = other ?? this.hid;
+      const targetLine = target ? loggerLine(target) : 'modbus';
+      if (targetLine === 'xml' && line !== 'xml')
+        throw new Error('This is an XML logger (FT260): the Modbus tools would send it bytes it could take as commands.');
+      if (targetLine !== 'xml' && line === 'xml') throw new Error('This is not an XML logger (FT260, 0403:6030).');
       if (other && other !== this.hid) {
         const t = new WebHidTransport(other);
         await t.open();
@@ -209,6 +227,11 @@ export class Session extends EventTarget {
     }
     try {
       this.transport = await this.openTransport();
+      if (this.transport instanceof WebFt260Transport) {
+        const xml = new XmlLoggerDevice(new XmodemCommandClient(this.transport));
+        await xml.connect();
+        return this.connected(xml);
+      }
       const modbus = new ModbusClient(this.transport, {}, (f) => this.logFrame(f));
       return this.connected(await createLoggerDevice(modbus));
     } catch (e) {
@@ -238,7 +261,8 @@ export class Session extends EventTarget {
     await this.closing;
     if (!(await this.takeLock()))
       throw new Error('The logger is in use in another tab or window of this browser. Close it there first.');
-    const t = new WebHidTransport(this.hid);
+    // The line by USB ID: the FT260 of an XML logger, or the Modbus reader.
+    const t = loggerLine(this.hid) === 'xml' ? new WebFt260Transport(this.hid) : new WebHidTransport(this.hid);
     try {
       await t.open();
     } catch (e) {
@@ -260,7 +284,7 @@ export class Session extends EventTarget {
 
   private async takeLock(): Promise<boolean> {
     if (this.releaseLock) return true;
-    if (!('locks' in navigator)) return true;
+    if (!('locks' in navigator) || !navigator.locks) return true; // no Web Locks (or a null stand-in): one tab is assumed
     return new Promise<boolean>((resolve) => {
       void navigator.locks.request(LockName, { ifAvailable: true }, async (lock) => {
         if (!lock) return resolve(false);
@@ -292,7 +316,7 @@ export class Session extends EventTarget {
  * first") and bad input leave the connection alone.
  */
 function isLinkFailure(e: unknown): boolean {
-  return e instanceof ModbusError || (e instanceof DOMException && e.name !== 'AbortError');
+  return e instanceof ModbusError || e instanceof XmlProtocolError || (e instanceof DOMException && e.name !== 'AbortError');
 }
 
 export function errorText(e: unknown): string {

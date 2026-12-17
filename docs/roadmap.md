@@ -248,9 +248,11 @@ web app) together, on its own branch.
 - [x] C# `XmlLoggerDevice` and `XmlProfile` against the synthetic files (mock in live mode);
       to recheck against the Phase 3 vectors.
 - [x] TS `XmlLoggerDevice` (`hal/xml-device.ts`), same tests.
-- [ ] Factory picks the line by USB ID (CLI: HidSharp enumeration; web: one picker with both
-      filters).
-- [ ] WebHID filter with both IDs; Live page polls at the profile's live refresh rate.
+- [x] Line by USB ID: CLI `LoggerUsb.Detect` (both attached = refused), FT260 → XML device;
+      web picker with both filters (an FT260's UART interface), session builds the XML device.
+      The Modbus tools (link test, diagnostics) refused on an FT260; the dump borrows the
+      session's link. Not run on hardware.
+- [ ] Live page polls at the profile's live refresh rate.
 - [ ] Erase, low-battery clear, display MIN / MAX, start / stop triggers in the UI.
 - [ ] Docs (`cli.md`, README, `devices.md`), release.
 

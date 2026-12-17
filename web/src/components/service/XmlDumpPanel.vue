@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The read-only dump of an XML logger (FT260 bridge, 0403:6030), for the first session with the
 // new loggers: only the reading commands (c a d X x f), every reply saved as bytes and text in one
-// JSON file. The app does not support these loggers yet, so the bridge is picked here, not
-// through the session. In Demo it reads the synthetic files instead.
+// JSON file. When the session holds an XML logger, the dump goes through the session (its
+// connection closed for the dump); otherwise the bridge is picked here. In Demo it reads the
+// synthetic files instead.
 import { computed, shallowRef } from 'vue';
 import { toast } from '../../composables/notify';
 import { useSession } from '../../composables/session';
@@ -17,7 +18,7 @@ import { isWebHidSupported } from '../../hal/webhid-transport';
 import BusyButton from '../BusyButton.vue';
 import Panel from '../Panel.vue';
 
-const { mode } = useSession();
+const { session, mode, profile } = useSession();
 const step = shallowRef('');
 const device = shallowRef<XmlDumpDevice | null>(null);
 const replies = shallowRef<XmlDumpReply[]>([]);
@@ -39,17 +40,15 @@ async function openBridge(): Promise<WebFt260Transport | null> {
   return transport;
 }
 
-async function dump() {
-  const bridge = demo.value ? null : await openBridge();
-  if (!demo.value && !bridge) return;
-  const transport: ByteTransport = bridge ?? xmlSampleMock();
-  if (!bridge) await transport.open();
-  device.value = bridge
-    ? { transport: 'FT260 0403:6030 (WebHID)', uartSettings: bridge.uartSettings, uartSetupConfirmed: bridge.uartSetupConfirmed }
-    : { transport: 'mock (synthetic files)', uartSettings: null, uartSetupConfirmed: null };
-  replies.value = [];
+const bridgeDevice = (b: WebFt260Transport): XmlDumpDevice => ({
+  transport: 'FT260 0403:6030 (WebHID)',
+  uartSettings: b.uartSettings,
+  uartSetupConfirmed: b.uartSetupConfirmed,
+});
+
+async function readAll(transport: ByteTransport) {
+  const client = new XmodemCommandClient(transport);
   try {
-    const client = new XmodemCommandClient(transport);
     for (const c of DumpAllowed) {
       step.value = `Reading ${c}…`;
       const reply = await readDumpReply(client, c, (n) => (step.value = `Reading ${c}: ${n} blocks`));
@@ -57,8 +56,38 @@ async function dump() {
     }
   } finally {
     step.value = '';
-    await transport.close();
   }
+}
+
+async function dump() {
+  replies.value = [];
+  device.value = null;
+  if (demo.value) {
+    const mock = xmlSampleMock();
+    await mock.open();
+    device.value = { transport: 'mock (synthetic files)', uartSettings: null, uartSetupConfirmed: null };
+    await readAll(mock);
+  } else if (session.line === 'xml') {
+    // The session's own XML logger: the session lends its link for the dump.
+    await session.runRaw(
+      async (t) => {
+        if (t instanceof WebFt260Transport) device.value = bridgeDevice(t);
+        await readAll(t);
+      },
+      undefined,
+      'xml',
+    );
+  } else {
+    const bridge = await openBridge();
+    if (!bridge) return;
+    device.value = bridgeDevice(bridge);
+    try {
+      await readAll(bridge);
+    } finally {
+      await bridge.close();
+    }
+  }
+  if (!device.value) return;
   const version = __APP_VERSION__?.version ?? 'dev';
   const taken = new Date();
   const json = dumpJson({ tool: `termiolog ${version} (web)`, taken, device: device.value, replies: replies.value });
@@ -71,7 +100,7 @@ async function dump() {
   <Panel title="XML logger dump">
     <template #help>
       <ul class="ps-3 mb-0">
-        <li>For the newer loggers with the FT260 USB bridge (USB 0403:6030), which this app does not support yet.</li>
+        <li>For the newer loggers with the FT260 USB bridge (USB 0403:6030). The app's support for them is built from the vendor's documents and not yet checked on one: this file is what checks it.</li>
         <li>Sends only the commands that read: {{ DumpAllowed.join(' ') }}. Nothing on the logger changes.</li>
         <li>The file holds every reply as it came and as text: send it to us.</li>
         <li>In Demo it reads made-up sample files instead.</li>
@@ -79,7 +108,7 @@ async function dump() {
     </template>
     <p class="small text-body-secondary">
       Reads everything a newer (XML) logger lets us read into a file, changing nothing.
-      {{ demo ? 'Demo: reads the sample files.' : 'Pick the logger (it shows as an FTDI device) when asked.' }}
+      {{ demo ? 'Demo: reads the sample files.' : profile?.line === 'xml' ? 'Reads the connected logger.' : 'Pick the logger (it shows as an FTDI device) when asked.' }}
     </p>
     <BusyButton variant="outline-primary" :action="dump"><i class="bi bi-filetype-json"></i> Read and save…</BusyButton>
     <div v-if="step" class="font-monospace small text-body-secondary mt-2">{{ step }}</div>

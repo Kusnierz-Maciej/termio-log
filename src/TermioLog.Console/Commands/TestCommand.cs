@@ -2,6 +2,8 @@ using System.CommandLine;
 using Spectre.Console;
 using TermioLog.Application.Devices;
 using TermioLog.Hal.Diagnostics;
+using TermioLog.Hal.Model;
+using TermioLog.Hal.Transport;
 
 namespace TermioLog.Console.Commands;
 
@@ -39,6 +41,21 @@ internal static class TestCommand
         if (source == DeviceSource.MockXml)
         {
             Ui.Error("The simulated XML-like logger has no link underneath: there is nothing to test.");
+            return 1;
+        }
+        LoggerLine? line;
+        try
+        {
+            line = source == DeviceSource.Hardware ? LoggerUsb.Detect(product) : LoggerLine.Modbus;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Ui.Error(ex.Message);
+            return 1;
+        }
+        if (line == LoggerLine.Xml)
+        {
+            Ui.Error("An XML logger (FT260, 0403:6030) is connected: test is the Modbus link test. Use 'termiolog dump' (read-only) for it.");
             return 1;
         }
         using var transport = DeviceConnection.CreateTransport(source);

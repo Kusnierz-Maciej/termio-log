@@ -58,7 +58,7 @@ public sealed class Ft260Transport(int baudRate = Ft260.LoggerBaudRate) : IByteT
         }
     }
 
-    private static bool HasUartReports(HidDevice d)
+    internal static bool HasUartReports(HidDevice d)
     {
         try
         {

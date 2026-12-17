@@ -297,12 +297,23 @@ Phase 4 (XML device in the apps), started 2026-12-17 before the hardware session
   `Live` mode (`WithSamples(live: true)`) applies `s` to its tree, answers `d` with the whole
   tree, follows `R` / `S` / `B`. Tests: `XmlLoggerDeviceTests` (13). Not yet in the factory, the
   CLI or the web app. Assumptions: hardware-checks § 3, "XML device".
-- **TS `XmlLoggerDevice`** (this commit, `hal/xml-device.ts`): the same device, profile
+- `71a7043` **TS `XmlLoggerDevice`** ( `hal/xml-device.ts`): the same device, profile
   (`xmlProfile`, `xmlDefaultProfile`, `XmlPaths`) and behaviour; `rawAccess` `{ kind: 'tree',
   readTree }` (`TreeAccess` joins `RawAccessFeature`; the Modbus device's is typed
   `RegisterAccess`). `InfoTree.change(…, evenIfLocked)`, the mock's `live` mode
   (`xmlSampleMock(true)`), the fake's XML profile from `xmlDefaultProfile`. Tests:
   `xml-device.test.ts` (13, the C# ones). Web 372 tests, C# 265.
+- **Line by USB ID** (this commit): CLI `LoggerUsb.Detect` (Hal `Transport/LoggerUsb.cs`:
+  `7878:7000` or the product name → Modbus, `0403:6030` with a UART interface → XML, both →
+  refused), `LoggerDeviceFactory.CreateXmlAsync`, `DeviceConnection` opens `Ft260Transport` for
+  XML; `test` refuses an XML logger; `HidSharpTransport` never opens an FT260 even by name.
+  Web: `requestLogger` / `knownLoggers` take both lines (`LoggerFilters`, `isAnyLogger`,
+  `loggerLine`), the session opens `WebFt260Transport` and `XmlLoggerDevice` for an FT260
+  (`session.line`), `runRaw(op, other, line)` refuses a device of the other line (link test and
+  diagnostics never reach an XML logger), the Service dump uses the session's link when it holds
+  an XML logger; an `XmlProtocolError` drops the link like a `ModbusError`; a null
+  `navigator.locks` counts as no Web Locks. Tests: `session-lines.test.ts` (3; the fake FT260
+  moved to `test/fake-ft260.ts`), `XmlLoggerDeviceTests` +1 (factory). Web 375, C# 266.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -466,8 +477,10 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
    live refresh rate test, save everything to `testdata/`, fill the unknowns in
    `xml-protocol.md`.
 4. **Phase 4 — `XmlLoggerDevice`**, factory by USB ID, UI. Started on the synthetic files
-   (C# and TS devices ✅); next the factory and the device pickers by USB ID, then the
-   CLI and web wiring. Everything rechecked against the Phase 3 dumps.
+   (C# and TS devices ✅, line by USB ID in the CLI and the web app ✅); next the pages and the
+   CLI commands against the real XML device on the mock (so far only on the fake), the Live
+   page's polling by the profile; docs and release after Phase 3. Everything rechecked against
+   the Phase 3 dumps.
 
 ## Commands
 

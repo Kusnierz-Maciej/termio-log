@@ -26,7 +26,9 @@ public sealed class HidSharpTransport(TimeSpan? writePacing = null) : IByteTrans
     {
         if (IsOpen) return;
 
+        // Never the FT260 of an XML logger, whatever its name: Modbus bytes could reach it as commands.
         _device = DeviceList.Local.GetHidDevices()
+            .Where(d => !(d.VendorID == Ft260.VendorId && d.ProductID == Ft260.ProductId))
             .FirstOrDefault(d => string.Equals(SafeName(d), productName, StringComparison.Ordinal))
             ?? throw new InvalidOperationException($"No HID device with product name '{productName}' found.");
 

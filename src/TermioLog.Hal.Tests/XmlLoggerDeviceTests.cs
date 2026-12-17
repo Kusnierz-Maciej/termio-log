@@ -230,6 +230,17 @@ public class XmlLoggerDeviceTests
     }
 
     [Fact]
+    public async Task The_factory_opens_the_transport_and_connects_the_XML_device()
+    {
+        var mock = XmlMockTransport.WithSamples(live: true);
+        var device = await LoggerDeviceFactory.CreateXmlAsync(mock, Fast);
+        Assert.True(mock.IsOpen);
+        Assert.IsType<XmlLoggerDevice>(device);
+        Assert.True(device.IsConnected);
+        Assert.Equal(['c', 'a'], mock.Commands);
+    }
+
+    [Fact]
     public async Task Reads_before_connect_say_so()
     {
         var device = new XmlLoggerDevice(new XmodemCommandClient(new XmlMockTransport(), Fast));
