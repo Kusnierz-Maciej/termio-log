@@ -220,10 +220,24 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 318, 
 
 Phase 2 (XML groundwork without hardware), started 2026-12-17:
 
-- **Byte transport** (this commit, C# and TS): `IHidTransport` → `IByteTransport`, TS
+- `3324a70` **Byte transport** (C# and TS): `IHidTransport` → `IByteTransport`, TS
   `HidTransport` → `ByteTransport` (`hal-split.md`, Layers). Same members (`Open`, `Write`,
   `ReadByte`, `Purge`); `Open(productName)` may be ignored by a transport that finds its device
   by USB ID (the FT260). A rename only: no behaviour or test change.
+- **XML command layer and XMODEM-CRC** (this commit, C# `Hal/Xml/`, TS `hal/xmodem.ts`):
+  `XmodemCrc16` / `xmodemCrc16` (poly 0x1021, init 0; `"123456789"` → 0x31C3), `XmodemCommandClient`:
+  `ReadFile` (`c a d f`: `O`, then XMODEM receive on `C`, NAK and retry a bad / cut block, ACK and
+  drop a repeated one, CAN CAN on cancel), `SendTreeChange` (`s`: wait for the logger's `C`,
+  blocks padded with 0x00, one write per block for the 20 ms byte gap), `Run` (`R S`),
+  `RunConfirmed` (`A B` + ACK), `ReadText` (`X x`, until silence), `PayloadText` (drop bytes
+  below 0x20, UTF-8, as LogSoft). `P` waits (up to 3 min), no reply resends the letter (10
+  times). **`Forbidden`** (`D e v F U ? r`) is refused in the client before anything is sent.
+  Timeouts in `XmodemOptions` (LogSoft / vendor values). `XmlMockTransport` (C# `Transport/`, TS
+  `hal/xml-mock-transport.ts`): a byte-level logger serving given texts, recording `s` changes,
+  `R/S`, `A/B` confirmations, with one-shot faults (busy, lost command, corrupt / cut / repeated
+  block, NAK, rejected change). Tests: `XmodemCommandClientTests` (23), `xmodem.test.ts` (20).
+  What rests on assumptions: `hardware-checks.md` § 3. The info tree behind the mock comes with
+  the parsers.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 

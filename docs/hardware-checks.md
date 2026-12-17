@@ -63,6 +63,14 @@ session (add one line per assumption as Phase 2 goes on):
 
 - [ ] USB ID of each unit (`7878:7000` Modbus or `0403:6030` FT260); which HID interface
       carries the UART.
+- [ ] **Command layer and XMODEM** (`XmodemCommandClient`, C# and TS; tested only against the
+      byte-level mock): replies `O` / `E` / `P`; the reply timeout (1 s) and resending a command
+      whose reply was lost (10 times, as LogSoft) — is a resent `R`, `S`, `A`, `B` harmless when
+      the first one was taken?; the logger starts sending on `C` only; block timeouts (1 s for
+      the first, 4 s after), 200 ms between bytes of a block, 40 / 10 retries; a repeated block
+      after a lost ACK; `s`: the logger's `C`, ACK within 2 s, `CAN` on a rejected change;
+      plain-text `X` / `x` ending in 300 ms of silence; the padding and line breaks dropped from
+      a file (bytes below 0x20).
 - [ ] XML-only UI built on the device-level fake only (`HANDOFF.md`, "From the XML-only UI
       step"): whether triggers can change while recording, whether a start clears the alarm
       arrows, LogSoft's `devon = f` before `S`, whether the low-battery flag returns while the

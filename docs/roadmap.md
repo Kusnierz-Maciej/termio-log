@@ -218,8 +218,9 @@ web app) together, on its own branch.
 - [ ] `Ft260Transport` (HidSharp, WebHID):
       output report `0xFE` `[len, data]`, input `0xF0`–`0xFE`, UART setup by feature report `0xA1`
       per FTDI AN_394 (layout to confirm on hardware).
-- [ ] `XmodemCommandClient`: command → `O`/`E`/`P`, XMODEM-CRC receive and send (CRC-16/XMODEM,
-      128-byte blocks, byte filter as LogSoft), plain-text replies for `X` / `x`.
+- [x] `XmodemCommandClient`: command → `O`/`E`/`P`, XMODEM-CRC receive and send (CRC-16/XMODEM,
+      128-byte blocks, byte filter as LogSoft), plain-text replies for `X` / `x`. With a byte-level
+      `XmlMockTransport` (fault switches); forbidden letters refused in the client.
 - [ ] Parsers: `tploggerconf`, `tploggerdata` (types, props), `files` (base64, **big-endian**
       int32 / 1000, several recordings, events), `errors`.
 - [ ] Unit tests from LogSoft's code and the vendor's examples (synthetic vectors).
