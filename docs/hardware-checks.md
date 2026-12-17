@@ -63,6 +63,14 @@ session (add one line per assumption as Phase 2 goes on):
 
 - [ ] USB ID of each unit (`7878:7000` Modbus or `0403:6030` FT260); which HID interface
       carries the UART.
+- [ ] **FT260 transport** (`Ft260Transport`, `WebFt260Transport`; tested only on a fake
+      device): the setup values (`0x03 = 4` no flow control, `0x42` baud 57600 as 4 bytes
+      little-endian, `0x43 = 8`, `0x44 = 0` no parity, `0x45 = 0` one stop bit, `0x46 = 0`);
+      the UART interface found by its `0xFE` output report (HidSharp on macOS and Windows,
+      WebHID in Chrome); data out always as `0xFE` with a length (LogSoft), padded to the report
+      length; which input IDs the logger's bytes come in; unasked `0xB1` / `0xE0` / `0xE1`;
+      whether a 133-byte block in three reports arrives without a 20 ms gap; whether Chrome
+      opens `0403:6030` (blocklist); a hub needed as for the Modbus units?
 - [ ] **Command layer and XMODEM** (`XmodemCommandClient`, C# and TS; tested only against the
       byte-level mock): replies `O` / `E` / `P`; the reply timeout (1 s) and resending a command
       whose reply was lost (10 times, as LogSoft) — is a resent `R`, `S`, `A`, `B` harmless when

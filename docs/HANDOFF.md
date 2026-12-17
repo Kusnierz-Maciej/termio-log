@@ -238,7 +238,7 @@ Phase 2 (XML groundwork without hardware), started 2026-12-17:
   block, NAK, rejected change). Tests: `XmodemCommandClientTests` (23), `xmodem.test.ts` (20).
   What rests on assumptions: `hardware-checks.md` § 3. The info tree behind the mock comes with
   the parsers.
-- **XML file parsers** (this commit, C# `Hal/Xml/XmlFiles.cs`, TS `hal/xml-files.ts`), read as
+- `3ab17ca` **XML file parsers** (C# `Hal/Xml/XmlFiles.cs`, TS `hal/xml-files.ts`), read as
   LogSoft reads them (its decompiled source, `~/Downloads/LogSoft/Logger`, read for this; findings
   added to `xml-protocol.md` § 4): `LoggerConfiguration` / `parseConfiguration` (converters,
   commands by name), `InfoTree` (paths, types, parts, enum options, props incl. `step/secs`,
@@ -250,6 +250,17 @@ Phase 2 (XML groundwork without hardware), started 2026-12-17:
   `parseErrors`. Shared synthetic vectors: `testdata/xml-synthetic/` (README: not from a logger;
   `expected.json` read by both). Tests: `XmlFilesTests` (9), `xml-files.test.ts` (9, happy-dom
   for `DOMParser`). Assumptions to check: `hardware-checks.md` § 3.
+- **FT260 transport** (this commit): framing as pure functions (C# `Transport/Ft260.cs`, TS
+  `hal/ft260.ts`: UART setup reports, `0xFE` data reports of ≤ 60 bytes, UART bytes from
+  `0xF0`–`0xFE` input reports, other reports skipped), `Ft260Transport` (HidSharp: opens the
+  `0403:6030` interface with the `0xFE` output report, sets the UART up, reads reports into a
+  byte queue) and `WebFt260Transport` (WebHID: same, all reports of a write queued at once).
+  FTDI's AN_394 could not be fetched (403): request codes from the Linux driver's enums, the data
+  report and the baud byte order from LogSoft; the payload values are assumptions
+  (`hardware-checks.md` § 3). Not wired into `LoggerDeviceFactory`, the CLI or the web page's
+  device picker (Phase 4). Tests: `Ft260Tests` (3), `ft260.test.ts` (5, one end to end: a fake
+  FT260 `HIDDevice` in front of the XML mock, the XMODEM client reading a file through it, with
+  a bad block and unasked status reports).
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 

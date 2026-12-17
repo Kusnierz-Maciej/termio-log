@@ -77,10 +77,20 @@ For termio-log (HidSharp and WebHID, no DLL) the UART has to be configured with 
 reports as in FTDI's AN_394 "User Guide for FT260" ❓:
 
 - report `0xA1` (system setting) carries the UART configuration: flow control, baud rate
-  (4 bytes, little-endian), data bits, parity, stop bits, breaking. Exact request codes and
-  layout to be taken from AN_394 and checked on hardware.
-- The FT260 can expose two HID interfaces (I²C and UART) depending on its DCNF pins; the UART one
-  must be picked ❓.
+  (4 bytes, little-endian), data bits, parity, stop bits, breaking. AN_394 could not be fetched
+  (ftdichip.com refuses automated reads); the request codes are from the Linux driver's enums
+  (`drivers/hid/hid-ft260.c`, I²C only, but it lists them): `0x03` set UART mode (flow control:
+  0 off, 1 RTS/CTS, 2 DTR/DSR, 3 XON/XOFF, 4 none), `0x40` UART reset, `0x41` UART config,
+  `0x42` baud rate, `0x43` data bits, `0x44` parity, `0x45` stop bit, `0x46` breaking. LogSoft's
+  `[0xA1, 0x42, 0x80, 0x25]` is 9600, little-endian. Our transports send `0x03 = 4`, `0x42` +
+  4 bytes, `0x43 = 8`, `0x44 = 0`, `0x45 = 0`, `0x46 = 0` (the values ❓; `0x41`'s combined
+  layout is not known, so it is not used). Get `0xA1` = system status: `chip_mode` at byte 1
+  (0 all, 1 I²C, 2 UART, 3 both), `uart_mode` at byte 6 (Linux driver).
+- Unasked input reports: `0xB1` UART interrupt status, `0xE0` UART status, `0xE1` RI / DCD
+  status (Linux driver); they carry no UART bytes and are skipped.
+- The FT260 can expose two HID interfaces (I²C and UART) depending on its DCNF pins; with both,
+  interface 1 is the UART (Linux driver). Our transports pick the interface whose report
+  descriptor has the `0xFE` output report ❓.
 - Report IDs `0xF0`–`0xFE` differ in maximum payload (up to 60 bytes for `0xFE`); the device may
   answer with any of them ❓.
 - WebHID: `0403:6030` is not on Chrome's HID blocklist as far as known ❓; the page's filter
