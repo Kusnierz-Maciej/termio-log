@@ -1,7 +1,48 @@
 # Session Handoff
 
-Date: 2026-12-17. Read this first, then `docs/roadmap.md` ("XML line and HAL split"). What
-waits for a logger on the desk: `docs/hardware-checks.md`.
+Date: 2026-12-17 (end of day). Read this first, then `docs/roadmap.md` ("XML line and HAL
+split"). What waits for a logger on the desk: `docs/hardware-checks.md`.
+
+## Where we stopped (2026-12-17)
+
+All work is committed and pushed on `feat/xml-logger-docs` (last commit `f498d78`); nothing is
+uncommitted, no dev server or Chrome is running. Tests: web 394, C# 277, typecheck clean.
+
+Done today (details under "Progress", newest last):
+- Phase 2 finished (XMODEM client, parsers, FT260 transport after AN_394, read-only dump),
+  Phase 4 started: `XmlLoggerDevice` in C# and TS, line picked by USB ID in CLI and web.
+- **Modbus regression checks on the real TERMIO 15** (CLI and web, `hardware-checks.md` § 1):
+  all passed. Found and fixed: a button-started recording ignores reg 82 = 0, so stop now
+  rewrites the start mode (regs 80 / 81), which ends any recording (`585aba4`). Settings
+  restored after the session; register dumps in the owner's `~/Desktop/termio-dumps/`.
+- Live reads at the logger's rate (Modbus: 1 s after the countdown; XML: 0.5 s or "Read
+  every"), the status strip at 1 s (`b4df2a8`).
+- XML demo and `--mock-xml` run the real XML device over a simulated XML mock (clock,
+  values, recording) instead of the fake (`a6ed1f6`).
+- Owner's UI notes: XML line is the demo's default, Modbus line named "(USB docking
+  station)", Live min / max grouped under Temperature / Humidity, Read every as a row
+  (`e098779`, `34b7411`).
+- **Erase on the XML line**, built as LogSoft ("Kasuj": `D` below firmware 1.42, `e DELETE`
+  from 1.42, refused while recording), on the Device, Recording and Data pages and CLI
+  `erase`; mock-tested only (`2bfe404`, `f498d78`).
+
+**Next session, in order:**
+1. **When the XML logger arrives (Termio-2 / new TERMIOPLUS)**: `hardware-checks.md` § 3.
+   Read-only first: USB ID, `termiolog dump` (CLI, then web Service → XML logger dump), save to
+   `testdata/`. Then, first thing after the dumps, **the erase test** (the owner's wish; steps
+   in § 3). Then the XML device's reads and writes against the real replies, live refresh
+   rate, and fix `xml-protocol.md`'s unknowns.
+2. TERMIOPLUS (Modbus, humidity) regression checks, § 1 / § 2, when it is on the desk.
+3. Optional on the TERMIO 15: Live catches each measurement with the 1 s delay (checked at
+   0.5 s only).
+4. Without hardware: the browser checks in § 4 (can be run in dev Chrome over CDP, as today);
+   optional CLI UART-mismatch warning and `--line`. Release docs (README, `devices.md`) and a
+   release wait for the XML check.
+
+Dev Chrome over CDP (used today for the web checks; the scratchpad may be gone): launch Chrome
+with `--remote-debugging-port=9333 --user-data-dir=<scratch>/chrome-profile`, drive the
+localhost:5173 tab with a small CDP script (`Runtime.evaluate` with `userGesture`); the owner
+picks the device in the WebHID dialog once, later loads reconnect on their own.
 
 ## TL;DR
 
@@ -523,7 +564,8 @@ when plugged in directly). Whether the FT260 needs the same is unknown.
   and say so.
 - Web UI: stock Bootstrap and library CSS, no custom CSS.
 - Hardware: **dump before write**; read-only first on any new unit. On XML loggers never send
-  `D`, `e`, `v`, `F`, `U`, `?`, `r` (`xml-protocol.md`, safety rules). Only one program can hold a
+  `D`, `e`, `v`, `F`, `U`, `?`, `r` (`xml-protocol.md`, safety rules), except the planned erase
+  test after a dump and a download (`hardware-checks.md` § 3). Only one program can hold a
   logger at a time (CLI, web app or vendor app).
 - CSV only (no PDF); no host-clock dependency in device logic.
 
@@ -549,8 +591,8 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
    `xml-protocol.md`.
 4. **Phase 4 — `XmlLoggerDevice`**, factory by USB ID, UI. Started on the synthetic files
    (C# and TS devices ✅, line by USB ID in the CLI and the web app ✅, the demo and
-   `--mock-xml` on the XML device ✅, the Live page's polling by the profile ✅); docs and
-   release after Phase 3. Everything rechecked against
+   `--mock-xml` on the XML device ✅, the Live page's polling by the profile ✅, erase as
+   LogSoft ✅); docs and release after Phase 3. Everything rechecked against
    the Phase 3 dumps.
 
 ## Commands
