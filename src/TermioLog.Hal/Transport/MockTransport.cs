@@ -161,10 +161,12 @@ public sealed class MockTransport : IByteTransport
 
     /// <summary>
     /// Firmware behaviour of the control registers (register-map.md, "Control registers"): regs
-    /// 80 and 81 set start-mode bits 0 and 1, reg 83 the wrap-around bit 3. Reg 82 = 1 starts a
-    /// recording only in start mode 1 (From computer) and only when none is running: it sets bit 2,
-    /// clears the alarm arrows (high byte) and resets the write index (no samples stored). Reg 82 = 0
-    /// stops a running recording; the stored samples stay.
+    /// 80 and 81 set start-mode bits 0 and 1, reg 83 the wrap-around bit 3. A write to reg 80 or 81
+    /// also ends a running recording, whatever started it and even when it writes the mode already
+    /// set (tested on a TERMIO 15, 2026-12-17). Reg 82 = 1 starts a recording only in start mode 1
+    /// (From computer) and only when none is running: it sets bit 2, clears the alarm arrows (high
+    /// byte) and resets the write index (no samples stored). Reg 82 = 0 stops a recording only in
+    /// start mode 1: one started by the button runs on. The stored samples stay.
     /// </summary>
     private void ApplyControlWrite(ushort addr, ushort value)
     {
@@ -172,10 +174,10 @@ public sealed class MockTransport : IByteTransport
         bool on = value != 0;
         switch (addr)
         {
-            case Reg.StartModeBit0: state = SetBit(state, 0x0001, on); break;
-            case Reg.StartModeBit1: state = SetBit(state, 0x0002, on); break;
+            case Reg.StartModeBit0: state = SetBit(SetBit(state, 0x0001, on), Reg.StateLogging, false); break;
+            case Reg.StartModeBit1: state = SetBit(SetBit(state, 0x0002, on), Reg.StateLogging, false); break;
             case Reg.WrapAround: state = SetBit(state, 0x0008, on); break;
-            case Reg.Logging when !on: state = SetBit(state, Reg.StateLogging, false); break;
+            case Reg.Logging when !on && (state & 0x3) == 1: state = SetBit(state, Reg.StateLogging, false); break;
             case Reg.Logging when (state & 0x3) == 1 && (state & Reg.StateLogging) == 0:
                 BeginRecording(fromClock: true);
                 return;

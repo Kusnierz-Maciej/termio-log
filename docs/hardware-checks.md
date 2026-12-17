@@ -14,7 +14,7 @@ Phase 1 changed the HAL under every page and command without new hardware: the c
 interface, feature objects, the profile, recordings, per-recording save. Modbus behaviour must be
 unchanged. Units: TERMIO 15 `000033651903` (`0x0310`, temperature) and TERMIOPLUS `000050052005`
 (`0x0210`, humidity). The ticks below are for the TERMIO 15 (2026-12-17); the TERMIOPLUS
-(humidity columns, humidity thresholds) and a start with the logger's button are still to do.
+(humidity columns, humidity thresholds) is still to do.
 
 Read-only first:
 
@@ -51,11 +51,17 @@ Then writes (dump first, restore after):
       `capacity` as v0.13.1. Web ✅ 2026-12-17: asks before replacing the stored samples, then
       "Start mode switched from Button on the logger to From computer"; Stop needs no
       confirmation and switches the start mode back to Button.
-- [ ] Scheduled start and Cancel scheduled start; button start. CLI ✅ 2026-12-17: `start --at`
+- [x] Scheduled start and Cancel scheduled start; button start. CLI ✅ 2026-12-17: `start --at`
       → Scheduled with the end estimate, `--mode Button` back. Web ✅ 2026-12-17: Scheduled for
       2026-12-18 08:00 (asks before replacing the stored sample), Overview "Scheduled at …";
-      Cancel scheduled start → Button (the start time stays stored, reg 5–8). Button start not
-      yet (needs a hand on the logger).
+      Cancel scheduled start → Button (the start time stays stored, reg 5–8). Button ✅
+      2026-12-17 (on or off USB): reg 0 `0000` → `0004`, the mode stays Button, samples from the
+      press a minute apart. **Its recording ignored the stop** (reg 82 = 0, also in v0.13.1:
+      `log stop` said "stopped", it went on recording; twice). A start-mode write ends any
+      recording: rewriting Button stopped it, rewriting From computer stopped a computer start,
+      rewriting Scheduled stopped a scheduled one and it did not start again. Stop now rewrites the
+      mode the logger has (C# and TS); `log stop` checks the logger stopped. New stop ✅ on a
+      computer start and on a button start (reg 0 `0004` → `0000`, mode still Button).
 - [x] Interval and name set: limits now from the profile (name in UTF-8 bytes, letters like ą
       take two); the CLI now refuses a too-long name instead of truncating. CLI ✅ 2026-12-17:
       "Łódź ąę test" written and read back; 46 bytes refused ("keeps 44"); interval 30 s set,
@@ -84,7 +90,9 @@ Then writes (dump first, restore after):
 - [ ] Firmware rules the Modbus mock **assumes** (`HANDOFF.md`, "From the mock steps"): reg 82 = 1
       while running changes nothing; 82 = 1 in scheduled mode is ignored; a start now copies the
       clock to regs 5–8 and sample 1 is at the start time; the button only starts, in mode 0; a
-      passed scheduled time does not start again.
+      passed scheduled time does not start again. Seen on a TERMIO 15 (2026-12-17): a passed
+      scheduled time did not start again after a stop; a button start set sample 1 at the press;
+      82 = 0 stops only in mode 1 and a start-mode write ends any recording (now in the mock).
 - [ ] TERMIOPLUS capacity 16,000 (from the manual, not measured).
 - [ ] Calibration offsets (regs 300 / 301) had no visible effect on the TERMIOPLUS: when does
       the firmware apply them?

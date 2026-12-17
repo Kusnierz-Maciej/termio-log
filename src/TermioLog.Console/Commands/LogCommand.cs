@@ -19,7 +19,15 @@ internal static class LogCommand
         stop.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
             await device.StopLoggingNowAsync(ct);
-            Ui.Success("Recording stopped.");
+            // The logger clears its recording flag a moment later: wait for it, as the web app does.
+            bool logging = true;
+            for (int i = 0; i < 6 && logging; i++)
+            {
+                await Task.Delay(500, ct);
+                logging = (await device.ReadLiveAsync(ct)).IsLogging;
+            }
+            if (logging) Ui.Warn("The logger still reports recording after 3 s. Check again with 'termiolog capacity' or the logger's display.");
+            else Ui.Success("Recording stopped.");
         }));
 
         cmd.Add(start);

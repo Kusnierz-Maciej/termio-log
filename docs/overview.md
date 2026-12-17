@@ -78,7 +78,7 @@ requested features:
 | Set recording start/end time    | Start at regs 5–8; end is derived from start + interval × count |
 | Start recording on button       | Start-mode bits via regs 80/81                                  |
 | Start recording now             | Logging on → write reg 82 = 1                                    |
-| End recording now               | Logging off → write reg 82 = 0                                  |
+| End recording now               | Rewrite the start mode (regs 80/81); reg 82 = 0 misses button starts |
 | Set recording interval          | Write-frequency parameter (double word) — see register-map      |
 | Get data from device            | Set read index (regs 13–14) = 1, stream log records from reg 144 |
 | Remove data from device         | Activation / reset path (see register-map, activation reg 28)   |

@@ -134,9 +134,9 @@ in reg 0's Lo byte.
 
 | Reg | Name | Write | Status | Effect |
 |---|---|---|---|---|
-| 80 | Start mode bit 0 | `mode & 1` | ✅ | Start mode is written as two single writes |
+| 80 | Start mode bit 0 | `mode & 1` | ✅ | Start mode is written as two single writes. A write to 80 or 81 also **ends a running recording**, however it started, even when it writes the mode already set (TERMIO 15, 2026-12-17) |
 | 81 | Start mode bit 1 | `mode & 2` | ✅ | |
-| 82 | Recording on/off | `1` = start now, `0` = stop now | ✅ | Start works only in start mode 1; in mode 0 the logger ignores it. `log start` switches to mode 1 first |
+| 82 | Recording on/off | `1` = start now, `0` = stop now | ✅ | Start works only in start mode 1; in mode 0 the logger ignores it. `log start` switches to mode 1 first. `0` stops only in mode 1: a recording started by the button runs on (TERMIO 15, 2026-12-17), so the app stops by rewriting the start mode |
 | 83 | Wrap-around | `1` = overwrite oldest when full ("Rejestruj od początku"), `0` = stop when full ("Zakończ logowanie") | ✅ | |
 
 Start modes (reg 0 bits 0–1, `CParStartLog`), from the vendor UI labels:
@@ -265,7 +265,9 @@ in chunks of at most 4 words.
 1. Interval: regs 9–10, function 16.
 2. Start mode: reg 80 = `mode & 1`, reg 81 = `mode & 2` (two function-6 writes).
 3. Wrap-around: reg 83.
-4. Start now: start mode 1, then reg 82 = 1. Stop: reg 82 = 0.
+4. Start now: start mode 1, then reg 82 = 1. Stop: write the start mode the logger already has
+   (regs 80 and 81), which ends any recording. Reg 82 = 0 stops only in mode 1, not a recording
+   started by the button (TERMIO 15, 2026-12-17).
 
 Starting a new recording resets the write index and clears the alarm arrows.
 

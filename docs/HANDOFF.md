@@ -315,6 +315,19 @@ Phase 4 (XML device in the apps), started 2026-12-17 before the hardware session
   `navigator.locks` counts as no Web Locks. Tests: `session-lines.test.ts` (3; the fake FT260
   moved to `test/fake-ft260.ts`), `XmlLoggerDeviceTests` +1 (factory). Web 375, C# 266.
 
+Modbus regression on the TERMIO 15 (2026-12-17, `hardware-checks.md` § 1, CLI and web): all as
+v0.13.1, except one old fault found with the button start:
+
+- **Stop by rewriting the start mode** (this commit): a recording started by the logger's
+  button ignores reg 82 = 0 (v0.13.1 too: `log stop` said "stopped" and it went on), while any
+  write of the start mode (regs 80 / 81) ends a recording, however it started, even with the mode
+  it already has; a stopped scheduled recording does not start again. `StopLoggingNowAsync` /
+  `stopLoggingNow()` read reg 0 and write its mode back; reg 82 is no longer used to stop. Both
+  Modbus mocks follow (a mode write clears bit 2, 82 = 0 stops only in mode 1). `log stop` waits
+  up to 3 s for the logger to report stopped (as the web does) and warns if it does not. Changed
+  test: "start / stop writes reg 82" now pins the mode write; new: a button recording ignores
+  82 = 0 and ends on a mode write, stop ends a button recording and keeps the mode. Web 377, C# 269.
+
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
 - Empty memory → no recording (not one with 0 samples).
@@ -478,7 +491,7 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
    `xml-protocol.md`.
 4. **Phase 4 — `XmlLoggerDevice`**, factory by USB ID, UI. Started on the synthetic files
    (C# and TS devices ✅, line by USB ID in the CLI and the web app ✅); next the pages and the
-   CLI commands against the real XML device on the mock (so far only on the fake), the Live
+   CLI commands against the real XML device on the mock (so far only on the fake); the Live
    page's polling by the profile; docs and release after Phase 3. Everything rechecked against
    the Phase 3 dumps.
 

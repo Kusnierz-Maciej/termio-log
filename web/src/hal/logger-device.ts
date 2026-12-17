@@ -224,8 +224,15 @@ export class LoggerDevice implements CommonLoggerDevice {
     await this.modbus.writeSingleRegister(Reg.Logging, 1);
   }
 
+  /**
+   * Stops by writing the start mode the logger already has. Reg 82 = 0 stops only a recording in
+   * From computer mode (one started by the button runs on), while any write of the start mode ends
+   * a recording, however it began (tested on a TERMIO 15, 2026-12-17).
+   */
   async stopLoggingNow(): Promise<void> {
-    await this.modbus.writeSingleRegister(Reg.Logging, 0);
+    const [state] = await this.modbus.readHoldingRegisters(Reg.State, 1);
+    await this.modbus.writeSingleRegister(Reg.StartModeBit0, state & 1);
+    await this.modbus.writeSingleRegister(Reg.StartModeBit1, state & 2);
   }
 
   async readThresholds(): Promise<Thresholds> {

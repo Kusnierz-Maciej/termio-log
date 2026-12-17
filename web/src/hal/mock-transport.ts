@@ -148,26 +148,30 @@ export class MockTransport implements ByteTransport {
 
   /**
    * Firmware behaviour of the control registers (register-map.md, "Control registers"): regs 80
-   * and 81 set start-mode bits 0 and 1, reg 83 the wrap-around bit 3. Reg 82 = 1 starts a recording
-   * only in start mode 1 (From computer) and only when none is running: it sets bit 2, clears the
-   * alarm arrows (high byte) and resets the write index (no samples stored). Reg 82 = 0 stops a
-   * running recording; the stored samples stay.
+   * and 81 set start-mode bits 0 and 1, reg 83 the wrap-around bit 3. A write to reg 80 or 81 also
+   * ends a running recording, whatever started it and even when it writes the mode already set
+   * (tested on a TERMIO 15, 2026-12-17). Reg 82 = 1 starts a recording only in start mode 1 (From
+   * computer) and only when none is running: it sets bit 2, clears the alarm arrows (high byte) and
+   * resets the write index (no samples stored). Reg 82 = 0 stops a recording only in start mode 1:
+   * one started by the button runs on. The stored samples stay.
    */
   private applyControlWrite(addr: number, value: number) {
     let state = this.registers[Reg.State];
     const bit = (b: number, on: boolean) => (on ? state | b : state & ~b);
     switch (addr) {
       case Reg.StartModeBit0:
-        state = bit(0x0001, value !== 0);
+        state = bit(0x0001, value !== 0) & ~Reg.StateLogging;
         break;
       case Reg.StartModeBit1:
-        state = bit(0x0002, value !== 0);
+        state = bit(0x0002, value !== 0) & ~Reg.StateLogging;
         break;
       case Reg.WrapAround:
         state = bit(0x0008, value !== 0);
         break;
       case Reg.Logging:
-        if (value === 0) state = bit(Reg.StateLogging, false);
+        if (value === 0) {
+          if ((state & 0x3) === 1) state = bit(Reg.StateLogging, false);
+        }
         else if ((state & 0x3) === 1 && !(state & Reg.StateLogging)) {
           this.beginRecording(true);
           return;

@@ -148,14 +148,19 @@ describe('device', () => {
     expect(c.memoryFull).toBe(MemoryFullPolicy.Overwrite);
   });
 
-  it('start now switches to FromComputer and writes reg 82', async () => {
+  it('start now switches to FromComputer and writes reg 82; stop writes the start mode back', async () => {
     const mock = mockUnit(); // reg 0 = 0: button mode
     const d = await connect(mock);
     await d.startLoggingNow();
     expect(mock.registers[Reg.StartModeBit0]).toBe(1);
     expect(mock.registers[Reg.Logging]).toBe(1);
+    mock.registers[Reg.StartModeBit0] = 0xffff; // to see the stop write them
+    mock.registers[Reg.StartModeBit1] = 0xffff;
     await d.stopLoggingNow();
-    expect(mock.registers[Reg.Logging]).toBe(0);
+    // Reg 82 = 0 stops only in From computer mode; a start-mode write ends any recording.
+    expect(mock.registers[Reg.Logging]).toBe(1);
+    expect([mock.registers[Reg.StartModeBit0], mock.registers[Reg.StartModeBit1]]).toEqual([1, 0]);
+    expect((await d.readLive()).isLogging).toBe(false);
   });
 
   it('capacity estimate uses the model constant and the interval', async () => {
@@ -714,6 +719,29 @@ describe('MockTransport recording', () => {
     expect(samples.map((s) => s.temperature)).toEqual([0.5, 0.6, 0.7]);
     const [r] = await d.listRecordings();
     expect([r.startedBy, r.stoppedBy]).toEqual(['clock', 'stillRecording']);
+  });
+
+  it('stop ends a recording started by the button and keeps the start mode', async () => {
+    const { d, mock } = await recorder();
+    await d.setStart(StartMode.Button);
+    mock.pressButton();
+    mock.advanceTo(min(2));
+    await d.stopLoggingNow();
+    mock.advanceTo(min(5));
+    expect((await d.readLive()).isLogging).toBe(false);
+    expect((await d.readLoggingConfig()).startMode).toBe(StartMode.Button);
+    expect(mock.logRecords).toHaveLength(3);
+  });
+
+  it('a button recording ignores reg 82 = 0 but ends on a start-mode write (as a TERMIO 15)', async () => {
+    const { mock } = await recorder();
+    mock.registers[Reg.State] = 0;
+    mock.pressButton();
+    const m = new ModbusClient(mock);
+    await m.writeSingleRegister(Reg.Logging, 0);
+    expect(mock.registers[Reg.State]).toBe(0x0004);
+    await m.writeSingleRegister(Reg.StartModeBit0, 0); // the mode it already has
+    expect(mock.registers[Reg.State]).toBe(0);
   });
 
   it('a passed scheduled time does not start again after a stop', async () => {

@@ -15,7 +15,7 @@ without breaking either, in both the CLI (C#, `src/TermioLog.Hal`) and the web a
 | Display MIN / MAX | not readable | `status/sensorN/value/min|max` |
 | Clock, name, interval, thresholds | registers | tree values |
 | Start | start mode: button **or** computer **or** scheduled | triggers: button **and/or** clock **and/or** power-on; plus stop triggers and stop time |
-| Start / stop now | reg 82 (only in "computer" mode) | `R` / `S` |
+| Start / stop now | start: reg 82 (only in "computer" mode); stop: rewrite the start mode (regs 80 / 81) | `R` / `S` |
 | Memory full | wrap-around flag (reg 83) | `config/logger/logmode` ❓ |
 | Alarm reset | rewrite reg 0 high byte (not a vendor feature) | `A` |
 | Low-battery flag | battery % only; flag clear unknown | `lobatt_detected`, cleared with `B` |

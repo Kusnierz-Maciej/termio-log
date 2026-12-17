@@ -79,13 +79,17 @@ public class LoggerDeviceRoundTripTests
     }
 
     [Fact]
-    public async Task Logging_start_stop_writes_register_82()
+    public async Task Start_writes_register_82_and_stop_writes_the_start_mode_back()
     {
         var (device, mock) = NewDevice();
         await device.StartLoggingNowAsync();
         Assert.Equal(1, mock[Registers.Reg.Logging]);
+        mock[Registers.Reg.StartModeBit0] = 0xFFFF;   // to see the stop write them
+        mock[Registers.Reg.StartModeBit1] = 0xFFFF;
         await device.StopLoggingNowAsync();
-        Assert.Equal(0, mock[Registers.Reg.Logging]);
+        // Reg 82 = 0 stops only in From computer mode; a start-mode write ends any recording.
+        Assert.Equal(1, mock[Registers.Reg.Logging]);
+        Assert.Equal((1, 0), (mock[Registers.Reg.StartModeBit0], mock[Registers.Reg.StartModeBit1]));
     }
 
     [Fact]

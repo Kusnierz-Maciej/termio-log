@@ -64,6 +64,28 @@ public class MockTransportTests
         Assert.Equal(3, mock.LogRecords.Count);
     }
 
+    [Fact]
+    public void A_button_recording_ignores_the_stop_register_but_ends_on_a_start_mode_write()
+    {
+        // As a TERMIO 15 does (hardware-checks.md § 1, 2026-12-17).
+        var (modbus, mock) = NewMock(0x0000);
+        mock.PressButton();
+        modbus.WriteSingleRegister(Reg.Logging, 0);
+        Assert.Equal(0x0004, mock[Reg.State]);
+
+        modbus.WriteSingleRegister(Reg.StartModeBit0, 0);   // the mode it already has
+        Assert.Equal(0x0000, mock[Reg.State]);
+    }
+
+    [Fact]
+    public void A_start_mode_write_ends_a_recording_started_from_the_computer()
+    {
+        var (modbus, mock) = NewMock(0x0001);
+        modbus.WriteSingleRegister(Reg.Logging, 1);
+        modbus.WriteSingleRegister(Reg.StartModeBit1, 0);
+        Assert.Equal(0x0001, mock[Reg.State]);
+    }
+
     [Theory]
     [InlineData((ushort)0x0600)]   // button
     [InlineData((ushort)0x0602)]   // scheduled
@@ -148,6 +170,20 @@ public class MockTransportTests
         Assert.Equal([0.5f, 0.6f, 0.7f], samples.Select(s => s.Temperature));
         var r = Assert.Single(await device.ListRecordingsAsync());
         Assert.Equal((RecordingEvent.Clock, RecordingEvent.StillRecording), (r.StartedBy, r.StoppedBy));
+    }
+
+    [Fact]
+    public async Task Stop_ends_a_recording_started_by_the_button_and_keeps_the_start_mode()
+    {
+        var (device, mock) = await Recorder();
+        await device.SetStartAsync(StartMode.Button);
+        mock.PressButton();
+        mock.AdvanceTo(T0 + Minute * 2);
+        await device.StopLoggingNowAsync();
+        mock.AdvanceTo(T0 + Minute * 5);
+        Assert.False((await device.ReadLiveAsync()).IsLogging);
+        Assert.Equal(StartMode.Button, (await device.ReadLoggingConfigAsync()).StartMode);
+        Assert.Equal(3, mock.LogRecords.Count);
     }
 
     [Fact]

@@ -104,8 +104,17 @@ public partial class LoggerDevice(IModbusClient modbus) : ILoggerDevice
         await Task.Run(() => Modbus.WriteSingleRegister(Reg.Logging, 1), ct).ConfigureAwait(false);
     }
 
-    public virtual Task StopLoggingNowAsync(CancellationToken ct = default)
-        => Task.Run(() => Modbus.WriteSingleRegister(Reg.Logging, 0), ct);
+    /// <summary>
+    /// Stops by writing the start mode the logger already has. Reg 82 = 0 stops only a recording
+    /// in From computer mode (one started by the button runs on), while any write of the start mode
+    /// ends a recording, however it began (tested on a TERMIO 15, 2026-12-17).
+    /// </summary>
+    public virtual Task StopLoggingNowAsync(CancellationToken ct = default) => Task.Run(() =>
+    {
+        int m = Modbus.ReadHoldingRegisters(Reg.State, 1)[0] & 0x3;
+        Modbus.WriteSingleRegister(Reg.StartModeBit0, (ushort)(m & 1));
+        Modbus.WriteSingleRegister(Reg.StartModeBit1, (ushort)(m & 2));
+    }, ct);
 
     public virtual Task<Thresholds> ReadThresholdsAsync(CancellationToken ct = default) => Task.Run(() =>
     {
