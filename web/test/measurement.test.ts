@@ -48,6 +48,17 @@ describe('measurement times from the logger countdown', () => {
     expect(nextMeasurement(state, 1, 106 * s).state!.nextAt / s).toBe(107);
   });
 
+  it('refreshes just after each measurement see each one, though the countdown reads the same', () => {
+    // 30-s cycle measuring at 105, 135, 165; read 0.5 s after each: 29 every time. Each is caught;
+    // its time is the prediction, within the countdown's whole second of the real one.
+    expect(run([[100, 5], [105.5, 29], [135.5, 29], [165.5, 29]])).toEqual([100, 105, 134.5, 164.5]);
+  });
+
+  it('a refresh just before the logger measures is not a new reading; the next one is', () => {
+    // Predicted 105, but the logger measures a moment later: at 105.5 it still says 0.
+    expect(run([[100, 5], [105.5, 0], [106.5, 29]])).toEqual([100, null, 105]);
+  });
+
   it('without a countdown every refresh is a new reading, dated now', () => {
     expect(run([[0, null], [2, null]])).toEqual([0, 2]);
   });

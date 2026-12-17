@@ -133,6 +133,51 @@ describe('shell', () => {
     expect(shell.anyDirty()).toBe(false);
   });
 
+  it('a page with its own rate is refreshed when due; the status strip once a second', async () => {
+    vi.useFakeTimers();
+    try {
+      const shell = useShell();
+      const { session } = useSession();
+      let due = false;
+      const refresh = vi.fn(async () => {
+        await session.readLive(); // as Live does
+      });
+      shell.register('live', { refresh, refreshDue: () => due });
+      shell.activate('live');
+      await shell.demo('temp');
+      await vi.advanceTimersByTimeAsync(10); // the read at connect
+      const reads = vi.spyOn(session, 'readLive');
+
+      await vi.advanceTimersByTimeAsync(2990);
+      expect(refresh).not.toHaveBeenCalled();
+      expect(reads).toHaveBeenCalledTimes(3); // the status strip, once a second
+
+      reads.mockClear();
+      due = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(refresh).toHaveBeenCalledTimes(4); // every tick (250 ms)
+      expect(reads).toHaveBeenCalledTimes(4); // the strip takes the page's fresh reading
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a page without its own rate is refreshed once a second', async () => {
+    vi.useFakeTimers();
+    try {
+      const shell = useShell();
+      const refresh = vi.fn(() => Promise.resolve());
+      shell.register('ov', { refresh });
+      shell.activate('ov');
+      await shell.demo('temp');
+      await nextTick();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(refresh).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a page without edits is left without asking', async () => {
     const shell = useShell();
     shell.register('ov', { dirty: shallowRef(false) });

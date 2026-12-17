@@ -252,7 +252,9 @@ web app) together, on its own branch.
       web picker with both filters (an FT260's UART interface), session builds the XML device.
       The Modbus tools (link test, diagnostics) refused on an FT260; the dump borrows the
       session's link. Not run on hardware.
-- [ ] Live page polls at the profile's live refresh rate.
+- [x] Live page polls at the profile's live refresh rate: just after each measurement the
+      Modbus countdown gives, every 0.5 s on XML or a rate chosen under "Read every"; the
+      status strip stays at 1 s, the page's clocks tick every second.
 - [ ] Erase, low-battery clear, display MIN / MAX, start / stop triggers in the UI.
 - [ ] Docs (`cli.md`, README, `devices.md`), release.
 

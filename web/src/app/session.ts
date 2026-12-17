@@ -38,6 +38,8 @@ export class Session extends EventTarget {
   /** Why the last connect or call failed; null while connected. */
   lastError: string | null = null;
   lastLive: LiveReading | null = null;
+  /** When lastLive was read (Date.now() ms); 0 before any. */
+  lastLiveAt = 0;
   readonly frames: LoggedFrame[] = [];
 
   private hid: HIDDevice | null = null;
@@ -116,6 +118,7 @@ export class Session extends EventTarget {
       this.profile = null;
       this.features = null;
       this.lastLive = null;
+      this.lastLiveAt = 0;
       this.emit('state');
     });
   }
@@ -137,6 +140,7 @@ export class Session extends EventTarget {
   async readLive(): Promise<LiveReading> {
     const live = await this.run((d) => d.readLive());
     this.lastLive = live;
+    this.lastLiveAt = Date.now();
     this.emit('live');
     return live;
   }

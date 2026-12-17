@@ -327,6 +327,22 @@ v0.13.1, except one old fault found with the button start:
   up to 3 s for the logger to report stopped (as the web does) and warns if it does not. Changed
   test: "start / stop writes reg 82" now pins the mode write; new: a button recording ignores
   82 = 0 and ends on a mode write, stop ends a button recording and keeps the mode. Web 377, C# 269.
+- **Live reads at the logger's rate** (web): the shell ticks every 250 ms (`TickMs`); the status
+  strip reads once a second (`RefreshMs`) and skips its live read when one is under 0.5 s old; a
+  page with `refreshDue` (Live) is refreshed when that says so, other pages once a second. With a
+  countdown (Modbus) Live reads 1 s after the time it gives, then each second until it shows the
+  logger has measured; the reading is dated by the countdown and its next one restarts from the
+  logger's value (the owner's wish: keep the countdown, in step with the real reading). At the
+  latest every 2 × `liveRefreshSeconds`. `measurement.ts` now also takes a countdown well above
+  what was left of the predicted time as a new measurement (a read just after each one sees the
+  same 29 every time). Without a countdown (XML) Live reads every `liveRefreshSeconds` (0.5 s) or
+  at the rate chosen under "Read every" (1 s … 1 min, kept in the browser; the owner's wish), and
+  hides "Next update". Its reading follows the strip's (alarms, recording state); "Logged for" and
+  "Next update" tick every second as before. Checked in Chrome: XML demo every 500 ms and at 2 s;
+  the TERMIO 15 once per 30 s measurement, each one caught (Updated 15:06:00, :31, 15:07:01; read
+  0.5 s after, now 1 s, the owner's choice).
+  Tests: `shell.test.ts` +2, `measurement.test.ts` +2. Web 381. The status strip still reads
+  every second on XML too (two `d` reads); `displayMinMax` is one more `d` per Live read.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
@@ -492,7 +508,7 @@ Follow `roadmap.md`, "XML line and HAL split". In short:
 4. **Phase 4 — `XmlLoggerDevice`**, factory by USB ID, UI. Started on the synthetic files
    (C# and TS devices ✅, line by USB ID in the CLI and the web app ✅); next the pages and the
    CLI commands against the real XML device on the mock (so far only on the fake); the Live
-   page's polling by the profile; docs and release after Phase 3. Everything rechecked against
+   page's polling by the profile ✅; docs and release after Phase 3. Everything rechecked against
    the Phase 3 dumps.
 
 ## Commands

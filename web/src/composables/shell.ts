@@ -18,8 +18,13 @@ import { useSession } from './session';
 export interface PageHooks {
   /** Read what the page shows from the logger. Called when shown and after reconnecting. */
   load?(): Promise<void>;
-  /** Called every second while shown and connected. */
+  /**
+   * Called while shown and connected: once a second with the status strip, or, with refreshDue,
+   * whenever that says so (checked every TickMs), for a page that reads at the logger's own rate.
+   */
   refresh?(): Promise<void>;
+  /** True when the page wants its refresh now; without it, refresh runs once a second. */
+  refreshDue?(): boolean;
   /** The connection came up or went away while this page is shown. */
   connectionChanged?(connected: boolean): void;
   /** Edits not yet written to the logger. */
@@ -41,11 +46,14 @@ export interface LoadedSamples {
 }
 
 /**
- * How often the status strip and the shown page re-read the logger. The logger measures only
- * every 30 s (or at each saved sample), and Live dates each reading from the logger's own
- * countdown, so a fixed, short interval is all that is needed.
+ * How often the status strip (and a page without its own rate) re-reads the logger: recording
+ * state, alarms and battery can change at any moment, the measured values only at the logger's
+ * own rate. The Live page reads at that rate (`refreshDue`), checked every TickMs.
  */
 export const RefreshMs = 1000;
+export const TickMs = 250;
+/** A live reading this fresh is not read again for the status strip (ms). */
+const FreshLiveMs = 500;
 
 function create() {
   const { session, mode, connected } = useSession();
@@ -96,14 +104,23 @@ function create() {
   /** Read the live values and stored count for the status strip. */
   async function refreshStatus() {
     if (!thresholds.value) thresholds.value = await session.run((d) => d.readThresholds());
-    await session.readLive();
+    if (Date.now() - session.lastLiveAt >= FreshLiveMs) await session.readLive();
     storedCount.value = await session.run((d) => d.readStoredSampleCount());
   }
 
+  /** When the status strip was last read (Date.now() ms). */
+  let statusAt = 0;
   const poller = new Poller(
     async () => {
-      await refreshStatus();
-      await currentHooks()?.refresh?.();
+      const now = Date.now();
+      const statusDue = now - statusAt >= RefreshMs - TickMs / 2;
+      const page = currentHooks();
+      // The page first: a live reading it takes serves the status strip too.
+      if (page?.refresh && (page.refreshDue ? page.refreshDue() : statusDue)) await page.refresh();
+      if (statusDue) {
+        statusAt = now;
+        await refreshStatus();
+      }
     },
     () => session.isConnected && !session.isBusy,
     // A lost link shows as "not connected"; anything else is worth a notice.
@@ -117,7 +134,8 @@ function create() {
     watch(connected, (now, was) => {
       currentHooks()?.connectionChanged?.(now);
       if (now && !was) {
-        poller.start(RefreshMs);
+        statusAt = Date.now(); // read just below
+        poller.start(TickMs);
         void guard(refreshStatus());
         const load = currentHooks()?.load;
         if (load) void guard(load());

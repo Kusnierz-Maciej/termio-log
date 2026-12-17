@@ -26,6 +26,7 @@ import TimeChart from '../components/TimeChart.vue';
 import { useLoggerActions } from '../composables/actions';
 import { toast } from '../composables/notify';
 import { usePage } from '../composables/page';
+import { TickMs } from '../composables/shell';
 import { useSession } from '../composables/session';
 import { storedChoice, storedSwitch } from '../composables/stored';
 import { hum, temp } from '../format';
@@ -34,7 +35,7 @@ import { readLoggingConfig } from '../hal/settings';
 import { formatDuration, formatTime, formatTimeSpan, naiveNow, toNaive } from '../hal/time';
 import { type OverviewOptions, setSeriesShown, setThresholdLines } from '../charts';
 
-const { session, mode, info } = useSession();
+const { session, mode, info, live } = useSession();
 const router = useRouter();
 const actions = useLoggerActions();
 
@@ -45,6 +46,26 @@ const locked = shallowRef(false);
 let intervalSeconds = 60;
 /** The logger's countdown to its next measurement, as of the last refresh; null if unknown. */
 let countdown: CountdownState | null = null;
+/** How often the live value changes (the profile's liveRefreshSeconds), in ms. */
+const rateMs = shallowRef(1000);
+/** The logger counts down to its measurements (Modbus); without, the page reads at a chosen rate. */
+const hasCountdown = shallowRef(true);
+/** When this page last read the logger (Date.now() ms); 0: read at the next tick. */
+let readAt = 0;
+/** Read this long after the time the countdown gives (ms), and again each RetryMs until it has measured. */
+const AfterMeasurementMs = 1000;
+const RetryMs = 1000;
+
+/** Without a countdown: how often to read, 'device' = the logger's own rate. */
+const ReadEvery = ['device', '1000', '2000', '5000', '10000', '30000', '60000'] as const;
+const readEvery = storedChoice('termiolog.liveReadEvery', 'device', ReadEvery);
+const readEveryMenu = computed(() => [
+  { value: 'device', text: `Logger's rate (${formatSeconds(rateMs.value)})` },
+  ...ReadEvery.slice(1).map((v) => ({ value: v, text: formatSeconds(Number(v)) })),
+]);
+function formatSeconds(ms: number) {
+  return ms < 60_000 ? `${ms / 1000} s` : `${ms / 60_000} min`;
+}
 
 const reading = shallowRef<LiveReading | null>(null);
 /** What the logger's display shows as MIN / MAX; null without the feature or before the first read. */
@@ -212,6 +233,7 @@ function resetSeries() {
   updated.value = null;
   countdown = null;
   countdownLeft.value = null;
+  readAt = 0;
   chart.value?.data.datasets.forEach((d) => (d.data = []));
   resetZoom();
 }
@@ -234,7 +256,11 @@ async function load() {
     thresholds: await d.readThresholds(),
     config: await readLoggingConfig(d),
     hasHum: d.info.hasHumidity,
+    rate: d.profile.liveRefreshSeconds,
+    countdown: d.measurementCountdown !== null,
   }));
+  rateMs.value = r.rate * 1000;
+  hasCountdown.value = r.countdown;
   thresholds.value = r.thresholds;
   shell.thresholds.value = r.thresholds;
   intervalSeconds = r.config.intervalSeconds;
@@ -250,6 +276,7 @@ async function load() {
  * adds a point.
  */
 async function poll() {
+  readAt = Date.now();
   const r = await session.readLive();
   const { left, minMax } = await session.run(async (d) => ({
     left: d.measurementCountdown ? await d.measurementCountdown.secondsToNext(r.isLogging, intervalSeconds) : null,
@@ -280,7 +307,27 @@ function showLive(r: LiveReading, measuredAt: number | null) {
   updateAxis();
 }
 
-const shell = usePage({ load, refresh: poll, dirty: computed(() => thresholdsPanel.value?.dirty ?? false), revert: () => thresholdsPanel.value?.revert() });
+/**
+ * Read at the logger's own rate, not every second. With a countdown: just after the measurement
+ * it gives, then each second until the countdown shows the logger has measured (the reading is
+ * dated by the countdown, its next one too); at the latest every 2 × liveRefreshSeconds, should
+ * the countdown be off (e.g. the clock was set). Without: every liveRefreshSeconds, or the rate
+ * chosen in the Reading panel. The clocks on the page tick every second regardless.
+ */
+function refreshDue(): boolean {
+  if (readAt === 0) return true;
+  const since = Date.now() - readAt + TickMs / 2;
+  if (!hasCountdown.value) return since >= (readEvery.value === 'device' ? rateMs.value : Number(readEvery.value));
+  if (since >= 2 * rateMs.value) return true;
+  return countdown !== null && since >= RetryMs && naiveNow().getTime() >= countdown.nextAt + AfterMeasurementMs;
+}
+
+// Alarms, recording state and battery follow the status strip's reading, every second.
+watch(live, (r) => {
+  if (r) reading.value = r;
+});
+
+const shell = usePage({ load, refresh: poll, refreshDue, dirty: computed(() => thresholdsPanel.value?.dirty ?? false), revert: () => thresholdsPanel.value?.revert() });
 const thresholdsPanel = useTemplateRef<InstanceType<typeof ThresholdsPanel>>('thresholdsPanel');
 const reload = () => void shell.guard(load());
 
@@ -322,10 +369,14 @@ const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–'
       <Panel title="Reading" help-title="How the reading updates" class="h-100">
         <template #help>
           <ul class="ps-3 mb-0">
-            <li><strong>Not recording:</strong> the logger measures every 30 s.</li>
-            <li><strong>Recording:</strong> it measures only when it saves a sample, once per interval.</li>
-            <li>The page reads the logger every second; a new point appears only after a new measurement.</li>
-            <li><em>Updated</em>: when that reading was measured.<br /><em>Next update</em>: the logger's countdown to the next one.</li>
+            <template v-if="hasCountdown">
+              <li><strong>Not recording:</strong> the logger measures every 30 s.</li>
+              <li><strong>Recording:</strong> it measures only when it saves a sample, once per interval.</li>
+            </template>
+            <li v-if="hasCountdown">The page reads the logger just after each measurement; a new point appears for each.</li>
+            <li v-else>The page reads the logger at its own rate, or as chosen under <em>Read every</em>: a new point each time.</li>
+            <li v-if="hasCountdown"><em>Updated</em>: when that reading was measured.<br /><em>Next update</em>: the logger's countdown to the next one.</li>
+            <li v-else><em>Updated</em>: when that reading was read.</li>
             <li><em>Min</em> / <em>Max</em>: seen since this page opened. <em>Display MIN</em> / <em>MAX</em> (some loggers): what the logger's own display shows.</li>
           </ul>
         </template>
@@ -348,8 +399,12 @@ const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–'
           </template>
           <InfoItem label="Logged for" mono>{{ loggedFor }}</InfoItem>
           <InfoItem label="Updated" mono>{{ updated === null ? '–' : formatTime(new Date(updated)) }}</InfoItem>
-          <InfoItem label="Next update" mono>{{ nextText }}</InfoItem>
+          <InfoItem v-if="hasCountdown" label="Next update" mono>{{ nextText }}</InfoItem>
         </InfoList>
+        <div v-if="!hasCountdown" class="d-flex align-items-center gap-2 mt-2">
+          <label for="live-read-every" class="small text-body-secondary">Read every</label>
+          <BFormSelect id="live-read-every" v-model="readEvery" :options="readEveryMenu" size="sm" class="w-auto" />
+        </div>
         <BusyButton variant="outline-secondary" size="sm" class="mt-2" :action="resetAlarms"><i class="bi bi-bell-slash"></i> Reset alarms</BusyButton>
       </Panel>
     </div>
