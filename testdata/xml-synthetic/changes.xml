@@ -1,0 +1,7 @@
+<tploggerdata>
+<node name="status">
+<node name="device"><var name="time" type="datetime"><year>2026</year><month>12</month><day>17</day><hour>10</hour><min>15</min><sec>32</sec></var></node>
+<node name="logger"><var name="state" type="enum">2</var><var name="free_records" type="integer">31992</var></node>
+<node name="sensor0"><node name="value"><var name="aktual" type="convertable">4500</var></node></node>
+</node>
+</tploggerdata>

@@ -1,0 +1,244 @@
+{
+ "_comment": "SYNTHETIC: written from docs/xml-protocol.md and LogSoft's parsing code, not read from a logger. What both ports (C# XmlFilesTests, web xml-files.test.ts) must read from the files beside it.",
+ "conf": {
+  "converters": {
+   "sensor0": [
+    {
+     "unit": "°C",
+     "precision": 2,
+     "mul": 1,
+     "div": 1000,
+     "offset": 0
+    }
+   ],
+   "sensor1": [
+    {
+     "unit": "%RH",
+     "precision": 1,
+     "mul": 1,
+     "div": 1000,
+     "offset": 0
+    }
+   ]
+  },
+  "commands": [
+   [
+    "c",
+    "config"
+   ],
+   [
+    "a",
+    "info"
+   ],
+   [
+    "d",
+    "diff"
+   ],
+   [
+    "f",
+    "files"
+   ],
+   [
+    "R",
+    "start"
+   ],
+   [
+    "S",
+    "stop"
+   ],
+   [
+    "A",
+    "clear alarms"
+   ],
+   [
+    "e",
+    "erase"
+   ]
+  ],
+  "eraseWarning": "Deletes all recordings"
+ },
+ "tree": {
+  "strings": {
+   "devinfo/device/sn": "000123456789",
+   "devinfo/device/fwver": "1.42",
+   "config/device/name": "Fridge 2"
+  },
+  "ints": {
+   "devinfo/logger/reccnt": 7,
+   "status/logger/free_records": 31993,
+   "config/sensor0/alarm/min": 2000,
+   "status/sensor0/value/aktual": 4375
+  },
+  "bools": {
+   "config/device/always_on": false,
+   "config/logger/start_triggers/btn": true,
+   "config/logger/start_triggers/rtc": true,
+   "config/logger/start_triggers/devon": false,
+   "config/logger/stop_triggers/btn": true,
+   "config/logger/stop_triggers/rtc": false,
+   "status/device/alarm/lobatt_detected": false
+  },
+  "times": {
+   "config/logger/start_time": "2026-12-24T08:00:00",
+   "status/device/time": "2026-12-17T10:15:30"
+  },
+  "durations": {
+   "config/logger/logduration": 60
+  },
+  "enums": {
+   "config/device/led_mode": [
+    1,
+    "blink"
+   ],
+   "status/logger/state": [
+    0,
+    "Stopped"
+   ],
+   "config/logger/logmode": [
+    0,
+    "stop"
+   ]
+  },
+  "props": {
+   "config/sensor0/alarm/max": {
+    "min": "-50000",
+    "max": "300000"
+   },
+   "config/logger/logduration": {
+    "step/secs": "1",
+    "min/secs": "1"
+   }
+  },
+  "locked": [
+   "devinfo/device/sn",
+   "status/device/time",
+   "status/sensor0/value/max"
+  ],
+  "unlocked": [
+   "config/device/name",
+   "config/logger/start_time"
+  ],
+  "varCount": 27
+ },
+ "changes": {
+  "ints": {
+   "status/logger/free_records": 31992,
+   "status/sensor0/value/aktual": 4500,
+   "status/sensor0/value/min": 2310
+  },
+  "enums": {
+   "status/logger/state": [
+    2,
+    "Running"
+   ]
+  },
+  "times": {
+   "status/device/time": "2026-12-17T10:15:32"
+  },
+  "stillLocked": [
+   "status/logger/state"
+  ]
+ },
+ "files": [
+  {
+   "number": 1,
+   "channels": [
+    "temperature"
+   ],
+   "start": "2026-12-14T08:00:00",
+   "intervalSeconds": 60,
+   "startEvent": "BTN",
+   "stopEvent": "PC",
+   "startedBy": "button",
+   "stoppedBy": "computer",
+   "samples": [
+    [
+     1,
+     "2026-12-14T08:00:00",
+     4.5,
+     null
+    ],
+    [
+     2,
+     "2026-12-14T08:01:00",
+     4.52,
+     null
+    ],
+    [
+     3,
+     "2026-12-14T08:02:00",
+     -1.25,
+     null
+    ],
+    [
+     4,
+     "2026-12-14T08:03:00",
+     21.375,
+     null
+    ]
+   ]
+  },
+  {
+   "number": 2,
+   "channels": [
+    "temperature",
+    "humidity"
+   ],
+   "start": "2026-12-16T23:59:30",
+   "intervalSeconds": 15,
+   "startEvent": "RTC",
+   "stopEvent": "CONT",
+   "startedBy": "clock",
+   "stoppedBy": "stillRecording",
+   "samples": [
+    [
+     1,
+     "2026-12-16T23:59:30",
+     3.01,
+     55.0
+    ],
+    [
+     2,
+     "2026-12-16T23:59:45",
+     2.99,
+     54.875
+    ],
+    [
+     3,
+     "2026-12-17T00:00:00",
+     -40.0,
+     100.0
+    ]
+   ]
+  },
+  {
+   "number": 3,
+   "channels": [
+    "temperature"
+   ],
+   "start": "2026-12-17T09:00:00",
+   "intervalSeconds": 86400,
+   "startEvent": "ON",
+   "stopEvent": "WDT",
+   "startedBy": "powerOn",
+   "stoppedBy": "unknown",
+   "samples": []
+  }
+ ],
+ "errors": [
+  [
+   "rtc",
+   "flags",
+   "3"
+  ],
+  [
+   "sensor0",
+   "enum",
+   "1"
+  ]
+ ],
+ "changeName": "<tploggerdata><node name=\"config\"><node name=\"device\"><var name=\"name\" type=\"string\">Kitchen</var></node></node></tploggerdata>",
+ "changeStart": "<tploggerdata><node name=\"config\"><node name=\"logger\"><var name=\"start_time\" type=\"datetime\"><year>2026</year><month>12</month><day>25</day><hour>7</hour><min>30</min><sec>0</sec></var></node></node></tploggerdata>",
+ "changeInterval": "<tploggerdata><node name=\"config\"><node name=\"logger\"><var name=\"logduration\" type=\"timeduration\"><msecs>0</msecs><secs>30</secs><mins>5</mins><hours>0</hours><days>0</days></var></node></node></tploggerdata>",
+ "changeTrigger": "<tploggerdata><node name=\"config\"><node name=\"logger\"><node name=\"start_triggers\"><var name=\"devon\" type=\"boolean\">t</var></node></node></node></tploggerdata>"
+}

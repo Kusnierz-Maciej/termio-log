@@ -1,0 +1,16 @@
+<tploggerconf>
+<units>
+<converter name="sensor0"><i><unit>°C</unit><precision>2</precision><mul>1</mul><div>1000</div><offset>0</offset></i></converter>
+<converter name="sensor1"><i unit="%RH" precision="1" mul="1" div="1000" offset="0"/></converter>
+</units>
+<commands>
+<cmd><type>system</type><call>c</call><name>config</name></cmd>
+<cmd><type>system</type><call>a</call><name>info</name></cmd>
+<cmd><type>system</type><call>d</call><name>diff</name></cmd>
+<cmd><type>system</type><call>f</call><name>files</name><desc>Read all recordings</desc></cmd>
+<cmd><type>user</type><call>R</call><name>start</name></cmd>
+<cmd><type>user</type><call>S</call><name>stop</name></cmd>
+<cmd><type>user</type><call>A</call><name>clear alarms</name></cmd>
+<cmd><type>user</type><call>e</call><name>erase</name><warning>Deletes all recordings</warning></cmd>
+</commands>
+</tploggerconf>

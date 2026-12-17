@@ -1,0 +1,55 @@
+<tploggerdata>
+<node name="devinfo"><prop name="locked">t</prop>
+<node name="device">
+<var name="sn" type="string">000123456789</var>
+<var name="fwver" type="string">1.42</var>
+</node>
+<node name="logger"><var name="reccnt" type="integer">7</var></node>
+<node name="sensor0"><node name="calibration">
+<var name="x0" type="convertable">0</var>
+<var name="x1" type="convertable">100000</var>
+</node></node>
+</node>
+<node name="config">
+<node name="device">
+<var name="name" type="string">Fridge 2</var>
+<var name="led_mode" type="enum"><i name="off" value="0"/><i name="blink" value="1"/><i name="on" value="2"/>1</var>
+<var name="always_on" type="boolean">f</var>
+</node>
+<node name="logger">
+<var name="logduration" type="timeduration"><prop name="step"><days>0</days><hours>0</hours><mins>0</mins><secs>1</secs><msecs>0</msecs></prop><prop name="min"><days>0</days><hours>0</hours><mins>0</mins><secs>1</secs><msecs>0</msecs></prop><days>0</days><hours>0</hours><mins>1</mins><secs>0</secs><msecs>0</msecs></var>
+<var name="logmode" type="enum"><i name="stop" value="0"/><i name="overwrite" value="1"/>0</var>
+<var name="start_time" type="datetime"><year>2026</year><month>12</month><day>24</day><hour>8</hour><min>0</min><sec>0</sec></var>
+<var name="stop_time" type="datetime"><year>2026</year><month>12</month><day>24</day><hour>17</hour><min>30</min><sec>0</sec></var>
+<node name="start_triggers">
+<var name="btn" type="boolean">t</var>
+<var name="rtc" type="boolean">yes</var>
+<var name="devon" type="boolean">0</var>
+</node>
+<node name="stop_triggers">
+<var name="btn" type="boolean">true</var>
+<var name="rtc" type="boolean">n</var>
+</node>
+</node>
+<node name="sensor0"><node name="alarm">
+<var name="min" type="convertable"><prop name="min">-50000</prop><prop name="max">300000</prop>2000</var>
+<var name="max" type="convertable"><prop name="min">-50000</prop><prop name="max">300000</prop>8000</var>
+<var name="mode" type="enum"><i name="off" value="0"/><i name="on" value="1"/>1</var>
+</node></node>
+</node>
+<node name="status"><prop name="locked">t</prop>
+<node name="device">
+<var name="time" type="datetime"><year>2026</year><month>12</month><day>17</day><hour>10</hour><min>15</min><sec>30</sec></var>
+<node name="alarm"><var name="lobatt_detected" type="boolean">f</var></node>
+</node>
+<node name="logger">
+<var name="state" type="enum"><i name="Stopped" value="0"/><i name="Waiting event" value="1"/><i name="Running" value="2"/><i name="Problem: Full" value="3"/>0</var>
+<var name="free_records" type="integer">31993</var>
+</node>
+<node name="sensor0"><node name="value">
+<var name="aktual" type="convertable">4375</var>
+<var name="min" type="convertable">2310</var>
+<var name="max" type="convertable">11080</var>
+</node></node>
+</node>
+</tploggerdata>

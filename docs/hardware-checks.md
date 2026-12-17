@@ -71,6 +71,14 @@ session (add one line per assumption as Phase 2 goes on):
       after a lost ACK; `s`: the logger's `C`, ACK within 2 s, `CAN` on a rejected change;
       plain-text `X` / `x` ending in 300 ms of silence; the padding and line breaks dropped from
       a file (bytes below 0x20).
+- [ ] **File parsers** (`XmlFiles.cs`, `xml-files.ts`; tested only on `testdata/xml-synthetic/`,
+      written by hand): the real `c a d f X` files against them, saved as new vectors. In
+      particular: datetime month 1–12 (LogSoft) or 0–11 (vendor 2012); data big-endian (LogSoft)
+      or little-endian (vendor); values / 1000 or through the converters (TERMIO-31's 0.1 / 1 °C);
+      converter `<i>` fields as elements or attributes; whether a `d` reply carries props and
+      options; `locked` on nodes; enum values 0, 1, 2… (LogSoft writes the position); what a
+      convertable outside −100 … 1200 means; sensors without temperature; the root element's
+      attributes. Then a first `s` with read-back: does the logger take our change payload?
 - [ ] XML-only UI built on the device-level fake only (`HANDOFF.md`, "From the XML-only UI
       step"): whether triggers can change while recording, whether a start clears the alarm
       arrows, LogSoft's `devon = f` before `S`, whether the low-battery flag returns while the

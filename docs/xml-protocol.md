@@ -173,6 +173,29 @@ the document says month 0–11, **LogSoft uses 1–12** 💾 `cDateTimeParam`), 
 (signed 32-bit, through the sensor's converter). A `sensorN` node above a `convertable` selects
 its converter.
 
+How LogSoft reads a `var` 💾 (`cParametr`, `cDataManager`, the `c*Param` classes; used by our
+parsers, `Hal/Xml/XmlFiles.cs`, `web/src/hal/xml-files.ts`):
+
+- The value is the var's **last child** (its text), after any `<prop>` and enum `<i>` children.
+- `datetime` / `date` / `time` / `timeduration` hold child elements (`year month day hour min sec`,
+  `days hours mins secs msecs`). A `prop` can have children too: `step` of a `timeduration`
+  carries `secs` / `mins` parts (LogSoft hides the seconds field unless `step/secs` is 1).
+- `locked`: a `<prop name="locked">t</prop>` on the var (LogSoft looks only at the var's own
+  first prop; we also take an ancestor node's, to be safe).
+- `convertable`: raw / 1000, shown as `----` outside −100 … 1200 (probably a sensor fault ❓).
+  `min` / `max` props are raw values.
+- enum options `<i name="…" value="…"/>`; LogSoft **writes the option's position in its list**, not
+  its `value` (the same while the values run 0, 1, 2…).
+- Changes (`s`): the var copied with its attributes (`name`, `type`) and the new value as its
+  text or parts, under copies of its ancestor nodes and the root (attributes kept, no other
+  children). Booleans are written `t` / `f`; a datetime's parts in the order year … sec, a
+  duration's msecs, secs, mins, hours, days.
+- `cmd` entries have **child elements** `name`, `call`, `type` (LogSoft `cCommand`); for the
+  converters' `<i>` the form (child elements or attributes) is unknown ❓, our parser takes both.
+- Recorded data (`Logi.GetLogs`): per sample the temperature value, then the humidity value when
+  bit 1 of `sensors` is set; sample n at start + duration × (n − 1); `duration` may carry
+  milliseconds.
+
 Paths LogSoft uses 💾 (the full tree is unknown ❓):
 
 | Path | What |

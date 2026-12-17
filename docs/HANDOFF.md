@@ -224,7 +224,7 @@ Phase 2 (XML groundwork without hardware), started 2026-12-17:
   `HidTransport` → `ByteTransport` (`hal-split.md`, Layers). Same members (`Open`, `Write`,
   `ReadByte`, `Purge`); `Open(productName)` may be ignored by a transport that finds its device
   by USB ID (the FT260). A rename only: no behaviour or test change.
-- **XML command layer and XMODEM-CRC** (this commit, C# `Hal/Xml/`, TS `hal/xmodem.ts`):
+- `6c42f64` **XML command layer and XMODEM-CRC** (C# `Hal/Xml/`, TS `hal/xmodem.ts`):
   `XmodemCrc16` / `xmodemCrc16` (poly 0x1021, init 0; `"123456789"` → 0x31C3), `XmodemCommandClient`:
   `ReadFile` (`c a d f`: `O`, then XMODEM receive on `C`, NAK and retry a bad / cut block, ACK and
   drop a repeated one, CAN CAN on cancel), `SendTreeChange` (`s`: wait for the logger's `C`,
@@ -238,6 +238,18 @@ Phase 2 (XML groundwork without hardware), started 2026-12-17:
   block, NAK, rejected change). Tests: `XmodemCommandClientTests` (23), `xmodem.test.ts` (20).
   What rests on assumptions: `hardware-checks.md` § 3. The info tree behind the mock comes with
   the parsers.
+- **XML file parsers** (this commit, C# `Hal/Xml/XmlFiles.cs`, TS `hal/xml-files.ts`), read as
+  LogSoft reads them (its decompiled source, `~/Downloads/LogSoft/Logger`, read for this; findings
+  added to `xml-protocol.md` § 4): `LoggerConfiguration` / `parseConfiguration` (converters,
+  commands by name), `InfoTree` (paths, types, parts, enum options, props incl. `step/secs`,
+  locks inherited from nodes; typed reads `String Bool Int Thousandths Time Duration Enum`; `With`
+  lays a `d` reply over an `a` tree and keeps its props; `Change(path, value)` builds the `s`
+  payload as LogSoft, refusing locked, unknown or mistyped values), `DataFile` / `parseDataFile`
+  (recordings with raw values, big-endian base64, `ToRecording` / `xmlRecording` and samples for
+  the HAL, event codes to `RecordingEvent`, `EncodeValues` for mocks), `ErrorsFile` /
+  `parseErrors`. Shared synthetic vectors: `testdata/xml-synthetic/` (README: not from a logger;
+  `expected.json` read by both). Tests: `XmlFilesTests` (9), `xml-files.test.ts` (9, happy-dom
+  for `DOMParser`). Assumptions to check: `hardware-checks.md` § 3.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
