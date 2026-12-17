@@ -7,7 +7,7 @@ namespace TermioLog.Hal.Transport;
 /// report <c>[0x00, dataByte]</c>: writes send one report per frame byte; reads take byte[1]
 /// of each input report. Mirrors the reference app's KomunikacjaModbus.PortWrite/PortReadByte.
 /// </summary>
-public sealed class HidSharpTransport(TimeSpan? writePacing = null) : IHidTransport
+public sealed class HidSharpTransport(TimeSpan? writePacing = null) : IByteTransport
 {
     /// <summary>
     /// Delay after each 1-byte report. On Windows (vendor app) every HID write blocks until the

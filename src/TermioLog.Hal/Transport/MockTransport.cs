@@ -13,7 +13,7 @@ namespace TermioLog.Hal.Transport;
 /// Time moves only when a test says so (<see cref="AdvanceTo"/>): then the mock starts a
 /// scheduled recording and records samples, as the logger does.
 /// </summary>
-public sealed class MockTransport : IHidTransport
+public sealed class MockTransport : IByteTransport
 {
     private readonly ushort[] _registers;
     private readonly List<byte> _rxFromHost = [];   // bytes the host wrote, assembled into a request

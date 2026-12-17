@@ -53,7 +53,7 @@ public class ModbusClientTests
     }
 
     /// <summary>Puts one foreign (CRC-valid) reply in front of the first real one.</summary>
-    private sealed class StrayReplyTransport(MockTransport inner, byte[] body) : IHidTransport
+    private sealed class StrayReplyTransport(MockTransport inner, byte[] body) : IByteTransport
     {
         private readonly Queue<byte> _stray = new(WithCrc(body));
         public bool StraySent => _stray.Count == 0;

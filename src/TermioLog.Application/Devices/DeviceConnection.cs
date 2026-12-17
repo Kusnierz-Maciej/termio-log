@@ -40,12 +40,12 @@ public static class DeviceConnection
             await fake.ConnectAsync(ct).ConfigureAwait(false);
             return fake;
         }
-        IHidTransport transport = CreateTransport(source);
+        IByteTransport transport = CreateTransport(source);
         return await LoggerDeviceFactory.CreateAsync(transport, productName, ct).ConfigureAwait(false);
     }
 
     /// <summary>The raw transport, unopened: a seeded mock or the real HID device.</summary>
-    public static IHidTransport CreateTransport(DeviceSource source) => source switch
+    public static IByteTransport CreateTransport(DeviceSource source) => source switch
     {
         DeviceSource.Mock => CreateSeededMock(humidity: false),
         DeviceSource.MockHumidity => CreateSeededMock(humidity: true),

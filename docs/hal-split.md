@@ -165,7 +165,9 @@ Factory       LoggerDeviceFactory: picks by USB VID/PID, then (Modbus) by reg 17
 ```
 
 Today's `IHidTransport` becomes the Modbus line's transport; both expose the same byte stream
-(`Write`, `ReadByte`, `Purge`), so link tests and the protocol log keep working for both.
+(`Write`, `ReadByte`, `Purge`), so link tests and the protocol log keep working for both. Done
+(Phase 2): the interface is `IByteTransport` (TS `ByteTransport`), with the same members;
+`HidSharpTransport` / `WebHidTransport` are the Modbus line's.
 
 ## Option B — A plus a parameter layer
 

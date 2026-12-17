@@ -44,7 +44,7 @@ TermioLog.Hal
   │     ├── ModbusClient       (frame build/parse + CRC + ret/timeout state machine)
   │     └── ModbusCrc16        (standard Modbus CRC, poly 0xA001, init 0xFFFF)
   └── transport/
-        ├── IHidTransport       (OpenByProductName, Write(byte[]), ReadByte(timeout), Purge)
+        ├── IByteTransport      (Open, Write(bytes), ReadByte(timeout), Purge: the UART byte stream, both lines)
         ├── HidSharpTransport   (real device via HidSharp — cross-platform)
         └── MockTransport       (in-memory register bank for tests / offline Console)
 ```

@@ -9,7 +9,7 @@ import { ModbusClient, ModbusError, buildRequest } from '../src/hal/modbus';
 import { MemoryFullPolicy, StartMode, inRange, isContinuous, rangeForTimes, sampleTime } from '../src/hal/models';
 import { Reg } from '../src/hal/reg';
 import { naive } from '../src/hal/time';
-import type { HidTransport } from '../src/hal/transport';
+import type { ByteTransport } from '../src/hal/transport';
 import { createDemoTransport, tickDemo } from '../src/app/demo';
 
 function mockUnit(deviceType = 0x0310) {
@@ -90,7 +90,7 @@ describe('Modbus client: replies to another request', () => {
     mock.load(0, 0x1111, 0x2222);
     // A one-register reply, as for another program's request, arrives before ours.
     let stray = true;
-    const transport: HidTransport = {
+    const transport: ByteTransport = {
       get isOpen() {
         return mock.isOpen;
       },
@@ -531,7 +531,7 @@ describe('link test', () => {
 });
 
 /** Delivers at most `limit` bytes of each reply, like the Apple Silicon byte loss. */
-class TruncatingTransport implements HidTransport {
+class TruncatingTransport implements ByteTransport {
   private readonly inner = new MockTransport();
   private delivered = 0;
   constructor(private readonly limit: number) {}

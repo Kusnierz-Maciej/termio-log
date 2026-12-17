@@ -10,7 +10,7 @@ import { ModbusClient, ModbusError, type FrameEvent } from '../hal/modbus';
 import { type FeatureSet, featureSet } from '../hal/features';
 import type { DeviceInfo, DeviceProfile, LiveReading } from '../hal/models';
 import type { MockTransport } from '../hal/mock-transport';
-import type { HidTransport } from '../hal/transport';
+import type { ByteTransport } from '../hal/transport';
 import { WebHidTransport, isLogger, isWebHidSupported, knownLoggers } from '../hal/webhid-transport';
 import { runLinkTest, type LinkTestStep } from '../hal/link-test';
 import { type DemoModel, createDemoTransport, createXmlDemo, isXmlDemo, tickDemo, tickXmlDemo } from './demo';
@@ -37,7 +37,7 @@ export class Session extends EventTarget {
   readonly frames: LoggedFrame[] = [];
 
   private hid: HIDDevice | null = null;
-  private transport: HidTransport | null = null;
+  private transport: ByteTransport | null = null;
   private demo: MockTransport | null = null;
   /** The XML-like demo: a device with no transport underneath. */
   private fake: FakeLoggerDevice | null = null;
@@ -151,7 +151,7 @@ export class Session extends EventTarget {
    * for the call and opened again on the next one. Otherwise `other` (any HID device the user
    * picked) is opened just for the call; the session's own connection stays as it is.
    */
-  runRaw<T>(op: (t: HidTransport) => Promise<T>, other?: HIDDevice): Promise<T> {
+  runRaw<T>(op: (t: ByteTransport) => Promise<T>, other?: HIDDevice): Promise<T> {
     return this.enqueue(async () => {
       if (other && other !== this.hid) {
         const t = new WebHidTransport(other);
@@ -227,7 +227,7 @@ export class Session extends EventTarget {
     return device;
   }
 
-  private async openTransport(): Promise<HidTransport> {
+  private async openTransport(): Promise<ByteTransport> {
     if (this.fake) throw new Error('The XML-like demo logger is simulated without a link: there is nothing to test or dump.');
     if (this.mode === 'demo' && this.demo) {
       await this.demo.open();

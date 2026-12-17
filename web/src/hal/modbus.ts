@@ -1,8 +1,8 @@
-// Modbus RTU client over a HidTransport. Mirrors TermioLog.Hal/Modbus/ModbusClient.cs.
+// Modbus RTU client over a ByteTransport. Mirrors TermioLog.Hal/Modbus/ModbusClient.cs.
 // Requests use slave 0xFF (the device answers as 0x01); replies are checked by function + CRC.
 // Not re-entrant: callers must serialise access (see app/session.ts).
 
-import type { HidTransport } from './transport';
+import type { ByteTransport } from './transport';
 
 /** Standard Modbus RTU CRC-16 (init 0xFFFF, reflected, polynomial 0xA001). */
 export function crc16(data: ArrayLike<number>, length = data.length): number {
@@ -53,7 +53,7 @@ export class ModbusClient {
   private readonly opt: ModbusOptions;
 
   constructor(
-    private readonly transport: HidTransport,
+    private readonly transport: ByteTransport,
     options: Partial<ModbusOptions> = {},
     private readonly onFrame?: FrameListener,
   ) {

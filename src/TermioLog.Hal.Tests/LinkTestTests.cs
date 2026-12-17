@@ -60,7 +60,7 @@ public class LinkTestTests
     }
 
     /// <summary>Drops every Nth reply byte once a reply is longer than <c>fromByte</c>.</summary>
-    private sealed class LossyTransport(IHidTransport inner, int dropEvery, int fromByte) : IHidTransport
+    private sealed class LossyTransport(IByteTransport inner, int dropEvery, int fromByte) : IByteTransport
     {
         private int _index;
         public bool IsOpen => inner.IsOpen;

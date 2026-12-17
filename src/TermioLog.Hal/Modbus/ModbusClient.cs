@@ -3,11 +3,11 @@ using TermioLog.Hal.Transport;
 namespace TermioLog.Hal.Modbus;
 
 /// <summary>
-/// Modbus RTU client over an <see cref="IHidTransport"/>. Requests use slave address 0xFF
+/// Modbus RTU client over an <see cref="IByteTransport"/>. Requests use slave address 0xFF
 /// (the device answers as 0x01); responses are validated by function + CRC. Mirrors the
 /// reference app's frame builders and read loop. Not thread-safe; serialize access.
 /// </summary>
-public sealed class ModbusClient(IHidTransport transport, ModbusOptions? options = null) : IModbusClient
+public sealed class ModbusClient(IByteTransport transport, ModbusOptions? options = null) : IModbusClient
 {
     private const byte RequestSlave = 0xFF;
     private readonly ModbusOptions _opt = options ?? new ModbusOptions();

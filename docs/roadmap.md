@@ -213,7 +213,9 @@ web app) together, on its own branch.
       (the list: `hardware-checks.md`, section 1; Phase 2 goes on meanwhile).
 
 ### Phase 2 — XML groundwork without hardware
-- [ ] Byte transport interface shared by both lines; `Ft260Transport` (HidSharp, WebHID):
+- [x] Byte transport interface shared by both lines: `IByteTransport` / `ByteTransport` (renamed
+      from `IHidTransport` / `HidTransport`, same members).
+- [ ] `Ft260Transport` (HidSharp, WebHID):
       output report `0xFE` `[len, data]`, input `0xF0`–`0xFE`, UART setup by feature report `0xA1`
       per FTDI AN_394 (layout to confirm on hardware).
 - [ ] `XmodemCommandClient`: command → `O`/`E`/`P`, XMODEM-CRC receive and send (CRC-16/XMODEM,

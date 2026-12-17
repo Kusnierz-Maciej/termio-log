@@ -8,9 +8,9 @@ import * as C from './codec';
 import { maxSamplesFor } from './logger-device';
 import { crc16 } from './modbus';
 import { Reg } from './reg';
-import type { HidTransport } from './transport';
+import type { ByteTransport } from './transport';
 
-export class MockTransport implements HidTransport {
+export class MockTransport implements ByteTransport {
   readonly registers: Uint16Array;
   private rx: number[] = [];
   private tx: number[] = [];

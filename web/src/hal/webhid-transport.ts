@@ -7,7 +7,7 @@
 // bytes, and on the Service page (protocol log redrawn per frame) every request then went
 // unanswered. writePacingMs > 0 falls back to one byte at a time with that gap.
 
-import type { HidTransport } from './transport';
+import type { ByteTransport } from './transport';
 
 export const LoggerFilter: HIDDeviceFilter = { vendorId: 0x7878, productId: 0x7000 };
 
@@ -29,7 +29,7 @@ export const isLogger = (d: HIDDevice) => d.vendorId === LoggerFilter.vendorId &
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export class WebHidTransport implements HidTransport {
+export class WebHidTransport implements ByteTransport {
   private queue: number[] = [];
   private head = 0;
   private waiter: (() => void) | null = null;

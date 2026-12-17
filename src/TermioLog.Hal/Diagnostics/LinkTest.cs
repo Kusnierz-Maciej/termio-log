@@ -70,7 +70,7 @@ public static class LinkTest
     /// Run <paramref name="rounds"/> reads per reply size over an already open transport.
     /// The transport is not disposed.
     /// </summary>
-    public static LinkTestResult Run(IHidTransport transport, int rounds = 10, ModbusOptions? options = null,
+    public static LinkTestResult Run(IByteTransport transport, int rounds = 10, ModbusOptions? options = null,
         CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(rounds, 1);
@@ -113,7 +113,7 @@ public static class LinkTest
     };
 
     /// <summary>Counts bytes read since the last purge (the client purges before each request).</summary>
-    private sealed class CountingTransport(IHidTransport inner) : IHidTransport
+    private sealed class CountingTransport(IByteTransport inner) : IByteTransport
     {
         public int BytesRead { get; private set; }
         public bool IsOpen => inner.IsOpen;

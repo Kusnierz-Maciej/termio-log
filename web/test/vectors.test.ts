@@ -6,7 +6,7 @@ import { createLoggerDevice } from '../src/hal/logger-device';
 import { ModbusClient, buildRequest, crc16, toHex } from '../src/hal/modbus';
 import { MemoryFullPolicy } from '../src/hal/models';
 import { formatDate, formatIso } from '../src/hal/time';
-import type { HidTransport } from '../src/hal/transport';
+import type { ByteTransport } from '../src/hal/transport';
 
 const bytes = (hex: string) => hex.split(' ').map((h) => parseInt(h, 16));
 
@@ -70,7 +70,7 @@ describe('shared protocol vectors', () => {
 });
 
 /** Answers function-3 reads from a fixed register image (read-only). */
-class ReplayTransport implements HidTransport {
+class ReplayTransport implements ByteTransport {
   isOpen = true;
   private out: number[] = [];
   constructor(private readonly regs: number[]) {}

@@ -218,6 +218,13 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 318, 
   Recording column; two files with `--per-recording`). No Console test project: the naming and
   splitting are tested in `RecordingFilesTests`. Docs: `cli.md`.
 
+Phase 2 (XML groundwork without hardware), started 2026-12-17:
+
+- **Byte transport** (this commit, C# and TS): `IHidTransport` → `IByteTransport`, TS
+  `HidTransport` → `ByteTransport` (`hal-split.md`, Layers). Same members (`Open`, `Write`,
+  `ReadByte`, `Purge`); `Open(productName)` may be ignored by a transport that finds its device
+  by USB ID (the FT260). A rename only: no behaviour or test change.
+
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 
 - Empty memory → no recording (not one with 0 samples).

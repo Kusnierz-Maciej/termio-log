@@ -16,7 +16,7 @@ import { createLoggerDevice, type LoggerDevice } from './logger-device';
 import { ModbusClient, toHex, type ModbusOptions } from './modbus';
 import { Reg } from './reg';
 import { formatIso, naiveNow } from './time';
-import type { HidTransport } from './transport';
+import type { ByteTransport } from './transport';
 
 export const DiagnosticsFormat = 'termiolog-diagnostics';
 export const DiagnosticsFormatVersion = 1;
@@ -152,7 +152,7 @@ export interface DiagnosticsData {
  * Collect the dump over an open transport. Never throws for device or link errors. The planned
  * total grows when a refused block is read one register at a time.
  */
-export async function collectDiagnostics(transport: HidTransport, options: DiagnosticsOptions): Promise<DiagnosticsData> {
+export async function collectDiagnostics(transport: ByteTransport, options: DiagnosticsOptions): Promise<DiagnosticsData> {
   const t0 = performance.now();
   const at = () => Math.round(performance.now() - t0);
   const rec = new RecordingTransport(transport, at);
@@ -502,12 +502,12 @@ function plain(value: unknown): unknown {
 }
 
 /** Records every request and the raw bytes that came back for it, before any parsing. */
-export class RecordingTransport implements HidTransport {
+export class RecordingTransport implements ByteTransport {
   readonly exchanges: Exchange[] = [];
   private current: (Exchange & { bytes: number[]; sentAt: number }) | null = null;
 
   constructor(
-    private readonly inner: HidTransport,
+    private readonly inner: ByteTransport,
     private readonly at: () => number,
   ) {}
 

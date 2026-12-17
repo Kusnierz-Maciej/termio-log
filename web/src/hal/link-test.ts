@@ -3,7 +3,7 @@
 // that come back.
 
 import { ModbusClient, ModbusError, type ModbusOptions } from './modbus';
-import type { HidTransport } from './transport';
+import type { ByteTransport } from './transport';
 
 export type ExchangeOutcome = 'ok' | 'noReply' | 'incomplete';
 export type LinkVerdict = 'ok' | 'noReply' | 'losesBytes' | 'unreliable';
@@ -27,7 +27,7 @@ export const RegisterCounts = [1, 29];
 export const LinkTestOptions: Partial<ModbusOptions> = { maxRetries: 0, interByteTimeoutMs: 300 };
 
 export async function runLinkTest(
-  transport: HidTransport,
+  transport: ByteTransport,
   rounds = 10,
   onAttempt?: (done: number, total: number) => void,
 ): Promise<LinkTestStep[]> {
@@ -65,9 +65,9 @@ export function linkVerdict(steps: LinkTestStep[]): LinkVerdict {
 }
 
 /** Counts bytes read since the last purge (the client purges before each request). */
-class CountingTransport implements HidTransport {
+class CountingTransport implements ByteTransport {
   bytesRead = 0;
-  constructor(private readonly inner: HidTransport) {}
+  constructor(private readonly inner: ByteTransport) {}
   get isOpen() {
     return this.inner.isOpen;
   }

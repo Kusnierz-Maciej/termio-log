@@ -1,7 +1,8 @@
-// Byte transport to the logger. Mirrors TermioLog.Hal/Transport/IHidTransport.cs, but async:
-// the browser has no blocking reads.
+// Byte transport to the logger: the UART byte stream behind the USB device, for both protocol
+// lines (the Modbus line's 1-byte HID reports, the XML line's FT260 bridge). Mirrors
+// TermioLog.Hal/Transport/IByteTransport.cs, but async: the browser has no blocking reads.
 
-export interface HidTransport {
+export interface ByteTransport {
   readonly isOpen: boolean;
   open(): Promise<void>;
   close(): Promise<void>;

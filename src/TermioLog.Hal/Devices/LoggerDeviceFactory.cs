@@ -16,7 +16,7 @@ public static class LoggerDeviceFactory
     /// Ownership of <paramref name="transport"/> passes to the returned device.
     /// </summary>
     public static async Task<ILoggerDevice> CreateAsync(
-        IHidTransport transport, string productName = "Logger", CancellationToken ct = default)
+        IByteTransport transport, string productName = "Logger", CancellationToken ct = default)
     {
         if (!transport.IsOpen) transport.Open(productName);
         var modbus = new ModbusClient(transport);
