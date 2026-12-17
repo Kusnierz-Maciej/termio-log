@@ -364,6 +364,14 @@ v0.13.1, except one old fault found with the button start:
   start / stop (recording 3), download and CSV, name, clock sync, triggers, thresholds, dump.
   CLI on `--mock-xml`: info, live, triggers, capacity, interval, thresholds, download, log start,
   dump; `test` and `erase` refused. Web 388, C# 272.
+- **Owner's UI notes** (this commit): the Demo dialog offers the XML line first and by default
+  ("XML line (newer loggers)"), the Modbus line is "Modbus line (USB docking station)"; on Live,
+  "Read every" is the first row of the list (its menu in the value column), and Min / Max /
+  Display MIN / MAX sit indented under a Temperature and a Humidity heading (`InfoGroup`,
+  `InfoItem indent`). Changed tests: the demo's defaults (now XML) and the Live humidity Min
+  (no "Humidity min" label any more). Erase on the XML line: LogSoft has it (`D` below firmware
+  1.42, `e DELETE` from 1.42, refused while Running); the owner wants it tested first thing
+  after the dumps (`hardware-checks.md` § 3), then added to the XML device.
 
 Decisions taken with the owner (all in `hal-split.md`, "Decisions" 2, 5, 6):
 

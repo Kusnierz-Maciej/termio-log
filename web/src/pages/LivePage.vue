@@ -15,6 +15,7 @@ import { liveSamples, MaxPoints, type Point, type Seen, seenNothing, seenWith } 
 import { type CountdownState, nextMeasurement } from '../app/measurement';
 import AlarmStatus from '../components/AlarmStatus.vue';
 import BusyButton from '../components/BusyButton.vue';
+import InfoGroup from '../components/InfoGroup.vue';
 import InfoItem from '../components/InfoItem.vue';
 import InfoList from '../components/InfoList.vue';
 import OverviewChart from '../components/OverviewChart.vue';
@@ -382,29 +383,30 @@ const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–'
         </template>
         <ReadingDisplay :reading="reading" :thresholds="thresholds" />
         <InfoList narrow class="mt-3">
+          <InfoItem v-if="!hasCountdown" label="Read every"
+            ><BFormSelect id="live-read-every" v-model="readEvery" :options="readEveryMenu" size="sm" class="w-auto" aria-label="Read every"
+          /></InfoItem>
           <InfoItem label="Alarms" mono><AlarmStatus v-if="reading" :alarms="reading.alarms" /><template v-else>–</template></InfoItem>
-          <InfoItem label="Min" mono>{{ seenText(seenTemp, temp)[0] }}</InfoItem>
-          <InfoItem label="Max" mono>{{ seenText(seenTemp, temp)[1] }}</InfoItem>
-          <template v-if="hasHumidity">
-            <InfoItem label="Humidity min" mono>{{ seenText(seenHum, hum)[0] }}</InfoItem>
-            <InfoItem label="Humidity max" mono>{{ seenText(seenHum, hum)[1] }}</InfoItem>
-          </template>
+          <InfoGroup label="Temperature" />
+          <InfoItem label="Min" mono indent>{{ seenText(seenTemp, temp)[0] }}</InfoItem>
+          <InfoItem label="Max" mono indent>{{ seenText(seenTemp, temp)[1] }}</InfoItem>
           <template v-if="display">
-            <InfoItem label="Display MIN" mono>{{ temp(display.tempMin) }}</InfoItem>
-            <InfoItem label="Display MAX" mono>{{ temp(display.tempMax) }}</InfoItem>
-            <template v-if="display.humMin !== null && display.humMax !== null">
-              <InfoItem label="Humidity display MIN" mono>{{ hum(display.humMin) }}</InfoItem>
-              <InfoItem label="Humidity display MAX" mono>{{ hum(display.humMax) }}</InfoItem>
+            <InfoItem label="Display MIN" mono indent>{{ temp(display.tempMin) }}</InfoItem>
+            <InfoItem label="Display MAX" mono indent>{{ temp(display.tempMax) }}</InfoItem>
+          </template>
+          <template v-if="hasHumidity">
+            <InfoGroup label="Humidity" />
+            <InfoItem label="Min" mono indent>{{ seenText(seenHum, hum)[0] }}</InfoItem>
+            <InfoItem label="Max" mono indent>{{ seenText(seenHum, hum)[1] }}</InfoItem>
+            <template v-if="display && display.humMin !== null && display.humMax !== null">
+              <InfoItem label="Display MIN" mono indent>{{ hum(display.humMin) }}</InfoItem>
+              <InfoItem label="Display MAX" mono indent>{{ hum(display.humMax) }}</InfoItem>
             </template>
           </template>
           <InfoItem label="Logged for" mono>{{ loggedFor }}</InfoItem>
           <InfoItem label="Updated" mono>{{ updated === null ? '–' : formatTime(new Date(updated)) }}</InfoItem>
           <InfoItem v-if="hasCountdown" label="Next update" mono>{{ nextText }}</InfoItem>
         </InfoList>
-        <div v-if="!hasCountdown" class="d-flex align-items-center gap-2 mt-2">
-          <label for="live-read-every" class="small text-body-secondary">Read every</label>
-          <BFormSelect id="live-read-every" v-model="readEvery" :options="readEveryMenu" size="sm" class="w-auto" />
-        </div>
         <BusyButton variant="outline-secondary" size="sm" class="mt-2" :action="resetAlarms"><i class="bi bi-bell-slash"></i> Reset alarms</BusyButton>
       </Panel>
     </div>

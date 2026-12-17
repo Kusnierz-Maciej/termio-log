@@ -52,6 +52,8 @@ async function openLive(): Promise<{ w: VueWrapper; router: Router }> {
 const field = (w: VueWrapper, id: string) => w.get<HTMLInputElement>(`#${id}`);
 const button = (w: VueWrapper, text: string) => w.findAll('button').find((b) => b.text().trim() === text)!;
 const row = (w: VueWrapper, label: string) => w.findAll('dt').find((d) => d.text() === label)!.element.nextElementSibling!.textContent!.trim();
+/** Every row with this label, in order (Min / Max repeat under Temperature and Humidity). */
+const rows = (w: VueWrapper, label: string) => w.findAll('dt').filter((d) => d.text() === label).map((d) => d.element.nextElementSibling!.textContent!.trim());
 const badge = (w: VueWrapper) => w.get('.nav-link.active').text().includes('modified');
 const points = () => charts.last!.data.datasets[0].data;
 
@@ -69,7 +71,8 @@ describe('Live', () => {
   it('the reading, with one chart point for the measurement so far', async () => {
     const { w } = await openLive();
     await vi.waitFor(() => expect(row(w, 'Min')).toMatch(/°C$/));
-    expect(row(w, 'Humidity min')).toMatch(/%RH$/);
+    // Min under Temperature, then under Humidity.
+    expect(rows(w, 'Min')).toEqual([expect.stringMatching(/°C$/), expect.stringMatching(/%RH$/)]);
     expect(row(w, 'Updated')).toMatch(/^\d\d:\d\d:\d\d$/);
     expect(points()).toHaveLength(1);
     expect(charts.last!.data.datasets[1].data).toHaveLength(1);

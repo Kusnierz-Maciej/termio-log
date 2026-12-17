@@ -106,6 +106,15 @@ The read-only session is in `roadmap.md`, Phase 3, under the safety rules of `xm
 § 7. Never send `D`, `e`, `v`, `F`, `U`, `?`, `r`. Assumptions made by code written before that
 session (add one line per assumption as Phase 2 goes on):
 
+- [ ] **Erase (delete data), first thing after the read-only dumps** (the owner's wish,
+      2026-12-17). The vendor's LogSoft has it ("Kasuj" in the files panel, `MainForm`):
+      refused while `status/logger/state` is `Running`; asks first; firmware below 1.42 (from
+      `devinfo/device/fwver`, compared without the dot) gets `D` (host ACKs), 1.42 and up gets
+      `e` with payload `DELETE` (sent like `s`); on success LogSoft forgets its downloaded files.
+      Not on our XML device yet (`Erase` null, so not in the demo either). On the unit: dump
+      and download first, erase, then check `f` is empty, `reccnt` 0, `free_records` = capacity,
+      and that a new recording starts as recording 1. Then add it to `XmlLoggerDevice` (C#, TS)
+      with the same firmware split and the mock.
 - [ ] USB ID of each unit (`7878:7000` Modbus or `0403:6030` FT260); which HID interface
       carries the UART.
 - [ ] **Read-only dump** (`termiolog dump`, Service → XML logger dump; tested on the mock with
@@ -171,5 +180,5 @@ Built and tested in happy-dom only:
 - [ ] XML demo Data page: recording tabs, the One file / File per recording toggle (does the
       toolbar wrap well on a narrow window?), a file per recording asking once per file in
       Chrome's Save dialog, cancelling one.
-- [ ] XML demo: triggers editor, Erase (Device and Data, "Download first"), battery Clear,
-      display MIN / MAX on Live.
+- [ ] XML demo: triggers editor, battery Clear, display MIN / MAX on Live (Erase is not on the
+      XML device yet, so not in the demo).

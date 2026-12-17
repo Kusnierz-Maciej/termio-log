@@ -86,12 +86,12 @@ describe('App frame', () => {
 
   it('Demo in the top bar connects; the status strip and the page appear', async () => {
     const { w } = await mountApp('/overview');
-    await startDemo(w); // the defaults: Modbus line, temperature & humidity
+    await startDemo(w); // the defaults: XML line (the newer loggers, the owner's choice), temperature & humidity
     await vi.waitFor(() => expect(useSession().connected.value).toBe(true));
-    expect(useSession().profile.value).toMatchObject({ line: 'modbus', channels: { humidity: true } });
+    expect(useSession().profile.value).toMatchObject({ line: 'xml', channels: { humidity: true } });
     await useShell().refreshStatus();
     await flushPromises();
-    expect(w.text()).toContain('Demo: DEMO · connected');
+    expect(w.text()).toContain('Demo: DEMO XML · connected');
     expect(w.text()).toMatch(/Temperature \d+\.\d °C/);
     expect(w.text()).toMatch(/Stored [\d,]+ samples/);
     expect(pageArea(w).isVisible()).toBe(true);
@@ -101,17 +101,17 @@ describe('App frame', () => {
 
   it('the Demo dialog picks the family and sensors, and keeps the choice', async () => {
     const { w } = await mountApp('/overview');
-    await startDemo(w, 'XML line', 'Temperature only');
+    await startDemo(w, 'Modbus line (USB docking station)', 'Temperature only');
     await vi.waitFor(() => expect(useSession().connected.value).toBe(true));
-    expect(useSession().profile.value).toMatchObject({ line: 'xml', channels: { humidity: false } });
-    expect(useSession().features.value?.triggers).toBe(true);
-    expect(localStorage.getItem('termiolog.demoLine')).toBe('xml');
+    expect(useSession().profile.value).toMatchObject({ line: 'modbus', channels: { humidity: false } });
+    expect(useSession().features.value?.startMode).toBe(true);
+    expect(localStorage.getItem('termiolog.demoLine')).toBe('modbus');
     expect(localStorage.getItem('termiolog.demoSensors')).toBe('temp');
   });
 
   it('the XML-line demo with humidity has a humidity channel and display MIN / MAX', async () => {
     const { w } = await mountApp('/overview');
-    await startDemo(w, 'XML line', 'Temperature & humidity');
+    await startDemo(w, 'XML line (newer loggers)', 'Temperature & humidity');
     await vi.waitFor(() => expect(useSession().connected.value).toBe(true));
     expect(useSession().profile.value).toMatchObject({ line: 'xml', channels: { humidity: true } });
     const live = await useSession().session.readLive();
