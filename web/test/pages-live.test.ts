@@ -137,6 +137,28 @@ describe('Live', () => {
     }
   });
 
+  it('the alarm LED is the same setting on Live and on Device: each shows what the other wrote', async () => {
+    const { w, router } = await openLive();
+    const device = new XmlLoggerDevice(new XmodemCommandClient(termioplusMock(), { replyTimeoutMs: 5 }));
+    await device.connect();
+    await useSession().session.useDeviceForTests(device);
+    const tick = () => w.get<HTMLInputElement>('#lv-led');
+    await vi.waitFor(() => expect(tick().element.checked).toBe(false));
+
+    await router.push('/device');
+    await vi.waitFor(() => expect(button(w, 'Turn on')).toBeDefined());
+    await button(w, 'Turn on').trigger('click');
+    await vi.waitFor(() => expect(button(w, 'Turn off')).toBeDefined());
+    await router.push('/live');
+    await vi.waitFor(() => expect(tick().element.checked).toBe(true));
+
+    await tick().setValue(false);
+    await button(w, 'Apply').trigger('click');
+    await vi.waitFor(() => expect(badge(w)).toBe(false));
+    await router.push('/device');
+    await vi.waitFor(() => expect(button(w, 'Turn on')).toBeDefined());
+  });
+
   it('Recording: offers only the common intervals the logger takes', async () => {
     const { w, router } = await openLive();
     const device = new XmlLoggerDevice(new XmodemCommandClient(termioplusMock(), { replyTimeoutMs: 5 }));

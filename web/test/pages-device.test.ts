@@ -19,6 +19,9 @@ import { resetSessionForTests, useSession } from '../src/composables/session';
 import { resetShellForTests, useShell } from '../src/composables/shell';
 import { createAppRouter } from '../src/router';
 import { nameByteCount } from '../src/hal/codec';
+import { XmlLoggerDevice } from '../src/hal/xml-device';
+import { XmodemCommandClient } from '../src/hal/xmodem';
+import { termioplusMock } from './termioplus-mock';
 
 let wrapper: VueWrapper | null = null;
 
@@ -54,6 +57,22 @@ describe('Device', () => {
     expect(row(w, 'Hardware revision')).toMatch(/^\d+:\d+$/);
     expect(row(w, 'Sensors')).toBe('temperature and humidity');
     expect(button(w, 'Apply').attributes('disabled')).toBeDefined(); // nothing edited
+  });
+
+  it('Alarm LED: only on a logger with the setting; the button writes it at once, keeps a name edit', async () => {
+    const { w } = await openDevice();
+    expect(w.text()).not.toContain('Alarm LED');
+
+    const device = new XmlLoggerDevice(new XmodemCommandClient(termioplusMock(), { replyTimeoutMs: 5 }));
+    await device.connect();
+    await useSession().session.useDeviceForTests(device);
+    await vi.waitFor(() => expect(w.text()).toContain('stays dark on an alarm')); // off as delivered
+    await nameInput(w).setValue('Fridge');
+    await button(w, 'Turn on').trigger('click');
+    await vi.waitFor(() => expect(button(w, 'Turn off')).toBeDefined());
+    expect(await device.alarmLed!.read()).toBe(true);
+    expect(w.text()).toContain('The alarms are off, so it will not blink');
+    expect(nameInput(w).element.value).toBe('Fridge');
   });
 
   it('counts the name in bytes; past the limit the field is invalid and Apply refuses', async () => {

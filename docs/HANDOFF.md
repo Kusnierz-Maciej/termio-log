@@ -16,7 +16,8 @@ What the unit changed in the code (C# and TS):
 - Stored samples and capacity come from records (`SamplesPerRecord`): the stored count is "up to N".
 - Interval step (15 s); name 31 bytes; interval up to 30 days.
 - Latched alarms; memory full (`logmode`); **alarm mode**, a new feature (Live → Alarm thresholds,
-  CLI `alarms mode`): as delivered the thresholds raise no alarm. Likewise the **alarm LED** (`alarms led`).
+  CLI `alarms mode`): as delivered the thresholds raise no alarm. Likewise the **alarm LED** (`alarms led`;
+  on Live with the thresholds and on Device).
 - In the app, the CLI and the user docs the two lines are called "with USB port" (XML) and "with
   docking station" (Modbus), the owner's choice; code and protocol docs keep XML / Modbus.
 - Live counts down to the next measurement from the logger's clock; the web device reuses a `d` for

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // Name, clock and identity, plus a settings backup, and erasing the memory on a logger that can
-// (erase feature). The name is an edit (Apply); the clock buttons act straight away.
+// (erase feature) and the alarm LED on one that has the setting (also on the Live page). The name is
+// an edit (Apply); the clock and LED buttons act straight away.
 import { BButton, BFormInput, BFormText, BInputGroup } from 'bootstrap-vue-next';
 import { computed, onActivated, onDeactivated, onUnmounted, shallowRef } from 'vue';
+import { RouterLink } from 'vue-router';
 import { formatRevision } from '../app/csv';
 import { readSettingsBackup } from '../app/settings-backup';
 import BusyButton from '../components/BusyButton.vue';
@@ -18,7 +20,7 @@ import { useSession } from '../composables/session';
 import { saveFile } from '../files';
 import { fileStamp } from '../format';
 import { NameBytes, nameByteCount } from '../hal/codec';
-import type { DeviceInfo } from '../hal/models';
+import { AlarmMode, type DeviceInfo } from '../hal/models';
 import { formatDate, formatDateTime, naiveNow, parseNaive, toInputValue } from '../hal/time';
 
 const { session, profile, features } = useSession();
@@ -35,17 +37,30 @@ const drift = shallowRef<number | null>(null);
 const now = shallowRef(naiveNow());
 const setTo = shallowRef('');
 
+/** Whether the LED blinks on an alarm; null without the setting. */
+const led = shallowRef<boolean | null>(null);
+/** No channel raises an alarm: the LED would never blink. */
+const alarmsOff = shallowRef(false);
+
 const dirty = computed(() => loadedName.value !== null && name.value !== loadedName.value);
 const nameBytes = computed(() => nameByteCount(name.value));
 const tooLong = computed(() => nameBytes.value > maxBytes.value);
 
 async function load() {
-  const r = await session.run(async (d) => ({ name: await d.readName(), clock: await d.readClock(), info: d.info }));
+  const r = await session.run(async (d) => ({
+    name: await d.readName(),
+    clock: await d.readClock(),
+    info: d.info,
+    led: (await d.alarmLed?.read()) ?? null,
+    modes: (await d.alarmMode?.read()) ?? null,
+  }));
   now.value = naiveNow();
   drift.value = r.clock.getTime() - now.value.getTime();
   loadedName.value = r.name;
   name.value = r.name;
   info.value = r.info;
+  led.value = r.led;
+  alarmsOff.value = r.modes?.temperature === AlarmMode.Off && (r.modes.humidity ?? AlarmMode.Off) === AlarmMode.Off;
   if (!setTo.value) setTo.value = toInputValue(now.value);
 }
 
@@ -87,6 +102,15 @@ async function setClock() {
   await session.run((d) => d.setClock(value));
   await load();
   toast(`Clock set to ${formatDateTime(value)}.`, 'success');
+}
+
+async function toggleLed() {
+  const on = !led.value;
+  await session.run(async (d) => {
+    await d.alarmLed?.set(on);
+    led.value = (await d.alarmLed?.read()) ?? null;
+  });
+  toast(`Alarm LED turned ${on ? 'on' : 'off'}.`, 'success');
 }
 
 async function backup() {
@@ -147,6 +171,15 @@ const activated = computed(() => {
           <InfoItem mono label="Activated">{{ activated }}</InfoItem>
           <InfoItem mono label="Sensors">{{ info ? (info.hasHumidity ? 'temperature and humidity' : 'temperature only') : '–' }}</InfoItem>
         </InfoList>
+      </Panel>
+    </div>
+    <div v-if="led !== null" class="col-12">
+      <Panel title="Alarm LED">
+        <p class="mb-2">
+          {{ led ? "On: the logger's LED blinks on an alarm." : "Off: the logger's LED stays dark on an alarm." }}
+          <template v-if="led && alarmsOff">The alarms are off, so it will not blink: turn them on under <RouterLink :to="{ name: 'live' }">Live</RouterLink>.</template>
+        </p>
+        <BusyButton variant="outline-primary" :action="toggleLed"><i class="bi bi-lightbulb"></i> {{ led ? 'Turn off' : 'Turn on' }}</BusyButton>
       </Panel>
     </div>
     <div class="col-12">
