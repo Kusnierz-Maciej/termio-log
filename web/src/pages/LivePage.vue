@@ -65,13 +65,10 @@ let readAt = 0;
 const AfterMeasurementMs = 1000;
 const RetryMs = 1000;
 
-/** Without a countdown: how often to read, 'device' = the logger's own rate. */
-const ReadEvery = ['device', '1000', '2000', '5000', '10000', '30000', '60000'] as const;
-const readEvery = storedChoice('termiolog.liveReadEvery', 'device', ReadEvery);
-const readEveryMenu = computed(() => [
-  { value: 'device', text: `Logger's rate (${formatSeconds(rateMs.value)})` },
-  ...ReadEvery.slice(1).map((v) => ({ value: v, text: formatSeconds(Number(v)) })),
-]);
+/** Without a countdown (the logger gives an interval step of 1 s or less, or none): how often to read, in ms. */
+const ReadEvery = ['1000', '2000', '5000', '10000', '15000', '30000', '60000'] as const;
+const readEvery = storedChoice('termiolog.liveReadEvery', '1000', ReadEvery);
+const readEveryMenu = ReadEvery.map((v) => ({ value: v, text: formatSeconds(Number(v)) }));
 function formatSeconds(ms: number) {
   return ms < 60_000 ? `${ms / 1000} s` : `${ms / 60_000} min`;
 }
@@ -328,13 +325,12 @@ function showLive(r: LiveReading, measuredAt: number | null) {
  * Read at the logger's own rate, not every second. With a countdown: just after the measurement
  * it gives, then each second until the countdown shows the logger has measured (the reading is
  * dated by the countdown, its next one too); at the latest every 2 × liveRefreshSeconds, should
- * the countdown be off (e.g. the clock was set). Without: every liveRefreshSeconds, or the rate
- * chosen in the Reading panel. The clocks on the page tick every second regardless.
+ * the countdown be off (e.g. the clock was set). Without: at the rate chosen in the Reading panel. The clocks on the page tick every second regardless.
  */
 function refreshDue(): boolean {
   if (readAt === 0) return true;
   const since = Date.now() - readAt + TickMs / 2;
-  if (!hasCountdown.value) return since >= (readEvery.value === 'device' ? rateMs.value : Number(readEvery.value));
+  if (!hasCountdown.value) return since >= Number(readEvery.value);
   if (since >= 2 * rateMs.value) return true;
   return countdown !== null && since >= RetryMs && naiveNow().getTime() >= countdown.nextAt + AfterMeasurementMs;
 }
@@ -401,7 +397,7 @@ const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–'
               <li><strong>Recording:</strong> every 15 s; at an interval of 30 s or less, only when it saves a sample.</li>
             </template>
             <li v-if="hasCountdown">The page reads the logger just after each measurement; a new point appears for each.</li>
-            <li v-else>The page reads the logger at its own rate, or as chosen under <em>Read every</em>: a new point each time.</li>
+            <li v-else>This logger does not tell how often it measures. The page reads it as often as chosen under <em>Read every</em>: a new point each time.</li>
             <li v-if="hasCountdown"><em>Updated</em>: when that reading was measured.<br /><em>Next update</em>: the logger's countdown to the next one.</li>
             <li v-else><em>Updated</em>: when that reading was read.</li>
             <li><em>Min</em> / <em>Max</em>: seen since this page opened. <em>Display MIN</em> / <em>MAX</em> (some loggers): what the logger's own display shows.</li>

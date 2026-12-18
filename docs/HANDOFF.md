@@ -28,6 +28,8 @@ What the unit changed in the code (C# and TS):
 - Live's countdown while recording (Modbus), read on the TERMIO 15 (2026-12-18): above a 30-s interval
   the logger measures every 15 s and reg 37 counts to it; up to 30 s it measures only for each sample
   (regs 35–36, 32-bit). Before, over 255 s there was no countdown and up to 255 s only samples showed.
+- "Read every" (no countdown: the logger gives an interval step of 1 s or less, or none) offers 1, 2, 5,
+  10, 15, 30 s and 1 min, 1 s by default (the owner's list); the unconfirmed 0.5 s "Logger's rate" is gone.
 - CLI with both kinds plugged in: `--device Logger` or `--device FT260` chooses (`LoggerUsb.Choose`).
 - From the Termio-2: converters as props; **decimals from the profile** (`TemperatureDecimals`, 1 or 2),
   in the readings, the Data page, the CSV and the thresholds; a file keeps the decimals it was saved with.

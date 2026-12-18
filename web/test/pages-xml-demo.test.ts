@@ -286,6 +286,21 @@ describe('XML-like demo', () => {
     expect(await stored()).toBe(1488);
   });
 
+  it('Live: "Read every" where the logger does not tell its measuring times', async () => {
+    const w = await open('/live', (w) => expect(row(w, 'Display MIN')).toBe('2.3 °C'));
+    const menu = w.get<HTMLSelectElement>('#live-read-every');
+    expect([...menu.element.options].map((o) => o.text)).toEqual(['1 s', '2 s', '5 s', '10 s', '15 s', '30 s', '1 min']);
+    expect(menu.element.value).toBe('1000');
+    const readings = () => fake.chart!.data.datasets[0].data.length;
+    const before = readings();
+    await vi.waitFor(() => expect(readings()).toBeGreaterThanOrEqual(before + 2), { timeout: 3500 });
+    await menu.setValue('60000');
+    const slow = readings();
+    await new Promise((r) => setTimeout(r, 1600)); // at 1 s there would be another
+    expect(readings()).toBe(slow);
+    expect(localStorage.getItem('termiolog.liveReadEvery')).toBe('60000');
+  });
+
   it('Live: the display MIN / MAX', async () => {
     const w = await open('/live', (w) => expect(row(w, 'Display MIN')).toBe('2.3 °C'));
     expect(row(w, 'Display MAX')).toBe('11.1 °C');
@@ -377,6 +392,7 @@ describe('XML-like demo', () => {
     expect(button(w, 'Erase memory')).toBeUndefined();
     wrapper!.unmount();
     w = await open('/live', (w) => expect(row(w, 'Min')).toMatch(/°C$/), 'temp-hum');
+    expect(w.find('#live-read-every').exists()).toBe(false); // its countdown says when
     expect(labels(w)).not.toContain('Display MIN');
   });
 

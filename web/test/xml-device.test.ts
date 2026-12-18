@@ -67,6 +67,20 @@ describe('XML logger device', () => {
     expect(p.multipleRecordings).toBe(true);
   });
 
+  it.each([
+    ['<secs>0</secs><msecs>500</msecs>', false],
+    ['<secs>1</secs><msecs>0</msecs>', false],
+    ['<secs>2</secs><msecs>0</msecs>', true],
+  ])('an interval step of %s: a countdown only above 1 s', async (step, counts) => {
+    const { device } = await connected((mock) => {
+      const tree = mock.files.get('a')!;
+      const changed = tree.replace(/(<var name="logduration"[^>]*><prop name="step">.*?<mins>0<\/mins>)<secs>1<\/secs><msecs>0<\/msecs>/, `$1${step}`);
+      expect(changed.includes(step)).toBe(true);
+      mock.files.set('a', changed);
+    });
+    expect(device.measurementCountdown !== null).toBe(counts);
+  });
+
   it('humidity comes from sensor1 in the tree', async () => {
     const { device } = await connected(addHumidity);
     expect(device.profile.channels.humidity).toBe(true);
