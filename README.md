@@ -43,8 +43,9 @@ from the vendor's documents).
 3. Close other programs that use the logger first (the vendor app, the command-line tool): only
    one program can talk to it at a time.
 
-**Apple Silicon Macs: connect through a USB hub or dock.** Plugged in directly, or through a
-plain USB-A to USB-C adapter (even Apple's), the logger loses data on the way and nothing works.
+**Apple Silicon Macs: connect a logger with a docking station through a USB hub or dock.** Plugged
+in directly, or through a plain USB-A to USB-C adapter (even Apple's), it loses data on the way and
+nothing works. (A newer logger with its own micro-USB port needs no hub.)
 The page's **Service → Link test** tells you if the connection is good.
 
 ## Good to know

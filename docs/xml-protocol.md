@@ -32,6 +32,10 @@ Where this differs from the rest of the file, this is right for firmware 1.4.2.
 - **USB**: the micro-USB port of the logger itself, `0403:6030` "FT260" (FTDI), full speed, behind a
   Thunderbolt dock; one HID interface, usage page `0xFF00`, with the UART reports. The UART setup
   reads back as set (57600 8N1, flow control 4).
+- **No hub needed**: plugged straight into an Apple Silicon MacBook (CLI code, 2026-12-18) 60 of 60
+  reads (`d`, `a`) came through without a retry and 10 of 10 name changes were right, with the same
+  `NAK`s as through the dock; recording, download and erase work too. The Modbus reader loses bytes
+  there (`protocol.md`).
 - **Identity**: `devinfo/device/model` `TPlogA1`, `fwver` **`1.4.2`** (three parts; LogSoft drops the
   dots, so 142), `fwrev` 610, `proddate` 2106-02-06 (not set). Sensors are named in
   `devinfo/sensorN/type` (`TEMPERATURE`, `HUMIDITY`).
@@ -363,8 +367,6 @@ alarm state, the interval step, how often the live value changes. Open for the o
 
 - FT260 setup without `libft260.dll`: feature report codes and layout (AN_394), which HID
   interface carries the UART, which input report IDs the device uses, whether WebHID opens it.
-- Whether macOS/Chrome needs pacing or a hub for the FT260 (the `7878:7000` loggers needed both,
-  `protocol.md`).
 - Real `c`, `a`, `d`, `x`, `X` and `f` replies: the full tree, enum values, `logmode`,
   `alarm/mode`, `led_mode`, `always_on`, the unit of `free_records` / `reccnt`.
 - Whether the device still uses the shortened XMODEM timeouts and `C`-only start of 2012, or the

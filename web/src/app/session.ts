@@ -283,7 +283,7 @@ export class Session extends EventTarget {
       return this.demo;
     }
     if (this.mode !== 'device') throw new Error('Not connected: choose Connect or Demo.');
-    if (!this.hid) throw new Error('No logger found. Plug it in (through a hub on Apple Silicon Macs).');
+    if (!this.hid) throw new Error('No logger found. Plug it in (one with a docking station through a hub on Apple Silicon Macs).');
     await this.closing;
     if (!(await this.takeLock()))
       throw new Error('The logger is in use in another tab or window of this browser. Close it there first.');

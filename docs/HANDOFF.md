@@ -529,7 +529,7 @@ Known gaps to keep in mind:
 | **TERMIOPLUS, current production** (ordered 2026-12-15) | **unknown** | Its USB ID tells which protocol today's TERMIOPLUS uses: `7878:7000` Modbus, `0403:6030` XML |
 
 On Apple Silicon, connect through a USB hub or dock (`protocol.md`, Modbus reader loses bytes
-when plugged in directly). Whether the FT260 needs the same is unknown.
+when plugged in directly). The FT260 (XML line) works without one (2026-12-18).
 
 ## Reference material (outside the repo)
 

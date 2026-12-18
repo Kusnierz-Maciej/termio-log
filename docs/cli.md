@@ -19,13 +19,14 @@ xattr -d com.apple.quarantine termiolog   # macOS: only after a browser download
 ./termiolog info
 ```
 
-**Apple Silicon Macs: connect the logger through a USB hub or dock.** A plain USB-A to USB-C
-adapter is not enough (not even Apple's): without a hub in between the logger loses bytes and
-nothing works. Run `./termiolog test` to check the connection.
+**Apple Silicon Macs: connect a Modbus logger (USB docking station) through a USB hub or dock.** A
+plain USB-A to USB-C adapter is not enough (not even Apple's): without a hub in between the logger
+loses bytes and nothing works. Run `./termiolog test` to check the connection. The newer XML
+loggers (own micro-USB port) also work plugged straight into the Mac.
 
 **Which logger.** The commands find the logger by its USB ID: `7878:7000` (TERMIO 15, TERMIOPLUS
-with the external reader, Modbus) or `0403:6030` (newer loggers with the FT260 bridge, XML; not
-yet checked on one, run `dump` first). With both plugged in, they refuse: unplug one.
+with the external reader, Modbus) or `0403:6030` (newer loggers with the FT260 bridge, XML;
+checked on one TERMIOPLUS). With both plugged in, they refuse: unplug one.
 
 ### macOS: "Apple could not verify…"
 

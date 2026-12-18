@@ -115,7 +115,8 @@ Still open on the TERMIOPLUS:
 - [x] **Web app in Chrome** (macOS, 2026-12-18): the picker shows it as "FT260"; every page reads it;
       Start now, Live (a point 1 s after each :00 / :15 / :30 / :45, also while recording), Stop,
       download with both channels, Erase; a page reload reconnects by itself.
-- [ ] Web: Service dump and alarm mode / memory full written from the page; unplug and replug reconnects.
+- [x] **Plugged straight into an Apple Silicon MacBook, no hub** (CLI, 2026-12-18): no bytes lost.
+- [ ] Web: the same without a hub in Chrome; Service dump and alarm mode / memory full written from the page; unplug and replug reconnects.
 - [ ] Windows: CLI and Chrome.
 - [ ] Full memory: Single run stops (`EOM`, state 7?), and what Circular does to the recordings and
       their start times. At 15 s the memory takes 2.8 days.

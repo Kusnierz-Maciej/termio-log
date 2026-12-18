@@ -25,8 +25,8 @@ const { mode, lastError } = useSession();
       </p>
       <ul class="small text-body-secondary mb-3">
         <li>
-          On Apple Silicon Macs, connect the logger through a USB hub or dock; with an adapter it loses bytes and every command
-          fails. <em>Service → Link test</em> checks this.
+          On Apple Silicon Macs, connect a logger with a docking station through a USB hub or dock; with an adapter it loses
+          bytes and every command fails. <em>Service → Link test</em> checks this. A logger with its own micro-USB port needs no hub.
         </li>
         <li>Close the <code>termiolog</code> command-line tool first; only one program can use the logger.</li>
       </ul>
