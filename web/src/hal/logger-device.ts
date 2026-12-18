@@ -76,6 +76,9 @@ export function modbusProfile(deviceType: number, hasHumidity: boolean): DeviceP
   };
 }
 
+/** Recording at this interval or a shorter one, the logger measures only for the samples it saves. */
+const SavesOnlyUpToSeconds = 30;
+
 /** Consecutive failed download batches tolerated (each followed by a re-seek). */
 const MaxBatchFailures = 3;
 
@@ -128,13 +131,14 @@ export class LoggerDevice implements CommonLoggerDevice {
   }
 
   /**
-   * Seconds until the logger measures next, from its own countdown: reg 37 while not recording
-   * (every 30 s on the tested unit), reg 36 while recording (the next saved sample). Null where
-   * it cannot be told: a recording interval over 255 s (that countdown was only seen in one byte).
+   * Seconds until the logger measures next, from its own countdown (TERMIO 15, 2026-12-18). Not
+   * recording: reg 37, every 30 s. Recording at up to 30 s: it measures only when it saves a sample
+   * (regs 35-36; reg 37 stands still). Recording at more: reg 37 again, every 15 s.
    */
-  async readSecondsToNextMeasurement(recording: boolean, intervalSeconds: number): Promise<number | null> {
-    if (recording && intervalSeconds > 255) return null;
-    const [w] = await this.modbus.readHoldingRegisters(recording ? Reg.SampleCountdown : Reg.MeasureCountdown, 1);
+  async readSecondsToNextMeasurement(recording: boolean, intervalSeconds: number): Promise<number> {
+    if (recording && intervalSeconds <= SavesOnlyUpToSeconds)
+      return C.decodeInterval(await this.modbus.readHoldingRegisters(Reg.SampleCountdown, 2));
+    const [w] = await this.modbus.readHoldingRegisters(Reg.MeasureCountdown, 1);
     return w >> 8;
   }
 

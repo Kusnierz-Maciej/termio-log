@@ -5,7 +5,7 @@
 // humidity model's device type is a stand-in: any 0x02xx means humidity (as in the vendor app);
 // the real TERMIOPLUS value is not known yet.
 
-import { decodeDateTime, decodeInterval, encodeDateTime, encodeTempHum, encodeTempHumPair } from '../hal/codec';
+import { decodeDateTime, decodeInterval, encodeDateTime, encodeInterval, encodeTempHum, encodeTempHumPair } from '../hal/codec';
 import { MockTransport } from '../hal/mock-transport';
 import { Reg } from '../hal/reg';
 import { naiveNow } from '../hal/time';
@@ -152,16 +152,20 @@ export function tickDemo(mock: MockTransport) {
   const r = mock.registers;
   const logging = (r[Reg.State] & Reg.StateLogging) !== 0;
 
-  // Measure as the logger does: every 30 s (at :10 and :40) when not recording, only at each saved
-  // sample while recording; the countdowns in regs 36/37 say how long until the next one.
+  // Measure as the logger does: every 30 s (at :10 and :40) when not recording; while recording only
+  // at each saved sample up to a 30-s interval, every 15 s at a longer one. The countdowns in regs
+  // 35-36 (next sample) and 37 (next measurement) say how long until the next one.
   const t = now.getTime() / 1000;
   const interval = Math.max(1, decodeInterval([r[Reg.Interval], r[Reg.Interval + 1]]) || 60);
   let measuredAt: number;
   if (logging) {
     const since = decodeDateTime(Array.from(r.subarray(Reg.StartTime, Reg.StartTime + 4))).getTime() / 1000;
     const left = interval - ((((t - since) % interval) + interval) % interval);
-    if (interval <= 255) r[Reg.SampleCountdown] = left << 8;
-    measuredAt = t - (interval - left);
+    r.set(encodeInterval(Math.floor(left)), Reg.SampleCountdown);
+    const period = interval > 30 ? 15 : interval;
+    const next = period - ((((t - since) % period) + period) % period);
+    if (interval > 30) r[Reg.MeasureCountdown] = next << 8;
+    measuredAt = t - (period - next);
   } else {
     const left = 30 - ((((t - 10) % 30) + 30) % 30);
     r[Reg.MeasureCountdown] = left << 8;

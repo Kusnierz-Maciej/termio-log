@@ -104,12 +104,12 @@ The diagnostics limit search (2026-12-07) narrowed it down:
 
 So a multi-register read here must end at reg 42 or before; regs 43–56 answer only single-register
 reads (at least when the read runs to 56). To read the whole area: 29–42 as one block, then 43–56
-one at a time. termio-log reads regs 36 and 37 singly, so it is not affected.
+one at a time. termio-log reads regs 35–36 together and 37 singly, so it is not affected.
 
 | Reg | Seen | Status | Meaning |
 |---|---|---|---|
-| 36 (Hi byte) | `0x0A00` → `0x0100` while recording | ✅ | **Seconds to the next saved sample** (2026-12-05, 10-s interval): counts down 10 → 1, reloads to the interval, and the write index goes up by one in that second. Holds its last value when not recording. Not checked how intervals over 255 s are held. `Reg.SampleCountdown` (web) |
-| 37 (Hi byte) | `0x1E00` → `0x0100`, once a second | ✅ | **Seconds to the next measurement** when not recording (2026-12-05): counts down 30 → 1, reloads to 30, and regs 15–16 change in that second. Same at a 1-s and a 2-min interval; no register sets the 30. **Stops while recording** (held at `0x0E00`); then the logger measures only when it saves a sample. `Reg.MeasureCountdown` (web) |
+| 36 (Hi byte) | `0x0A00` → `0x0100` while recording | ✅ | **Seconds to the next saved sample** (2026-12-05, 10-s interval): counts down 10 → 1, reloads to the interval, and the write index goes up by one in that second. Holds its last value when not recording. With reg 35 it is one 32-bit value, seconds << 8, as the interval (TERMIO 15, 2026-12-18, 5-min interval: `0001 2C00` = 300, then down through `0000 FD00` = 253). `Reg.SampleCountdown` (web) |
+| 37 (Hi byte) | `0x1E00` → `0x0100`, once a second | ✅ | **Seconds to the next measurement** when not recording (2026-12-05): counts down 30 → 1, reloads to 30, and regs 15–16 change in that second. Same at a 1-s and a 2-min interval; no register sets the 30. **While recording at up to 30 s it stops** (the logger measures only when it saves a sample); **at 31 s or more it counts 15 → 1**: a measurement every 15 s, between samples too (TERMIO 15, 2026-12-18: stopped at 15, 16, 20 and 30 s, running at 31, 35, 45, 59, 60 and 300 s). `Reg.MeasureCountdown` (web) |
 | 42, 43 | `0x0166` → `0x016B` → `0x0169` | ❓ | Always equal; follow the temperature (+5 counts for +0.3 °C): probably the raw sensor/ADC value. While recording they change at every saved sample |
 | 45 | `0x0030` → `0x0020` | ❓ | Changed at a measurement and then held (2026-12-05); constant on 2026-12-04 |
 | 46 | `0x0900` → `0x0880` → … → `0x0830` | ❓ | Fell steadily as the logger cooled from a hand: probably a temperature in another encoding |
@@ -356,7 +356,6 @@ as on the TERMIO 15: 0–56, 256–380 and 511.
 - Regs 42–46: raw sensor values; the encoding of reg 46.
 - Reg 23 as "log counter" in the vendor app; reg 25 Hi byte; the Lo bytes of regs 4, 10, 12, 14
   and 27.
-- How reg 36 holds intervals over 255 s.
 - Device types (reg 17) and firmware of the other models (TERMIO 1 / 2, TERMIOPLUS-E; the TERMIOPLUS is `0x0210`;
   see `devices.md`).
 - Humidity offsets (reg 301, also reg 300): what makes the firmware apply them, if anything (see

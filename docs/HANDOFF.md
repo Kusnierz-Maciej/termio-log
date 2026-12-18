@@ -25,6 +25,9 @@ What the unit changed in the code (C# and TS):
 - A lock read during a recording no longer outlives it.
 - Live goes on collecting while another page is shown (`PageHooks.background`), and in a hidden browser
   tab: the poller's timer runs in a worker (`composables/every.ts`), which Chrome does not slow.
+- Live's countdown while recording (Modbus), read on the TERMIO 15 (2026-12-18): above a 30-s interval
+  the logger measures every 15 s and reg 37 counts to it; up to 30 s it measures only for each sample
+  (regs 35–36, 32-bit). Before, over 255 s there was no countdown and up to 255 s only samples showed.
 - CLI with both kinds plugged in: `--device Logger` or `--device FT260` chooses (`LoggerUsb.Choose`).
 - From the Termio-2: converters as props; **decimals from the profile** (`TemperatureDecimals`, 1 or 2),
   in the readings, the Data page, the CSV and the thresholds; a file keeps the decimals it was saved with.
@@ -161,7 +164,7 @@ Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 318, 
   threshold fields (`fieldLimits`). New profile field **`MultipleRecordings`** (C# / TS): a start
   adds a recording (XML) instead of replacing the stored one (Modbus); with it the pages skip
   "replace stored samples?" and "change the interval?" and say a new recording is added. The
-  Live page's countdown is a TS-only feature, `measurementCountdown` (Modbus regs 36 / 37; C#
+  Live page's countdown is a TS-only feature, `measurementCountdown` (Modbus regs 35–37; C#
   has no live chart). Contract change: the TS profile test gains `multipleRecordings: false`.
   Tests: `pages-xml-demo.test.ts` (Overview, Recording, Data, Device, Live, Service on the
   XML-like demo); the Modbus page tests are unchanged.

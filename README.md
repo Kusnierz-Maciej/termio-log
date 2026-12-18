@@ -72,10 +72,9 @@ The page's **Service → Link test** tells you if the connection is good.
   interval. With docking station, download a recording **before** you change the interval, or its
   times come out wrong (in the vendor app too). The page warns you. With USB port, each recording
   keeps its own interval.
-- **The logger measures only now and then**: with docking station every 30 s, or once per saved
-  sample while recording; with USB port every 15 s (TERMIOPLUS) or
-  30 s (Termio-2). The Live page shows when the
-  next reading comes.
+- **The logger measures only now and then**: with docking station every 30 s, and while
+  recording every 15 s (at an interval of 30 s or less, only when it saves a sample); with USB
+  port every 15 s (TERMIOPLUS) or 30 s (Termio-2). The Live page shows when the next reading comes.
 
 ## Your data stays with you
 

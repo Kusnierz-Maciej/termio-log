@@ -171,11 +171,12 @@ hidden background poll, but a background poll is a valid option for a GUI.
   2026-12-05: Service page stays connected). Chrome needed no extra pacing in either mode.
 - **The live reading changes only when the logger measures.** Not recording, it measures every
   30 s whatever the interval (reg 37 counts 30 → 1; verified 2026-12-05 at 1 s and 2 min, logger
-  warmed in the hand, polled every 2 s). **While recording it measures only when it saves a
-  sample**: reg 37 stops, and regs 15–16 change with the write index, once per interval (verified
-  at 10 s; reg 36 counts down to the save). At a long interval the live value is as old as the
-  last sample (not tested beyond 10 s). Polling faster only shortens the delay before a new value
-  shows.
+  warmed in the hand, polled every 2 s). **While recording at up to 30 s it measures only
+  when it saves a sample**: reg 37 stops, and regs 15–16 change with the write index (regs 35–36 count
+  down to the save). **Recording at more than 30 s it measures every 15 s**, between samples too, and
+  reg 37 counts 15 → 1 (TERMIO 15, 2026-12-18: the countdown seen at 31 s to 5 min; at 5 min regs 15
+  and 42 changed at five reloads in a row, 15 s apart, with no sample saved; the TERMIOPLUS not
+  checked). Polling faster only shortens the delay before a new value shows.
 - **Max 4 registers per write (function 16).** Longer frames are ignored by the firmware. The
   vendor app writes the 22-word name as 4+4+4+4+4+2; `ModbusClient` chunks automatically.
 - Do **not** try FT260 feature reports (`0xA0`/`0xA1`) — unsupported; this is a custom HID.

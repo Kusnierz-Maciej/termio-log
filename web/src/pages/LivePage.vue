@@ -398,7 +398,7 @@ const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–'
             <li v-if="steady">The logger measures every {{ formatSeconds(rateMs) }}, recording or not.</li>
             <template v-else-if="hasCountdown">
               <li><strong>Not recording:</strong> the logger measures every 30 s.</li>
-              <li><strong>Recording:</strong> it measures only when it saves a sample, once per interval.</li>
+              <li><strong>Recording:</strong> every 15 s; at an interval of 30 s or less, only when it saves a sample.</li>
             </template>
             <li v-if="hasCountdown">The page reads the logger just after each measurement; a new point appears for each.</li>
             <li v-else>The page reads the logger at its own rate, or as chosen under <em>Read every</em>: a new point each time.</li>

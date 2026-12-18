@@ -1,5 +1,6 @@
 // When did the logger measure? It measures only now and then (every 30 s on the tested unit, or
-// at each saved sample while recording) and counts the seconds down to the next time (regs 36/37).
+// while recording every 15 s or at each saved sample) and counts the seconds down to the next time
+// (regs 35-37).
 // From that countdown alone, refresh by refresh, this tells whether a reading is new and when it
 // was taken. No period is assumed.
 

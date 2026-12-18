@@ -560,6 +560,35 @@ class TruncatingTransport implements ByteTransport {
   }
 }
 
+describe('countdown to the next measurement (as read on the TERMIO 15)', () => {
+  it.each([
+    // recording, interval, regs 35-37, seconds
+    [false, 300, [0x0000, 0x0800, 0x0701], 7], // idle: reg 37
+    [true, 10, [0x0000, 0x0a00, 0x1401], 10], // up to 30 s: the next sample; reg 37 stands still
+    [true, 30, [0x0000, 0x1e00, 0x1101], 30],
+    [true, 31, [0x0000, 0x1f00, 0x0101], 1], // above: reg 37, every 15 s
+    [true, 300, [0x0001, 0x2c00, 0x0701], 7], // over 255 s too
+  ])('recording %s at %i s', async (recording, interval, regs, seconds) => {
+    const mock = mockUnit();
+    mock.load(Reg.SampleCountdown, ...regs);
+    const d = await connect(mock);
+    expect(await d.measurementCountdown!.secondsToNext(recording, interval)).toBe(seconds);
+  });
+
+  it('the demo recording every 5 min counts down to a measurement every 15 s', async () => {
+    const mock = createDemoTransport();
+    const d = await connect(mock);
+    await d.setInterval(300);
+    await d.startLoggingNow();
+    tickDemo(mock);
+    const left = await d.measurementCountdown!.secondsToNext(true, 300);
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left).toBeLessThanOrEqual(15);
+    // The next sample's countdown does not fit one byte: both words are used.
+    expect(C.decodeInterval([mock.registers[35], mock.registers[36]])).toBeGreaterThan(255);
+  });
+});
+
 describe('demo loggers', () => {
   it('Demo defaults to temperature + humidity: type 0x02xx, humidity live, in thresholds and samples', async () => {
     const mock = createDemoTransport();

@@ -128,13 +128,13 @@ export interface LowBatteryFeature {
 }
 
 /**
- * The countdown to the logger's next measurement (Modbus regs 36 / 37; XML: from its clock), so the Live page adds a
+ * The countdown to the logger's next measurement (Modbus regs 35-37; XML: from its clock), so the Live page adds a
  * chart point only for a new measurement. Web only (the CLI has no live chart): not in C#.
  */
 export interface MeasurementCountdownFeature {
-  /** Seconds until the next measurement (while recording: the next saved sample); null when it cannot be told. */
+  /** Seconds until the next measurement; null when it cannot be told. */
   secondsToNext(recording: boolean, intervalSeconds: number): Promise<number | null>;
-  /** It measures at the same rate while recording (XML); else only when it saves a sample (Modbus). */
+  /** It measures at the same rate while recording (XML); else at a rate of its own then (Modbus). */
   readonly steady?: boolean;
 }
 
