@@ -45,6 +45,12 @@ const hasHumidity = shallowRef(false);
 const locked = shallowRef(false);
 /** The logger's recording interval, for its countdown to the next measurement. */
 let intervalSeconds = 60;
+/** Recording at the last read: when one starts, the interval is read anew (it may have been changed on another page). */
+let wasLogging = false;
+/** Another logger may be connected while this page is hidden: load before reading on. */
+let needLoad = true;
+/** This page is the one shown; hidden, it goes on collecting readings without drawing them. */
+let shown = false;
 /** The logger's countdown to its next measurement, as of the last refresh; null if unknown. */
 let countdown: CountdownState | null = null;
 /** How often the live value changes (the profile's liveRefreshSeconds), in ms. */
@@ -272,6 +278,8 @@ async function load() {
   intervalSeconds = r.config.intervalSeconds;
   hasHumidity.value = r.hasHum;
   locked.value = r.config.isLogging;
+  wasLogging = r.config.isLogging;
+  needLoad = false;
   await poll();
 }
 
@@ -284,6 +292,8 @@ async function load() {
 async function poll() {
   readAt = Date.now();
   const r = await session.readLive();
+  if (r.isLogging && !wasLogging) intervalSeconds = await session.run((d) => d.readInterval());
+  wasLogging = r.isLogging;
   const { left, minMax } = await session.run(async (d) => ({
     left: d.measurementCountdown ? await d.measurementCountdown.secondsToNext(r.isLogging, intervalSeconds) : null,
     minMax: d.displayMinMax ? await d.displayMinMax.read() : null,
@@ -311,7 +321,7 @@ function showLive(r: LiveReading, measuredAt: number | null) {
     push(0, r.temperature);
     if (r.humidity !== null && c.data.datasets[1]) push(1, r.humidity);
   }
-  updateAxis();
+  if (shown) updateAxis();
 }
 
 /**
@@ -334,7 +344,7 @@ watch(live, (r) => {
   if (r) reading.value = r;
 });
 
-const shell = usePage({ load, refresh: poll, refreshDue, dirty: computed(() => thresholdsPanel.value?.dirty ?? false), revert: () => thresholdsPanel.value?.revert() });
+const shell = usePage({ load, refresh: poll, refreshDue, background: () => (needLoad ? load() : poll()), dirty: computed(() => thresholdsPanel.value?.dirty ?? false), revert: () => thresholdsPanel.value?.revert() });
 const thresholdsPanel = useTemplateRef<InstanceType<typeof ThresholdsPanel>>('thresholdsPanel');
 const reload = () => void shell.guard(load());
 
@@ -353,13 +363,21 @@ function tick() {
   clearTimeout(ticker);
   ticker = setTimeout(tick, 1000 - (Date.now() % 1000) + 20);
 }
-onActivated(tick);
-onDeactivated(() => clearTimeout(ticker));
+onActivated(() => {
+  shown = true;
+  tick();
+});
+onDeactivated(() => {
+  shown = false;
+  clearTimeout(ticker);
+});
 onUnmounted(() => clearTimeout(ticker));
 
 // Disconnected, or a page restored from the browser's back/forward cache: a fresh series.
 watch(mode, (m) => {
-  if (m === 'none') resetSeries();
+  if (m !== 'none') return;
+  needLoad = true;
+  resetSeries();
 });
 const pageShow = (e: PageTransitionEvent) => {
   if (e.persisted) resetSeries();
@@ -422,6 +440,7 @@ const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–'
       <Panel title="Readings since this page opened" help-label="About the chart" class="h-100">
         <template #help>
           <ul class="ps-3 mb-0">
+            <li>Once opened, this page goes on collecting while you use the other pages, until you disconnect or reload. Downloading pauses it.</li>
             <li>Drag across the chart to zoom in.</li>
             <li>The small chart below shows all readings: drag its box to look back, its edges to resize.</li>
             <li>A box at the right end keeps following new readings.</li>

@@ -1,10 +1,12 @@
+import { every } from './every';
+
 /**
  * Runs a refresh on a timer. Skips a round while it may not run (not connected, or the logger
  * busy with e.g. a download) or the previous round is still running, instead of queueing behind
  * it.
  */
 export class Poller {
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private cancel: (() => void) | undefined;
   private running = false;
 
   constructor(
@@ -16,17 +18,17 @@ export class Poller {
   ) {}
 
   get isRunning() {
-    return this.timer !== undefined;
+    return this.cancel !== undefined;
   }
 
   start(ms: number) {
     this.stop();
-    this.timer = setInterval(() => void this.tick(), ms);
+    this.cancel = every(ms, () => void this.tick());
   }
 
   stop() {
-    clearInterval(this.timer);
-    this.timer = undefined;
+    this.cancel?.();
+    this.cancel = undefined;
   }
 
   private async tick() {

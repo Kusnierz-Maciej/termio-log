@@ -25,6 +25,8 @@ export interface PageHooks {
   refresh?(): Promise<void>;
   /** True when the page wants its refresh now; without it, refresh runs once a second. */
   refreshDue?(): boolean;
+  /** Called in place of refresh while another page is shown, when refreshDue says so: Live keeps its readings coming. */
+  background?(): Promise<void>;
   /** The connection came up or went away while this page is shown. */
   connectionChanged?(connected: boolean): void;
   /** Edits not yet written to the logger. */
@@ -117,6 +119,7 @@ function create() {
       const page = currentHooks();
       // The page first: a live reading it takes serves the status strip too.
       if (page?.refresh && (page.refreshDue ? page.refreshDue() : statusDue)) await page.refresh();
+      for (const [name, p] of pages) if (name !== current.value && p.background && p.refreshDue?.()) await p.background();
       if (statusDue) {
         statusAt = now;
         await refreshStatus();

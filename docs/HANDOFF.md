@@ -23,6 +23,8 @@ What the unit changed in the code (C# and TS):
 - Live counts down to the next measurement from the logger's clock; the web device reuses a `d` for
   0.4 s, since one takes 0.45 s.
 - A lock read during a recording no longer outlives it.
+- Live goes on collecting while another page is shown (`PageHooks.background`), and in a hidden browser
+  tab: the poller's timer runs in a worker (`composables/every.ts`), which Chrome does not slow.
 - CLI with both kinds plugged in: `--device Logger` or `--device FT260` chooses (`LoggerUsb.Choose`).
 - From the Termio-2: converters as props; **decimals from the profile** (`TemperatureDecimals`, 1 or 2),
   in the readings, the Data page, the CSV and the thresholds; a file keeps the decimals it was saved with.

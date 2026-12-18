@@ -102,6 +102,38 @@ describe('Live', () => {
     }
   });
 
+  it('goes on collecting while another page is shown', async () => {
+    const { w, router } = await openLive();
+    await vi.waitFor(() => expect(points()).toHaveLength(1));
+    await router.push('/overview');
+    await flushPromises();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 32_000 }); // past the next measurement
+    try {
+      await vi.waitFor(() => expect(points()).toHaveLength(2), { timeout: 3000 });
+      expect(points()[1].x - points()[0].x).toBeLessThanOrEqual(31_000); // dated when it was measured
+      await router.push('/live');
+      await flushPromises();
+      expect(points().length).toBeGreaterThanOrEqual(2);
+      expect(w.text()).toContain('Readings since this page opened');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('another logger connected while hidden: its own readings only, from its own settings', async () => {
+    const { w, router } = await openLive();
+    await vi.waitFor(() => expect(points()).toHaveLength(1));
+    await router.push('/overview');
+    await useShell().disconnect();
+    await flushPromises();
+    expect(points()).toHaveLength(0);
+    await useShell().demo('temp');
+    await vi.waitFor(() => expect(points()).toHaveLength(1), { timeout: 3000 });
+    await router.push('/live');
+    await flushPromises();
+    expect(rows(w, 'Min')).toHaveLength(1); // no humidity
+  });
+
   it('thresholds: − / + step by 0.1, the page shows unsaved, Apply writes them', async () => {
     const { w } = await openLive();
     await w.findAll('[aria-label="0.1 higher"]')[1].trigger('click');
