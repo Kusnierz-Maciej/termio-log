@@ -9,7 +9,7 @@ import { partialRange } from '../../app/data-view';
 import type { LoadedSamples } from '../../composables/shell';
 import { useSession } from '../../composables/session';
 import { toast } from '../../composables/notify';
-import { plural, storedText } from '../../format';
+import { plural, storedText, temperatureDecimals } from '../../format';
 import { type DownloadPlan, type Sample, type SampleRange, sampleTime } from '../../hal/models';
 import { formatDateTime, formatDuration, parseNaive, toInputValue } from '../../hal/time';
 import InfoItem from '../InfoItem.vue';
@@ -128,6 +128,7 @@ async function download(range?: SampleRange): Promise<LoadedSamples | null> {
           start: samples[0]?.timestamp ?? null,
           intervalSeconds,
           hasHumidity: info.hasHumidity,
+          temperatureDecimals: temperatureDecimals(d.profile),
         },
         // Not the thresholds: the logger only has the current ones, not those of the recording.
         thresholds: null,

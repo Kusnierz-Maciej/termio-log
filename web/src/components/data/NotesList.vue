@@ -7,7 +7,8 @@ import { noteKey } from '../../app/csv';
 import type { Sample } from '../../hal/models';
 import { formatDateTime } from '../../hal/time';
 
-const { samples, notes, from, to } = defineProps<{
+const { samples, notes, from, to, decimals } = defineProps<{
+  decimals: number;
   samples: readonly Sample[];
   notes: ReadonlyMap<string, string>;
   /** The trimmed range: positions in samples, inclusive. */
@@ -43,7 +44,7 @@ const rows = computed(() => {
     <tbody>
       <tr v-for="r in rows" :key="r.key" :class="{ 'text-body-secondary': r.outside }">
         <td>{{ formatDateTime(r.sample.timestamp) }}</td>
-        <td class="text-end">{{ `${r.sample.temperature.toFixed(1)} °C` }}</td>
+        <td class="text-end">{{ `${r.sample.temperature.toFixed(decimals)} °C` }}</td>
         <td>{{ r.note }}{{ r.outside ? ' (outside the trimmed range: not saved)' : '' }}</td>
         <td class="text-end text-nowrap">
           <BButton size="sm" variant="outline-secondary" class="me-1" @click="emit('edit', r.sample)">Edit</BButton>

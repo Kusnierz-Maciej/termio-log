@@ -378,7 +378,7 @@ export class FakeLoggerDevice implements CommonLoggerDevice {
   };
   readonly offsetCalibration: OffsetCalibrationFeature | null;
   readonly alarmMode = null;
-  readonly alarmLed = null;
+  readonly alarmFlash = null;
   readonly displayMinMax: DisplayMinMaxFeature | null;
   readonly erase: EraseFeature | null;
   readonly lowBattery: LowBatteryFeature | null;

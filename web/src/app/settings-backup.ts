@@ -40,7 +40,7 @@ export async function readSettingsBackup(d: CommonLoggerDevice) {
     },
     thresholds: await d.readThresholds(),
     ...(d.alarmMode && { alarmModes: await d.alarmMode.read() }),
-    ...(d.alarmLed && { alarmLed: await d.alarmLed.read() }),
+    ...(d.alarmFlash && { alarmFlash: await d.alarmFlash.read() }),
     ...(d.offsetCalibration && { calibration: await d.offsetCalibration.read() }),
     storedSamples: await d.readStoredSampleCount(),
     ...(registers && { registers }),

@@ -45,28 +45,28 @@ internal static class AlarmsCommand
             Ui.KeyValues([.. rows]);
         }));
 
-        var state = new Argument<LedState?>("state") { Description = "On (blink on an alarm) | Off; without it, show the setting.", Arity = ArgumentArity.ZeroOrOne };
-        var led = new Command("led", "Show or set whether the logger's LED blinks on an alarm (loggers with USB port).") { state };
-        led.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
+        var state = new Argument<FlashState?>("state") { Description = "On | Off; without it, show the setting.", Arity = ArgumentArity.ZeroOrOne };
+        var flash = new Command("flash", "Show or set whether the logger flashes its LED or screen on an alarm (loggers with USB port).") { state };
+        flash.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
-            var feature = DeviceCommand.Require(device.AlarmLed, "This logger has no alarm LED setting.");
+            var feature = DeviceCommand.Require(device.AlarmFlash, "This logger has no flash on alarm setting.");
             if (parse.GetValue(state) is { } wanted)
             {
-                await feature.SetAsync(wanted == LedState.On, ct);
-                Ui.Success("Alarm LED set. Device now reports:");
+                await feature.SetAsync(wanted == FlashState.On, ct);
+                Ui.Success("Flash on alarm set. Device now reports:");
             }
             bool on = await feature.ReadAsync(ct);
-            Ui.KeyValues([("Alarm LED", on ? "On (blinks on an alarm)" : "Off")]);
+            Ui.KeyValues([("Flash on alarm", on ? "On" : "Off")]);
             if (on && device.AlarmMode is { } alarm && await alarm.ReadAsync(ct) is { Temperature: AlarmMode.Off, Humidity: null or AlarmMode.Off })
-                Ui.Warn("The alarms are off, so it will not blink: turn them on with `termiolog alarms mode`.");
+                Ui.Warn("The alarms are off, so it will not flash: turn them on with `termiolog alarms mode`.");
         }));
 
         cmd.Add(get);
         cmd.Add(reset);
         cmd.Add(mode);
-        cmd.Add(led);
+        cmd.Add(flash);
         return cmd;
     }
 
-    private enum LedState { Off, On }
+    private enum FlashState { Off, On }
 }

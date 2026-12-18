@@ -26,7 +26,7 @@ USB port also work plugged straight into the Mac.
 
 **Which logger.** There are two kinds, and a TERMIOPLUS can be either. The commands find them by USB ID:
 - **with docking station**: `7878:7000`, Modbus protocol (tested: TERMIO 15, TERMIOPLUS);
-- **with USB port**: `0403:6030` (FT260), XML protocol (tested: one TERMIOPLUS).
+- **with USB port**: `0403:6030` (FT260), XML protocol (tested: TERMIOPLUS, Termio-2).
 
 With both kinds plugged in, they refuse: unplug one.
 
@@ -62,7 +62,7 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 | `calibrate get` / `calibrate save` | Read or write the calibration corrections (service setting) |
 | `alarms get` / `alarms reset` | Show or clear the latched alarm arrows (↑ / ↓) |
 | `alarms mode [--temp M] [--hum M]` | Loggers with USB port: show or set when the thresholds raise an alarm: `Off` (as delivered), `Always`, `Recording` (only while recording) |
-| `alarms led [On\|Off]` | Loggers with USB port: show or set whether the LED blinks on an alarm (off as delivered; needs an alarm mode other than `Off`) |
+| `alarms flash [On\|Off]` | Loggers with USB port: show or set whether the logger flashes on an alarm, its LED (TERMIOPLUS) or whole screen (Termio-2) (off as delivered; needs an alarm mode other than `Off`) |
 | `battery clear` | Loggers that report only a low-battery flag: clear it, e.g. after a new battery |
 | `capacity` | Show free capacity and when the recording will end |
 | `download --out <file.csv>` | Download all stored samples to CSV (layout: see [CSV files](#csv-files)) |

@@ -104,11 +104,16 @@ Then writes (dump first, restore after):
 
 **TERMIOPLUS 1301126, 2026-12-18 (macOS, CLI and scripts over the C# HAL): the protocol works.** What
 was seen is in `xml-protocol.md`, "Seen on a TERMIOPLUS"; the files are in
-`testdata/xml-termioplus-1301126/`. Done there, so the items below are open **only for the Termio-2
-and where marked**: USB ID and UART, dump, all parsers, command layer, retries, clock / name / interval /
+`testdata/xml-termioplus-1301126/`. Done there, so the items below are open **only
+where marked**: USB ID and UART, dump, all parsers, command layer, retries, clock / name / interval /
 thresholds / `logmode` / alarm mode with read-back, `R` / `S` / `A`, clock start, `f` with two
 recordings, refusals while recording, erase. Settings restored afterwards (the clock was set; the
 stored start and stop times are from the clock test, 2026-12-18 15:55, their triggers off).
+
+**Termio-2 131226, 2026-12-18 (CLI, hub): works.** Dump before any write, then name, interval (45 s refused),
+thresholds in hundredths, alarm mode, flash, memory full, a recording of 4 samples checked against the
+raw data, refusal while recording, erase. Settings restored, clock set to the computer's. Files:
+`testdata/xml-termio-2-131226/`. Open on it: the web app in Chrome, its buttons, a full memory.
 
 Still open on the TERMIOPLUS:
 

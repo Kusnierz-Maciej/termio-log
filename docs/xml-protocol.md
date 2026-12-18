@@ -2,9 +2,10 @@
 
 Everything known about the **second** Termoprodukt logger line: the loggers driven by **LogSoft**,
 which talk single-letter commands and XML files over XMODEM through an FTDI FT260 USB bridge.
-This file is the basis for the second HAL (`hal-split.md`). **Checked on one unit**, a TERMIOPLUS
-(serial 1301126, firmware 1.4.2, 2026-12-18): "Seen on a TERMIOPLUS" below and the lines marked ✅;
-its files are in `testdata/xml-termioplus-1301126/`. Other models are not checked. The Modbus line we support
+This file is the basis for the second HAL (`hal-split.md`). **Checked on two units**, a TERMIOPLUS
+(serial 1301126) and a Termio-2 (131226), both firmware 1.4.2, 2026-12-18: "Seen on a TERMIOPLUS" and
+"Seen on a Termio-2" below and the lines marked ✅; their files are in `testdata/xml-termioplus-1301126/`
+and `testdata/xml-termio-2-131226/`. Other models are not checked. The Modbus line we support
 (TERMIO 15, TERMIOPLUS) is in `protocol.md` and `register-map.md`.
 
 Sources:
@@ -83,11 +84,28 @@ Where this differs from the rest of the file, this is right for firmware 1.4.2.
 - Not seen: a full memory and what Circular does to the recordings, the low-battery flag, the power-on
   trigger.
 
+## Seen on a Termio-2 (serial 131226, 2026-12-18)
+
+As the TERMIOPLUS above, except:
+
+- **The model text is the same**, `TPlogA1`, and so is the firmware (1.4.2, revision 610): tell them apart
+  by the tree (`sensorcnt` 1, no `sensor1`), not by `model`.
+- **Converters**: one, `sensor0`, with °C and °F, each value a `<prop name="precision">2</prop>` (also
+  `unit`, `mul`, `div`, `offset`), not a child element or attribute. They give thousandths
+  (`mul` 1, `div` 1). `precision` 2: the display's hundredths, and what the app shows and saves.
+- **Data**: one int32 per sample (`sensors` 1), `recsize` 252, so 127 × 252 = 32,004 samples.
+- **Interval**: step 30 s; 45 s is refused by the app.
+- **Measuring**: every 30 s (:00, :30 of its clock), idle and while recording, **not 2 × per second**.
+- **Limits** of the alarms: −100 … 350 °C; as delivered at both ends, mode Inactive.
+- **`led_mode`**: it has no LED; on an alarm the **whole screen flashes**. Hence "Flash on alarm" in the app.
+- **`devinfo/sensor0/valtype`** is `u16`; what it means is open (the data is int32).
+- **The socket is deep**: a plug with a short tip does not reach, and the computer then sees no device.
+
 ## Which models
 
 | Model | Line | Evidence |
 |---|---|---|
-| TERMIO-1, TERMIO-2 (sold as "ECO") | XML | Product pages link LogSoft 96; LogSoft looks only for `0403:6030` (and FT232 / COM). LogSoft 10.1's manual covers them |
+| TERMIO-1, TERMIO-2 (sold as "ECO") | XML (our Termio-2 131226: `0403:6030` ✅) | Product pages link LogSoft 96; LogSoft looks only for `0403:6030` (and FT232 / COM). LogSoft 10.1's manual covers them |
 | TERMIO-31 (type K, −200 … 1400 °C) | XML | LogSoft 10.1 manual; not in the shop any more |
 | TERMIOPLUS-E | probably XML | Names LogSoft, no download link ❓ |
 | TERMIO-15, TERMIOPLUS | **both exist** | Our 2019 / 2020 units: Modbus, `7878:7000` (verified); our TERMIOPLUS 1301126: XML, `0403:6030` ✅. The shop links today's units to LogSoft, the vendor says they use FT260, and LogSoft 10.1's manual lists the TERMIO-15: so other hardware revisions of the same names are XML ❓ |
@@ -281,7 +299,7 @@ Paths LogSoft uses 💾 (the full tree is unknown ❓):
 | `devinfo/logger/reccnt`, `recsize` | Records in the whole memory, values per record ✅ |
 | `devinfo/sensor0/calibration/x0`, `x1` (also `sensor1`) | Calibration points, value × 1000 (`FormKalibration`) |
 | `config/device/name` | Logger name |
-| `config/device/led_mode`, `config/device/always_on` | LED on an alarm ✅, always on |
+| `config/device/led_mode`, `config/device/always_on` | flash (LED or screen) on an alarm ✅, always on |
 | `config/logger/logduration` | Logging interval (`timeduration`) |
 | `config/logger/logmode` | When full: 0 stop (`Single run`), 1 overwrite (`Circular`) ✅ |
 | `config/logger/start_time`, `stop_time` | Scheduled start / stop (`datetime`) |
@@ -387,14 +405,11 @@ alarm state, the interval step, how often the live value changes. Open for the o
 - Whether `d` contains the alarm state (what the display's ↑/↓ arrows correspond to).
 - Download progress: `f` sends one file of unknown length; the total could be estimated from
   `reccnt` / `free_records` ❓.
-- TERMIO-2 / TERMIOPLUS-E: same protocol? Humidity as `sensor1`?
+- TERMIOPLUS-E: same protocol? Humidity as `sensor1`?
 - How to tell the model (TERMIO-1 / 2 / 15 / 31 / PLUS) and its limits from the device: a
   `devinfo` value, the `c` configuration, or the tree's `min` / `max` / `step` properties.
 - Which hardware revisions of TERMIO-15 / TERMIOPLUS are XML and which Modbus.
-- How often the live value (`status/sensor0/value/aktual`) changes: TERMIO-1 samples 2 × per
-  second; for the Termio-2 the shop and LogSoft's manual say every 30 s or 1 min, the owner
-  understands the new one does 2 × per second. To be tested (`roadmap.md`, Phase 3); the web
-  app's Live page should poll at that rate (`DeviceProfile.liveRefreshSeconds`).
+- How often the TERMIO-1's live value changes (2 × per second by its manual).
 - The "external USB reader" of the older XML loggers: FT232 (`"Logger"` description, D2XX) or
   FT260? LogSoft supports both. An FT232 reader is a serial port, not HID, so WebHID cannot open
   it (Web Serial could).

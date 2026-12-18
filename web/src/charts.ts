@@ -2,6 +2,7 @@
 // (naive times are kept in UTC fields, so the axis is told to use UTC), threshold lines, and
 // colours taken from Bootstrap's CSS variables so the chart follows light and dark mode.
 
+import { threshold } from './format';
 import {
   Chart,
   type ChartType,
@@ -290,12 +291,12 @@ export function setAnnotations(chart: Chart, t: Thresholds | null, markers: read
   });
   const annotations: Record<string, object> = {};
   if (t && shown.temp) {
-    annotations.max = line(t.tempMax, `max ${t.tempMax.toFixed(1)} °C`, 'y');
-    annotations.min = line(t.tempMin, `min ${t.tempMin.toFixed(1)} °C`, 'y');
+    annotations.max = line(t.tempMax, `max ${threshold(t.tempMax)} °C`, 'y');
+    annotations.min = line(t.tempMin, `min ${threshold(t.tempMin)} °C`, 'y');
   }
   if (t && shown.hum && t.humMin !== null && t.humMax !== null) {
-    annotations.humMax = line(t.humMax, `max ${t.humMax.toFixed(1)} %RH`, 'y1');
-    annotations.humMin = line(t.humMin, `min ${t.humMin.toFixed(1)} %RH`, 'y1');
+    annotations.humMax = line(t.humMax, `max ${threshold(t.humMax)} %RH`, 'y1');
+    annotations.humMin = line(t.humMin, `min ${threshold(t.humMin)} %RH`, 'y1');
   }
   markers.forEach((m, i) => {
     // On the temperature line; on humidity when only that is shown.

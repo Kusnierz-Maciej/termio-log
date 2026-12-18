@@ -60,7 +60,7 @@ public static class XmlProfile
     public static DeviceProfile Default(bool hasHumidity) => new(
         Line: LoggerLine.Xml,
         Channels: hasHumidity ? Channels.Temperature | Channels.Humidity : Channels.Temperature,
-        TemperatureResolution: 0.01f,
+        TemperatureResolution: 0.1f, // a TERMIOPLUS has no converters and shows tenths
         HumidityResolution: hasHumidity ? 0.1f : null,
         MinInterval: TimeSpan.FromSeconds(1),
         MaxInterval: TimeSpan.FromDays(30),

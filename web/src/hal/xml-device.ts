@@ -8,7 +8,7 @@
 
 import type { CommonLoggerDevice } from './device';
 import type {
-  AlarmLedFeature,
+  AlarmFlashFeature,
   AlarmModeFeature,
   CaptureEstimateFeature,
   DisplayMinMaxFeature,
@@ -70,7 +70,7 @@ export const XmlPaths = {
   lowBattery: 'status/device/alarm/lobatt_detected',
   state: 'status/logger/state',
   freeRecords: 'status/logger/free_records',
-  /** 0 always off, 1 blink on an alarm. */
+  /** 0 always off, 1 flash (LED or screen) on an alarm. */
   ledMode: 'config/device/led_mode',
   /** config/sensorN/alarm/min|max|mode: sensor 0 temperature, 1 humidity. */
   alarm: (sensor: number, which: 'min' | 'max' | 'mode') => `config/sensor${sensor}/alarm/${which}`,
@@ -93,7 +93,8 @@ export function xmlDefaultProfile(hasHumidity: boolean): DeviceProfile {
   return {
     line: 'xml',
     channels: { temperature: true, humidity: hasHumidity },
-    resolution: { temperature: 0.01, humidity: hasHumidity ? 0.1 : null },
+    // A TERMIOPLUS has no converters and shows tenths.
+    resolution: { temperature: 0.1, humidity: hasHumidity ? 0.1 : null },
     interval: { minSeconds: 1, maxSeconds: 30 * 86400 },
     thresholds: { temperature: { min: -100, max: 300 }, humidity: hasHumidity ? { min: 0, max: 100 } : null },
     nameMaxBytes: 31,
@@ -239,10 +240,10 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
   }
 
   /** config/device/led_mode; null when the tree has none. */
-  get alarmLed(): AlarmLedFeature | null {
-    return this.tree?.get(P.ledMode) ? this.alarmLedFeature : null;
+  get alarmFlash(): AlarmFlashFeature | null {
+    return this.tree?.get(P.ledMode) ? this.alarmFlashFeature : null;
   }
-  private readonly alarmLedFeature: AlarmLedFeature = {
+  private readonly alarmFlashFeature: AlarmFlashFeature = {
     read: async () => need(this.currentTree.enum(P.ledMode), P.ledMode).value !== 0,
     set: (blink) => this.change([[P.ledMode, blink ? 1 : 0]]),
   };

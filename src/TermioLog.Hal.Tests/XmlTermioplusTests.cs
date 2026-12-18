@@ -108,16 +108,16 @@ public class XmlTermioplusTests
     }
 
     [Fact]
-    public async Task The_alarm_led_is_written_and_read_back()
+    public async Task The_alarm_flash_is_written_and_read_back()
     {
         var (device, mock) = await Connected();
-        Assert.False(await device.AlarmLed!.ReadAsync()); // as delivered
+        Assert.False(await device.AlarmFlash!.ReadAsync()); // as delivered
         mock.TreeChanges.Clear();
-        await device.AlarmLed.SetAsync(true);
+        await device.AlarmFlash.SetAsync(true);
         Assert.Single(mock.TreeChanges);
-        Assert.True(await device.AlarmLed.ReadAsync());
-        await device.AlarmLed.SetAsync(false);
-        Assert.False(await device.AlarmLed.ReadAsync());
+        Assert.True(await device.AlarmFlash.ReadAsync());
+        await device.AlarmFlash.SetAsync(false);
+        Assert.False(await device.AlarmFlash.ReadAsync());
     }
 
     [Fact]

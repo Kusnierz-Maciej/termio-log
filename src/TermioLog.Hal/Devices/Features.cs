@@ -107,10 +107,11 @@ public interface IAlarmModeFeature
 }
 
 /// <summary>
-/// Whether the logger's LED blinks on an alarm (XML: <c>config/device/led_mode</c>). A new logger has
+/// Whether the logger flashes on an alarm (XML: <c>config/device/led_mode</c>): its LED (TERMIOPLUS) or
+/// its whole screen (Termio-2). A new logger has
 /// it off. It needs an <see cref="IAlarmModeFeature"/> mode that raises alarms to show anything.
 /// </summary>
-public interface IAlarmLedFeature
+public interface IAlarmFlashFeature
 {
     Task<bool> ReadAsync(CancellationToken ct = default);
     Task SetAsync(bool blink, CancellationToken ct = default);

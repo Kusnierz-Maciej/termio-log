@@ -5,7 +5,12 @@ import { type AlarmState, type DeviceProfile, type Thresholds, StartMode } from 
 
 export type Tone = 'success' | 'danger' | 'warning' | 'primary' | 'secondary' | null;
 
-export const temp = (v: number) => `${v.toFixed(1)} °C`;
+/** The decimals a temperature is shown and saved with: 1, or 2 on a logger that gives hundredths (Termio-2). */
+export const temperatureDecimals = (profile: DeviceProfile | null) =>
+  profile ? Math.min(3, Math.max(1, Math.round(-Math.log10(profile.resolution.temperature)))) : 1;
+export const temp = (v: number, decimals = 1) => `${v.toFixed(decimals)} °C`;
+/** An alarm threshold: one decimal, or two when it has them (4.0, 4.25). */
+export const threshold = (v: number) => v.toFixed(2).replace(/0$/, '');
 export const hum = (v: number) => `${v.toFixed(1)} %RH`;
 export const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
 

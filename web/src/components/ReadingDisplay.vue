@@ -2,10 +2,12 @@
 // The big reading of Overview and Live: temperature, and humidity beside it in a column of the
 // same width and size, each coloured by its alarm thresholds, with the range (min – max) below.
 import { computed } from 'vue';
-import { humTone, tempTone, toneClass } from '../format';
+import { useSession } from '../composables/session';
+import { humTone, temperatureDecimals, tempTone, threshold, toneClass } from '../format';
 import type { LiveReading, Thresholds } from '../hal/models';
 
 const { reading, thresholds } = defineProps<{ reading: LiveReading | null; thresholds: Thresholds | null }>();
+const { profile } = useSession();
 
 interface Value {
   key: string;
@@ -17,7 +19,7 @@ interface Value {
 }
 
 const range = (lo: number | null | undefined, hi: number | null | undefined) =>
-  lo === null || lo === undefined || hi === null || hi === undefined ? null : `${lo.toFixed(1)} – ${hi.toFixed(1)}`;
+  lo === null || lo === undefined || hi === null || hi === undefined ? null : `${threshold(lo)} – ${threshold(hi)}`;
 
 const values = computed<Value[]>(() => {
   const r = reading;
@@ -26,7 +28,7 @@ const values = computed<Value[]>(() => {
   const out: Value[] = [
     {
       key: 't',
-      value: r.temperature.toFixed(1),
+      value: r.temperature.toFixed(temperatureDecimals(profile.value)),
       unit: '°C',
       tone: toneClass(tempTone(r.temperature, t)),
       range: range(t?.tempMin, t?.tempMax),

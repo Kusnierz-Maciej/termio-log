@@ -95,15 +95,15 @@ export function summaryRows(
     ['From', at(samples[0].timestamp)],
     ['To', at(samples[samples.length - 1].timestamp)],
     gap ? ['Interval', formatTimeSpan(gap)] : null,
-    ['Temperature', `${lo.toFixed(1)} to ${hi.toFixed(1)} °C`],
+    ['Temperature', `${lo.toFixed(meta.temperatureDecimals ?? 1)} to ${hi.toFixed(meta.temperatureDecimals ?? 1)} °C`],
     meta.hasHumidity && hLo <= hHi ? ['Humidity', `${hLo.toFixed(1)} to ${hHi.toFixed(1)} %RH`] : null,
   ];
   return rows.filter((r): r is [string, string] => r !== null);
 }
 
 /** "Sample #12: 4.5 °C, 51.0 %RH", for the note dialog. */
-export const sampleText = (s: Sample) =>
-  `Sample #${s.index}: ${s.temperature.toFixed(1)} °C${s.humidity !== null ? `, ${s.humidity.toFixed(1)} %RH` : ''}`;
+export const sampleText = (s: Sample, decimals = 1) =>
+  `Sample #${s.index}: ${s.temperature.toFixed(decimals)} °C${s.humidity !== null ? `, ${s.humidity.toFixed(1)} %RH` : ''}`;
 
 /** The question before new samples replace those shown. */
 export const replaceText = (shown: number, unsavedEdits: boolean) =>

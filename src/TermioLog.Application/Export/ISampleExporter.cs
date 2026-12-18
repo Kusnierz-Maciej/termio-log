@@ -26,4 +26,5 @@ public readonly record struct ExportMetadata(
     ushort FirmwareVersion,
     DateTime? Start,
     TimeSpan Interval,
-    bool HasHumidity);
+    bool HasHumidity,
+    int TemperatureDecimals = 1);

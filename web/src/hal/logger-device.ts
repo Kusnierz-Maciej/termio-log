@@ -428,7 +428,7 @@ export class LoggerDevice implements CommonLoggerDevice {
 
   /** Its thresholds always raise an alarm. */
   readonly alarmMode = null;
-  readonly alarmLed = null;
+  readonly alarmFlash = null;
   readonly measurementCountdown: MeasurementCountdownFeature = {
     secondsToNext: (recording, intervalSeconds) => this.readSecondsToNextMeasurement(recording, intervalSeconds),
   };

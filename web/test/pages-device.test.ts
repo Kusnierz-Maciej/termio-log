@@ -59,19 +59,19 @@ describe('Device', () => {
     expect(button(w, 'Apply').attributes('disabled')).toBeDefined(); // nothing edited
   });
 
-  it('Alarm LED: only on a logger with the setting; the button writes it at once, keeps a name edit', async () => {
+  it('Flash on alarm: only on a logger with the setting; the button writes it at once, keeps a name edit', async () => {
     const { w } = await openDevice();
-    expect(w.text()).not.toContain('Alarm LED');
+    expect(w.text()).not.toContain('Flash on alarm');
 
     const device = new XmlLoggerDevice(new XmodemCommandClient(termioplusMock(), { replyTimeoutMs: 5 }));
     await device.connect();
     await useSession().session.useDeviceForTests(device);
-    await vi.waitFor(() => expect(w.text()).toContain('stays dark on an alarm')); // off as delivered
+    await vi.waitFor(() => expect(w.text()).toContain('Off. On an alarm the logger can flash')); // off as delivered
     await nameInput(w).setValue('Fridge');
     await button(w, 'Turn on').trigger('click');
     await vi.waitFor(() => expect(button(w, 'Turn off')).toBeDefined());
-    expect(await device.alarmLed!.read()).toBe(true);
-    expect(w.text()).toContain('The alarms are off, so it will not blink');
+    expect(await device.alarmFlash!.read()).toBe(true);
+    expect(w.text()).toContain('The alarms are off, so it will not flash');
     expect(nameInput(w).element.value).toBe('Fridge');
   });
 

@@ -1,9 +1,10 @@
 // The Live page's rules, without the page: the lowest and highest readings seen, the readings
-// handed to the Data page, and the alarm threshold form (one decimal, steps of 0.1 within the
+// handed to the Data page, and the alarm threshold form (one decimal, two on a logger with hundredths, steps of 0.1 within the
 // logger's limits, what counts as an edit, what Apply writes).
 
 import type { DeviceInfo, Sample, Thresholds } from '../hal/models';
 import { type DeviceProfile, ThresholdLimits, type ValueRange } from '../hal/models';
+import { threshold } from '../format';
 import type { LoadedSamples } from '../composables/shell';
 
 /** Readings kept for the chart (Dynamic can show them all): 6 hours at one per second. */
@@ -28,7 +29,7 @@ export const seenWith = (s: Seen, v: number): Seen => ({ min: Math.min(s.min ?? 
  * The readings as samples for the Data page, to trim, add notes and save as CSV. Readings are not
  * evenly spaced: the CSV's Interval is the average step. Null when there are none.
  */
-export function liveSamples(temps: readonly Point[], hums: readonly Point[], info: DeviceInfo | null, hasHumidity: boolean): LoadedSamples | null {
+export function liveSamples(temps: readonly Point[], hums: readonly Point[], info: DeviceInfo | null, hasHumidity: boolean, temperatureDecimals = 1): LoadedSamples | null {
   if (temps.length === 0) return null;
   const samples: Sample[] = temps.map((p, i) => ({
     recording: 1,
@@ -47,6 +48,7 @@ export function liveSamples(temps: readonly Point[], hums: readonly Point[], inf
       start: samples[0].timestamp,
       intervalSeconds: step,
       hasHumidity,
+      temperatureDecimals,
     },
     thresholds: null, // the Data page shows no thresholds (only the current ones are known)
     source: 'live',
@@ -54,13 +56,13 @@ export function liveSamples(temps: readonly Point[], hums: readonly Point[], inf
   };
 }
 
-/** A threshold as shown: one decimal, the logger's resolution; '' for none. */
-export const fmt1 = (v: number | null) => (v === null ? '' : v.toFixed(1));
+/** A threshold as shown: one decimal, two when it has them; '' for none. */
+export const fmtThreshold = (v: number | null) => (v === null ? '' : threshold(v));
 
 /** The four threshold fields, as typed: temperature min, max, humidity min, max. */
 export type ThresholdFields = [string, string, string, string];
 
-export const thresholdFields = (t: Thresholds): ThresholdFields => [fmt1(t.tempMin), fmt1(t.tempMax), fmt1(t.humMin), fmt1(t.humMax)];
+export const thresholdFields = (t: Thresholds): ThresholdFields => [fmtThreshold(t.tempMin), fmtThreshold(t.tempMax), fmtThreshold(t.humMin), fmtThreshold(t.humMax)];
 
 /**
  * The logger's limits per field, from its profile (temperature min, max, humidity min, max); before
@@ -75,16 +77,18 @@ export function fieldLimits(profile: DeviceProfile | null): [ValueRange, ValueRa
 /** A typed threshold as a number: a decimal comma counts as a point (-0,5 = -0.5); NaN if not a number. */
 export const fieldNumber = (text: string) => Number(text.trim().replace(',', '.'));
 
-/** A typed number to one decimal (-1 → -1.0, 0,25 → 0.3); anything else as it is. */
-export function tidyField(text: string): string {
-  return text.trim() !== '' && !Number.isNaN(fieldNumber(text)) ? fmt1(Math.round(fieldNumber(text) * 10) / 10) : text;
+/** A typed number to the logger's decimals (one: -1 → -1.0, 0,25 → 0.3); anything else as it is. */
+export function tidyField(text: string, decimals = 1): string {
+  const f = 10 ** decimals;
+  return text.trim() !== '' && !Number.isNaN(fieldNumber(text)) ? fmtThreshold(Math.round(fieldNumber(text) * f) / f) : text;
 }
 
 /** − and +: 0.1 down or up (empty counts as 0), within the limits; unchanged when not a number. */
-export function stepField(text: string, direction: -1 | 1, limits: { min: number; max: number }): string {
+export function stepField(text: string, direction: -1 | 1, limits: { min: number; max: number }, decimals = 1): string {
+  const f = 10 ** decimals;
   const v = text.trim() === '' ? 0 : fieldNumber(text);
   if (Number.isNaN(v)) return text;
-  return fmt1(Math.min(limits.max, Math.max(limits.min, Math.round(v * 10 + direction) / 10)));
+  return fmtThreshold(Math.min(limits.max, Math.max(limits.min, Math.round(v * f + (direction * f) / 10) / f)));
 }
 
 /** The fields differ from the logger's thresholds (humidity only on humidity models). */

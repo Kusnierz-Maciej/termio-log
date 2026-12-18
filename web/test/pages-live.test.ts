@@ -115,34 +115,34 @@ describe('Live', () => {
     await vi.waitFor(async () => expect(await device.alarmMode!.read()).toEqual({ temperature: AlarmMode.Always, humidity: AlarmMode.Off }));
     await vi.waitFor(() => expect(badge(w)).toBe(false));
 
-    // The LED: off as delivered; its own tick, written with the same Apply.
-    const led = w.get<HTMLInputElement>('#lv-led');
-    expect(led.element.checked).toBe(false);
-    await led.setValue(true);
-    expect(w.text()).not.toContain('it will not blink'); // the temperature alarm is on
+    // Flash on alarm: off as delivered; its own tick, written with the same Apply.
+    const flash = w.get<HTMLInputElement>('#lv-flash');
+    expect(flash.element.checked).toBe(false);
+    await flash.setValue(true);
+    expect(w.text()).not.toContain('it will not flash'); // the temperature alarm is on
     expect(badge(w)).toBe(true);
     await button(w, 'Apply').trigger('click');
-    await vi.waitFor(async () => expect(await device.alarmLed!.read()).toBe(true));
+    await vi.waitFor(async () => expect(await device.alarmFlash!.read()).toBe(true));
     await vi.waitFor(() => expect(badge(w)).toBe(false));
 
-    // While recording the thresholds and modes are locked, the LED is not.
+    // While recording the thresholds and modes are locked, the flash is not.
     await useSession().session.run((d) => d.startLoggingNow());
     for (const on of [false, true]) {
-      await w.get<HTMLInputElement>('#lv-led').setValue(on);
+      await w.get<HTMLInputElement>('#lv-flash').setValue(on);
       await button(w, 'Apply').trigger('click');
-      await vi.waitFor(async () => expect(await device.alarmLed!.read()).toBe(on));
+      await vi.waitFor(async () => expect(await device.alarmFlash!.read()).toBe(on));
       // Apply reads the logger again: the page now knows of the recording.
       await vi.waitFor(() => expect(w.get('#lv-tmode').attributes('disabled')).toBeDefined());
       await vi.waitFor(() => expect(badge(w)).toBe(false));
     }
   });
 
-  it('the alarm LED is the same setting on Live and on Device: each shows what the other wrote', async () => {
+  it('the flash on alarm is the same setting on Live and on Device: each shows what the other wrote', async () => {
     const { w, router } = await openLive();
     const device = new XmlLoggerDevice(new XmodemCommandClient(termioplusMock(), { replyTimeoutMs: 5 }));
     await device.connect();
     await useSession().session.useDeviceForTests(device);
-    const tick = () => w.get<HTMLInputElement>('#lv-led');
+    const tick = () => w.get<HTMLInputElement>('#lv-flash');
     await vi.waitFor(() => expect(tick().element.checked).toBe(false));
 
     await router.push('/device');

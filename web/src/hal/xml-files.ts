@@ -24,12 +24,13 @@ function root(xml: string, expected: string): Element {
 const children = (e: Element, tag?: string) => [...e.children].filter((c) => !tag || c.tagName === tag);
 const child = (e: Element, tag: string) => children(e, tag)[0] as Element | undefined;
 
-/** A child element's text or an attribute of that name (the vendor's examples use both). */
+/** A child element's text, an attribute of that name (the vendor's examples use both), or a <prop name="…"> (a Termio-2's converters). */
 function field(e: Element, name: string): string | null {
   const c = child(e, name);
   if (c) return c.textContent?.trim() ?? '';
   const a = e.getAttribute(name);
-  return a === null ? null : a.trim();
+  if (a !== null) return a.trim();
+  return children(e, 'prop').find((p) => p.getAttribute('name') === name)?.textContent?.trim() ?? null;
 }
 
 function int(e: Element, name: string, what: string): number {

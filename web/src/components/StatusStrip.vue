@@ -4,7 +4,7 @@
 import { BSpinner } from 'bootstrap-vue-next';
 import { useSession } from '../composables/session';
 import { useShell } from '../composables/shell';
-import { hum, humTone, storedText, temp, tempTone, toneClass } from '../format';
+import { hum, humTone, storedText, temp, temperatureDecimals, tempTone, toneClass } from '../format';
 import AlarmStatus from './AlarmStatus.vue';
 import BatteryStatus from './BatteryStatus.vue';
 import RecordingStatus from './RecordingStatus.vue';
@@ -17,7 +17,7 @@ const { thresholds, storedCount, busy } = useShell();
 <template>
   <div v-if="connected" class="container-fluid small py-1 d-flex flex-wrap column-gap-4 row-gap-1">
     <StatusItem label="Temperature">
-      <strong class="font-monospace" :class="live ? toneClass(tempTone(live.temperature, thresholds)) : ''">{{ live ? temp(live.temperature) : '–' }}</strong>
+      <strong class="font-monospace" :class="live ? toneClass(tempTone(live.temperature, thresholds)) : ''">{{ live ? temp(live.temperature, temperatureDecimals(profile)) : '–' }}</strong>
     </StatusItem>
     <StatusItem v-if="live && live.humidity !== null" label="Humidity">
       <strong :class="toneClass(humTone(live.humidity, thresholds))">{{ hum(live.humidity) }}</strong>

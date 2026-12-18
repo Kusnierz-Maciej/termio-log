@@ -13,9 +13,9 @@ the Demo button lets you choose temperature only, or a logger with docking stati
 USB port).
 
 > [!NOTE]
-> **Tested with two loggers:** the older **TERMIO 15** with a single button (temperature) and a
-> **TERMIOPLUS** (TERMIO+ on the unit; temperature and humidity). Both were connected through their
-> **USB docking station** on macOS. Other models and Windows or Linux computers should work but
+> **Tested on macOS with four loggers:** a **TERMIO 15** (temperature) and a **TERMIOPLUS**
+> (TERMIO+ on the unit; temperature and humidity), both **with docking station**, and a newer
+> **TERMIOPLUS** and **Termio-2** (temperature, two decimals), both **with USB port**. Other models and Windows or Linux computers should work but
 > nobody has tried them yet. Use it at your own risk, and note your logger's settings before you
 > change them. Have a different model? See [Other loggers](#other-loggers).
 
@@ -23,17 +23,31 @@ USB port).
 
 - **See the temperature now** (and humidity on TERMIOPLUS), with a chart that grows as the
   logger measures, and the alarm thresholds (min/max).
-- **Start and stop recordings**: start now, at a set time, or with the logger's button; choose
+- **Start and stop recordings**: start now, at a set time, or with the logger's button (with USB
+  port also stop at a set time); choose
   how often it saves a sample and what happens when its memory is full. It tells you how long a
   recording can run.
 - **Download the recorded samples** (all, or only a time range), look at them on a chart, zoom in, add notes, trim the start
   and end, and **save as CSV** for Excel or other tools (presets for Excel with a decimal comma
   or point). Open saved CSV files again later, with or without the logger.
 - **Set the logger up**: its name, clock (from your computer), alarm thresholds, and save a
-  backup of its settings.
+  backup of its settings. On a logger with USB port also: when the thresholds raise an alarm,
+  whether it flashes (its LED or whole screen) on one, and erasing its memory.
 - **Service**: calibration (with a preview of the new value), a link test, and **Save diagnostics
   data**: a file with everything the logger lets us read, to send us when a logger is not
   supported or misbehaves (works with no logger chosen too: pick any USB device).
+
+## With docking station or with USB port?
+
+Termoprodukt makes two kinds of these loggers, sometimes **under the same name** (there is a
+TERMIOPLUS of each). Both work with TermioLog, which tells them apart by itself:
+
+| | With docking station | With USB port |
+|---|---|---|
+| How it connects | on its USB docking station | with a micro-USB cable, straight into the logger |
+| In the browser's list | *Logger* | *FT260* |
+| Recordings kept | one: a new one replaces it | several, until you erase them |
+| As delivered | thresholds raise an alarm | alarms and *Flash on alarm* are **off**: turn them on under *Live* |
 
 ## Getting started
 
@@ -51,13 +65,17 @@ The page's **Service → Link test** tells you if the connection is good.
 
 ## Good to know
 
-- **A new recording replaces the samples stored on the logger.** There is no separate erase.
-  Download first; the page asks before it starts a new recording when samples are stored.
+- **With docking station, a new recording replaces the samples stored on the logger**, and there
+  is no separate erase. Download first; the page asks before it starts a new recording when
+  samples are stored. With USB port, recordings add up until you erase them.
 - **The logger does not remember when each sample was taken**, only the start time and the
-  interval. Download a recording **before** you change the interval, or its times come out
-  wrong (in the vendor app too). The page warns you.
-- **The logger measures only now and then**: every 30 s, or once per saved sample while
-  recording. The Live page shows when the next reading comes.
+  interval. With docking station, download a recording **before** you change the interval, or its
+  times come out wrong (in the vendor app too). The page warns you. With USB port, each recording
+  keeps its own interval.
+- **The logger measures only now and then**: with docking station every 30 s, or once per saved
+  sample while recording; with USB port every 15 s (TERMIOPLUS) or
+  30 s (Termio-2). The Live page shows when the
+  next reading comes.
 
 ## Your data stays with you
 
@@ -74,11 +92,11 @@ Linux that does the same as the page. Download it from
 
 ## Other loggers
 
-Termoprodukt makes two families of these USB loggers:
-
-- **TERMIO** (e.g. Termio-1, -2, -15, -31) measures temperature only. **Tested** (TERMIO 15).
-- **TERMIOPLUS** (TERMIO+ on the unit) measures temperature and relative humidity. **Tested**
-  (2026-12-09), including humidity thresholds and humidity's own alarm arrows.
+- **TERMIO** (e.g. Termio-1, -2, -15, -31) measures temperature only. **Tested:** TERMIO 15 with
+  docking station and Termio-2 with USB port.
+- **TERMIOPLUS** (TERMIO+ on the unit) measures temperature and relative humidity. **Tested:** one
+  with docking station and one with USB port. On loggers with USB port, a full memory
+  and the low-battery sign are still to be tested.
 
 Have a Termoprodukt logger that does not work, or a model nobody has tried? Please
 [open an issue](https://github.com/Kusnierz-Maciej/termio-log/issues) with the model and what you
@@ -100,8 +118,8 @@ Apple Silicon), **Linux** and **Windows**, with nothing to install. For terminal
 there is also a [command-line tool](docs/cli.md).
 
 **Which loggers?** Termoprodukt USB temperature data loggers **Termio-1, Termio-2, Termio-15,
-Termio-31** and temperature + humidity loggers **Termioplus (Termio+)**, connected through their
-USB docking station. See [Other loggers](#other-loggers) for what has been tested.
+Termio-31** and temperature + humidity loggers **Termioplus (Termio+)**, with docking station or
+with USB port. See [Other loggers](#other-loggers) for what has been tested.
 
 **Can I open the data in Excel?** Yes: download the samples and save them as CSV, with presets
 for Excel with a decimal comma or a decimal point.
@@ -117,7 +135,8 @@ CSV (Excel). [Otwórz TermioLog](https://termio-log.kusnierz.pl).
 
 - [Command-line guide](docs/cli.md)
 - [Development](docs/development.md): building the apps, the web code, releases
-- [Protocol notes](docs/protocol.md) and [register map](docs/register-map.md)
+- Protocol notes: [with docking station](docs/protocol.md) ([register map](docs/register-map.md)),
+  [with USB port](docs/xml-protocol.md)
 
 ## License
 

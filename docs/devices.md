@@ -2,14 +2,15 @@
 
 What the vendor's user manuals (INSTRUKCJE OBSŁUGI — REJESTRATORY, from
 https://termoprodukt.com.pl/termoprodukt-dokumenty) say about each logger model. These are
-**datasheet values, not checked on hardware**. Only the TERMIO 15 (device type `0x0310`)
-and the TERMIOPLUS (`0x0210`) have been tried with termio-log; both speak the "Logger"
-HID/Modbus protocol (`protocol.md`).
+**datasheet values, not checked on hardware**. Tried with termio-log: a TERMIO 15 (device type
+`0x0310`) and a TERMIOPLUS (`0x0210`) with docking station, which speak the "Logger" HID/Modbus
+protocol (`protocol.md`), and, with USB port, a TERMIOPLUS (serial 1301126) and a Termio-2
+(131226), which speak XML (`xml-protocol.md`).
 
 **The model name does not tell the protocol.** Termoprodukt ships two protocols, Modbus over a
 custom HID (`7878:7000`) and XML over an FTDI bridge (`0403:6030`, `xml-protocol.md`), and the
-same names (TERMIO-15, TERMIOPLUS) appear with both: our 2019 / 2020 units are Modbus, while the
-shop links today's TERMIO-15 and TERMIOPLUS to the XML program (see "Vendor software" below).
+same names (TERMIO-15, TERMIOPLUS) appear with both: our 2019 / 2020 units are Modbus, our
+TERMIOPLUS 1301126 is XML, and the shop links today's TERMIO-15 and TERMIOPLUS to the XML program (see "Vendor software" below).
 termio-log has to pick the protocol by USB ID and take the limits from the device or a per-model
 table, never from the name alone. Model-specific differences are the channels (humidity),
 capacity, resolution, fastest interval and limits, also **within** the XML line.
@@ -79,7 +80,7 @@ it: the protocols are not compatible and the result is untested).
 | Display | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) | temperature and humidity, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery | temperature and humidity, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) |
 | Alarm signal | ↑/↓ arrows + flashing red LED | arrows + flashing LED | arrows + flashing LED | arrows + flashing LED | arrows |
 | Size, weight | 45 × 100 × 19 mm, 85 g | 60 × 120 × 20 mm, 85 g, magnet on the back | 60 × 120 × 20 mm, 85 g, magnet on the back | 45 × 100 × 19 mm, 85 g | 60 × 120 × 20 mm, 85 g |
-| Protocol, USB ID | our unit (2019): Modbus `7878:7000` (verified); current production: LogSoft linked, so possibly XML | XML, FT260 `0403:6030` (LogSoft; not seen on hardware) | probably XML | our unit (2020): Modbus `7878:7000` (verified); current production: LogSoft linked, so possibly XML | probably XML |
+| Protocol, USB ID | our unit (2019): Modbus `7878:7000` (verified); current production: LogSoft linked, so possibly XML | XML, FT260 `0403:6030` (LogSoft; not seen on hardware) | XML, FT260 `0403:6030` (our unit 131226, verified) | our unit (2020): Modbus `7878:7000` (verified); our unit 1301126: XML, `0403:6030` (verified) | probably XML |
 | Device type (reg 17) | `0x0310` (this unit, verified) | unknown | unknown | `0x0210` (verified 2026-12-09; high byte `0x02` = humidity, as in the vendor app) | `0x02xx` assumed |
 | Alarm arrows in reg 0 | bits 9 / 10 | unknown | unknown | temperature bits 9 / 10, humidity its own bits 11 / 12 (verified) | assumed as TERMIOPLUS |
 
@@ -93,6 +94,14 @@ Common to all: the ↑/↓ arrows show a crossed threshold set in LogSoft, recor
 button, from the computer or at a set time, and downloading 32,000 readings takes up to 60 s
 (that figure matches the XML loggers, `xml-protocol.md`; over Modbus we measured ~1 s per 62 samples,
 so about 9 min for 32,000).
+**The TERMIOPLUS with USB port** (serial 1301126, model `TPlogA1`, firmware 1.4.2; seen 2026-12-18)
+differs from the table: it measures every 15 s, logs in steps of 15 s, keeps 16,002 samples in several
+recordings, and is stopped by holding ON/OFF (the manual does not say so). Its alarms and LED are off
+as delivered. Details: `xml-protocol.md`, "Seen on a TERMIOPLUS".
+
+**The Termio-2** (serial 131226, the same model text and firmware; seen 2026-12-18) keeps 32,004 samples,
+measures and logs in steps of 30 s, gives hundredths, and has no LED: its whole screen flashes on an alarm.
+
 On the TERMIOPLUS, after you change the battery, the low-battery icon must be cleared in
 LogSoft. We do not know which register does this.
 
@@ -145,7 +154,7 @@ The limits that cover every model above, compared with what termio-log uses toda
   (TERMIO 1 / 2), wider than the vendor app's −99 … 200 °C. A threshold set outside the vendor
   range works on the logger. If the vendor app then opens that edit box, it clamps the value,
   and saving writes the clamped value.
-- **Two protocols, overlapping names:** our TERMIO 15 / TERMIOPLUS speak Modbus
-  (`protocol.md`). TERMIO 1 / 2 / 31 and probably TERMIOPLUS-E are the XML line driven by
+- **Two protocols, overlapping names:** our TERMIO 15 and TERMIOPLUS with docking station speak Modbus
+  (`protocol.md`). Our TERMIOPLUS 1301126, TERMIO 1 / 2 / 31 and probably TERMIOPLUS-E are the XML line driven by
   LogSoft (`xml-protocol.md`), where registers 17 and 22 do not apply. The current TERMIO-15 and
   TERMIOPLUS may be either (see "Vendor software"). Supporting both: `hal-split.md`.

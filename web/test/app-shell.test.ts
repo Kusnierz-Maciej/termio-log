@@ -92,7 +92,7 @@ describe('App frame', () => {
     await useShell().refreshStatus();
     await flushPromises();
     expect(w.text()).toContain('Demo: DEMO XML · connected');
-    expect(w.text()).toMatch(/Temperature \d+\.\d °C/);
+    expect(w.text()).toMatch(/Temperature \d+\.\d\d °C/);
     expect(w.text()).toMatch(/Stored [\d,]+ samples/);
     expect(pageArea(w).isVisible()).toBe(true);
     expect(panel(w).isVisible()).toBe(false);

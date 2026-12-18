@@ -75,7 +75,7 @@ public interface ILoggerDevice : IAsyncDisposable
     ICaptureEstimateFeature? CaptureEstimate { get; }
     IOffsetCalibrationFeature? OffsetCalibration { get; }
     IAlarmModeFeature? AlarmMode { get; }
-    IAlarmLedFeature? AlarmLed { get; }
+    IAlarmFlashFeature? AlarmFlash { get; }
     IDisplayMinMaxFeature? DisplayMinMax { get; }
     IEraseFeature? Erase { get; }
     ILowBatteryFeature? LowBattery { get; }

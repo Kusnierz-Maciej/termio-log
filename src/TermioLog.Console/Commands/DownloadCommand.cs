@@ -50,7 +50,7 @@ internal static class DownloadCommand
             var exporter = new CsvSampleExporter(format);
             // Start = first sample's timestamp (logging start, regs 5–8), not only a scheduled start.
             ExportMetadata Meta(IReadOnlyList<Sample> part, TimeSpan iv) => new(info.Name, info.SerialNumber, info.FirmwareVersion,
-                part.Count > 0 ? part[0].Timestamp : null, iv, info.HasHumidity);
+                part.Count > 0 ? part[0].Timestamp : null, iv, info.HasHumidity, device.Profile.TemperatureDecimals);
 
             if (!parse.GetValue(perRecording))
             {

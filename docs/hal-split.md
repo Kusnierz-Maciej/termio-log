@@ -234,7 +234,7 @@ interface DeviceProfile {   // web/src/hal/models.ts; C#: Model/DeviceProfile.cs
   battery: 'percent' | 'lowFlag';
   liveRefreshSeconds: number;                                    // how often the live value changes:
                                                                  // Modbus 30 when idle; XML 0.5 (TERMIO-1),
-                                                                 // Termio-2 0.5 or 30 ❓ (to test)
+                                                                 // Termio-2 30 (its interval step)
   maxSamples: number;                                            // Modbus: DeviceCapacity; XML: free_records ❓
   multipleRecordings: boolean;                                   // XML true: a start adds a recording with its own
                                                                  // start and interval; Modbus false: a start replaces

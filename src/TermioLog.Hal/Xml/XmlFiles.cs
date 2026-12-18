@@ -31,8 +31,13 @@ internal static class XmlText
         return root;
     }
 
-    /// <summary>A child element's text or an attribute of that name (the vendor's examples use both).</summary>
-    public static string? Field(XElement e, string name) => e.Element(name)?.Value.Trim() ?? e.Attribute(name)?.Value.Trim();
+    /// <summary>
+    /// A child element's text, an attribute of that name (the vendor's examples use both), or a
+    /// <c>&lt;prop name="…"&gt;</c> (a Termio-2's converters).
+    /// </summary>
+    public static string? Field(XElement e, string name) =>
+        e.Element(name)?.Value.Trim() ?? e.Attribute(name)?.Value.Trim()
+        ?? e.Elements("prop").FirstOrDefault(p => p.Attribute("name")?.Value == name)?.Value.Trim();
 
     public static int Int(XElement e, string name, string what)
     {

@@ -233,10 +233,10 @@ web app) together, on its own branch.
 ### Phase 3 — first session with the new loggers (read-only)
 - [x] TERMIOPLUS 1301126 (2026-12-18): `0403:6030`, works behind a dock; dumps, live rate (15 s), tree
       limits, single writes, `R` / `S` / `A`, erase: `xml-protocol.md`, "Seen on a TERMIOPLUS".
-- [ ] Termio-2: the same, USB ID first.
+- [x] Termio-2 131226 (2026-12-18): the same; live rate 30 s, hundredths: "Seen on a Termio-2".
 - [ ] New TERMIOPLUS: if `7878:7000` → `termiolog test`, diagnostics dump, compare device type,
       revision and registers with our 2020 unit. If `0403:6030` → XML dump as below.
-- [ ] Termio-2: FT260 UART setup from WebHID and HidSharp; dumps of `c`, `a`, `d`, `x`, `X`, `f`;
+- [x] Termio-2: FT260 UART setup from WebHID and HidSharp; dumps of `c`, `a`, `d`, `x`, `X`, `f`;
       save to `testdata/`.
 - [ ] **Live refresh rate**: poll `d` every 0.5 s for 2 min while warming the probe by hand; log
       the time of every change of `status/sensor0/value/aktual` and compare with the display. Is it

@@ -16,17 +16,19 @@ What the unit changed in the code (C# and TS):
 - Stored samples and capacity come from records (`SamplesPerRecord`): the stored count is "up to N".
 - Interval step (15 s); name 31 bytes; interval up to 30 days.
 - Latched alarms; memory full (`logmode`); **alarm mode**, a new feature (Live → Alarm thresholds,
-  CLI `alarms mode`): as delivered the thresholds raise no alarm. Likewise the **alarm LED** (`alarms led`;
+  CLI `alarms mode`): as delivered the thresholds raise no alarm. Likewise **Flash on alarm** (`alarms flash`;
   on Live with the thresholds and on Device).
 - In the app, the CLI and the user docs the two lines are called "with USB port" (XML) and "with
   docking station" (Modbus), the owner's choice; code and protocol docs keep XML / Modbus.
 - Live counts down to the next measurement from the logger's clock; the web device reuses a `d` for
   0.4 s, since one takes 0.45 s.
 - A lock read during a recording no longer outlives it.
+- From the Termio-2: converters as props; **decimals from the profile** (`TemperatureDecimals`, 1 or 2),
+  in the readings, the Data page, the CSV and the thresholds; a file keeps the decimals it was saved with.
 
 **Next session, in order:**
 1. The rest of `hardware-checks.md` § 3, "Still open".
-2. Termio-2 when it arrives: dump first.
+2. Termio-2 (131226): the web app in Chrome and its buttons; the CLI works on it.
 3. TERMIOPLUS (Modbus, humidity) regression checks, § 1 / § 2, when it is on the desk.
 4. Release docs (README, `devices.md`) and a release.
 

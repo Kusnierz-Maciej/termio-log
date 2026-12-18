@@ -37,9 +37,9 @@ public sealed class CsvSampleExporter(CsvFormat? format = null) : ISampleExporte
         if (f.Bom) await writer.WriteAsync('\uFEFF').ConfigureAwait(false);
 
         string Time(DateTime t) => t.ToString(f.Timestamps == CsvTimestamps.Iso ? TimestampFormat : SpreadsheetTimestampFormat, CultureInfo.InvariantCulture);
-        string Number(float v)
+        string Number(float v, int decimals = 1)
         {
-            string text = v.ToString("0.0", CultureInfo.InvariantCulture);
+            string text = v.ToString($"F{decimals}", CultureInfo.InvariantCulture);
             return f.Decimal == ',' ? text.Replace('.', ',') : text;
         }
 
@@ -69,7 +69,7 @@ public sealed class CsvSampleExporter(CsvFormat? format = null) : ISampleExporte
             sb.Clear();
             sb.Append(s.Index).Append(f.Separator);
             sb.Append(Field(Time(s.Timestamp), f.Separator)).Append(f.Separator);
-            sb.Append(Field(Number(s.Temperature), f.Separator));
+            sb.Append(Field(Number(s.Temperature, metadata.TemperatureDecimals), f.Separator));
             if (metadata.HasHumidity)
                 sb.Append(f.Separator).Append(Field(Number(s.Humidity ?? 0f), f.Separator));
             if (withRecording)

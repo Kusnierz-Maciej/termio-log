@@ -30,13 +30,13 @@ import { usePage } from '../composables/page';
 import { TickMs } from '../composables/shell';
 import { useSession } from '../composables/session';
 import { storedChoice, storedSwitch } from '../composables/stored';
-import { hum, temp } from '../format';
+import { hum, temp as fixedTemp, temperatureDecimals } from '../format';
 import type { LiveReading, MinMaxValues, Thresholds } from '../hal/models';
 import { readLoggingConfig } from '../hal/settings';
 import { formatDuration, formatTime, formatTimeSpan, naiveNow, toNaive } from '../hal/time';
 import { type OverviewOptions, setSeriesShown, setThresholdLines } from '../charts';
 
-const { session, mode, info, live } = useSession();
+const { session, mode, info, live, profile } = useSession();
 const router = useRouter();
 const actions = useLoggerActions();
 
@@ -243,7 +243,7 @@ function resetSeries() {
 
 /** Hand the readings to the Data page as samples, to trim, add notes and save as CSV. */
 function openInData() {
-  const loaded = liveSamples(points(0), points(1), info.value, hasHumidity.value);
+  const loaded = liveSamples(points(0), points(1), info.value, hasHumidity.value, temperatureDecimals(profile.value));
   if (!loaded) {
     toast('No readings yet.', 'warning');
     return;
@@ -365,6 +365,7 @@ const pageShow = (e: PageTransitionEvent) => {
 onMounted(() => window.addEventListener('pageshow', pageShow));
 onUnmounted(() => window.removeEventListener('pageshow', pageShow));
 
+const temp = (v: number) => fixedTemp(v, temperatureDecimals(profile.value));
 const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–', '–'] : [f(s.min), f(s.max!)]);
 </script>
 

@@ -294,7 +294,7 @@ public sealed class XmlLoggerDevice : ILoggerDevice
     /// <summary><c>config/sensorN/alarm/mode</c>; null when the tree has none.</summary>
     public IAlarmModeFeature? AlarmMode => _tree?[P.Alarm(0, "mode")] is null ? null : field ??= new AlarmModeFeature(this);
     /// <summary><c>config/device/led_mode</c>; null when the tree has none.</summary>
-    public IAlarmLedFeature? AlarmLed => _tree?[P.LedMode] is null ? null : field ??= new AlarmLedFeature(this);
+    public IAlarmFlashFeature? AlarmFlash => _tree?[P.LedMode] is null ? null : field ??= new AlarmFlashFeature(this);
     public IPartialDownloadFeature? PartialDownload => null;
     public ICaptureEstimateFeature? CaptureEstimate { get; }
     public IOffsetCalibrationFeature? OffsetCalibration => null;
@@ -372,7 +372,7 @@ public sealed class XmlLoggerDevice : ILoggerDevice
         }
     }
 
-    private sealed class AlarmLedFeature(XmlLoggerDevice d) : IAlarmLedFeature
+    private sealed class AlarmFlashFeature(XmlLoggerDevice d) : IAlarmFlashFeature
     {
         public Task<bool> ReadAsync(CancellationToken ct = default) =>
             Task.FromResult(Need(d.Tree.Enum(P.LedMode), P.LedMode).Value != 0);

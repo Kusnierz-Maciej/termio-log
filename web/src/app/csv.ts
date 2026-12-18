@@ -26,6 +26,8 @@ export interface ExportMetadata {
   start: Date | null;
   intervalSeconds: number;
   hasHumidity: boolean;
+  /** Decimals of the temperatures (default 1): the logger's, or as found in an opened file. */
+  temperatureDecimals?: number;
   /** Name given to the measurement on the Data page ("# Measurement:"); optional. */
   measurement?: string;
 }
@@ -110,7 +112,7 @@ export function writeCsv(
   if (!isValidFormat(format)) throw new RangeError('The column separator and the decimal separator must differ.');
   const sep = format.separator;
   const time = (d: Date) => (format.timestamps === 'iso' ? formatIso(d) : formatIso(d).replace('T', ' '));
-  const num = (v: number) => (format.decimal === ',' ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
+  const num = (v: number, decimals = 1) => (format.decimal === ',' ? v.toFixed(decimals).replace('.', ',') : v.toFixed(decimals));
   const withNotes = samples.some((s) => notes.get(noteKey(s)));
   const withRecording = !!format.recordingColumn || samples.some((s) => s.recording !== samples[0].recording);
   const lines: string[] = [];
@@ -122,7 +124,7 @@ export function writeCsv(
   }
   lines.push(['Index', 'Timestamp', 'Temperature', ...(meta.hasHumidity ? ['Humidity'] : []), ...(withRecording ? ['Recording'] : []), ...(withNotes ? ['Note'] : [])].join(sep));
   for (const s of samples) {
-    const f = [String(s.index), time(s.timestamp), num(s.temperature)];
+    const f = [String(s.index), time(s.timestamp), num(s.temperature, meta.temperatureDecimals)];
     if (meta.hasHumidity) f.push(num(s.humidity ?? 0));
     if (withRecording) f.push(String(s.recording));
     if (withNotes) f.push(field(notes.get(noteKey(s)) ?? '', sep));
@@ -180,6 +182,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
   const samples: Sample[] = [];
   const notes = new Map<string, string>();
   let sep = ',';
+  let decimals = 1;
   const number = (v: string) => (v.trim() === '' ? Number.NaN : Number(sep === ',' ? v : v.replace(',', '.')));
 
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
@@ -223,6 +226,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
     const time = parseNaive(f[1].replace(/"/g, ''));
     const temp = number(f[2]);
     if (!Number.isInteger(index) || !time || Number.isNaN(temp)) throw bad();
+    decimals = Math.max(decimals, Math.min(3, /[.,](\d+)\s*$/.exec(f[2])?.[1].length ?? 0));
     let hum: number | null = null;
     if (hasHumidity) {
       hum = number(f[humCol]);
@@ -246,6 +250,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       // Without info lines: the spacing of the first two samples.
       intervalSeconds: interval || (samples.length > 1 ? Math.round((samples[1].timestamp.getTime() - samples[0].timestamp.getTime()) / 1000) : 0),
       hasHumidity,
+      ...(decimals > 1 ? { temperatureDecimals: decimals } : {}),
       ...(measurement ? { measurement } : {}),
     },
     samples,

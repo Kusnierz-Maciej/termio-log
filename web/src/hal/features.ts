@@ -101,10 +101,11 @@ export interface AlarmModeFeature {
   set(modes: AlarmModes): Promise<void>;
 }
 /**
- * Whether the logger's LED blinks on an alarm (XML: config/device/led_mode). A new logger has it
+ * Whether the logger flashes on an alarm (XML: config/device/led_mode): its LED (TERMIOPLUS) or its
+ * whole screen (Termio-2). A new logger has it
  * off. It needs an alarm mode that raises alarms to show anything.
  */
-export interface AlarmLedFeature {
+export interface AlarmFlashFeature {
   read(): Promise<boolean>;
   set(blink: boolean): Promise<void>;
 }
@@ -146,7 +147,7 @@ export interface LoggerFeatures {
   readonly captureEstimate: CaptureEstimateFeature | null;
   readonly offsetCalibration: OffsetCalibrationFeature | null;
   readonly alarmMode: AlarmModeFeature | null;
-  readonly alarmLed: AlarmLedFeature | null;
+  readonly alarmFlash: AlarmFlashFeature | null;
   readonly displayMinMax: DisplayMinMaxFeature | null;
   readonly erase: EraseFeature | null;
   readonly lowBattery: LowBatteryFeature | null;
@@ -163,7 +164,7 @@ export const FeatureNames = [
   'captureEstimate',
   'offsetCalibration',
   'alarmMode',
-  'alarmLed',
+  'alarmFlash',
   'displayMinMax',
   'erase',
   'lowBattery',

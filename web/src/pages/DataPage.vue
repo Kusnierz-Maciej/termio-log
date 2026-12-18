@@ -51,6 +51,8 @@ const measurementPlaceholder = shallowRef('name');
 
 const all = computed(() => loaded.value?.samples ?? []);
 const trimmed = computed(() => all.value.slice(from.value, to.value + 1));
+/** Decimals of the loaded temperatures. */
+const decimals = computed(() => loaded.value?.meta.temperatureDecimals ?? 1);
 const hasHumidity = computed(() => loaded.value?.meta.hasHumidity ?? false);
 
 // --- Recordings: one tab each, with its own trim and measurement name --------------------------
@@ -292,7 +294,7 @@ async function clickedAt(x: number) {
   const pos = nearest(all.value, x, from.value, to.value);
   const s = all.value[pos];
   const existing = notes.value.get(noteKey(s)) ?? '';
-  const r = await askWithInput(formatDateTime(s.timestamp), sampleText(s), { label: 'Note', value: existing, placeholder: 'e.g. door opened' }, [
+  const r = await askWithInput(formatDateTime(s.timestamp), sampleText(s, decimals.value), { label: 'Note', value: existing, placeholder: 'e.g. door opened' }, [
     { label: existing ? 'Save note' : 'Add note' },
     { label: 'Trim start here', variant: 'outline-secondary' },
     { label: 'Trim end here', variant: 'outline-secondary' },
@@ -305,7 +307,7 @@ async function clickedAt(x: number) {
 }
 
 async function editNote(s: Sample) {
-  const r = await askWithInput(formatDateTime(s.timestamp), sampleText(s), { label: 'Note', value: notes.value.get(noteKey(s)) ?? '' }, [
+  const r = await askWithInput(formatDateTime(s.timestamp), sampleText(s, decimals.value), { label: 'Note', value: notes.value.get(noteKey(s)) ?? '' }, [
     { label: 'Save note' },
     { label: 'Cancel', variant: 'outline-secondary' },
   ]);
@@ -506,9 +508,9 @@ async function saveCustom(format: CsvFormat, preset: PresetName) {
       />
     </div>
     <div v-if="loaded && runSamples.length > 0" class="mt-3">
-      <NotesList :samples="runSamples" :notes="notes" :from="from - run.first" :to="to - run.first" @edit="(s) => void shell.guard(editNote(s))" @remove="removeNote" />
+      <NotesList :decimals="decimals" :samples="runSamples" :notes="notes" :from="from - run.first" :to="to - run.first" @edit="(s) => void shell.guard(editNote(s))" @remove="removeNote" />
     </div>
-    <SamplesTable v-if="trimmed.length > 0" :samples="trimmed" :notes="notes" :has-humidity="hasHumidity" />
+    <SamplesTable v-if="trimmed.length > 0" :decimals="decimals" :samples="trimmed" :notes="notes" :has-humidity="hasHumidity" />
   </Panel>
 
   <DownloadDialog ref="downloadDialog" />

@@ -23,6 +23,7 @@
     <None Include="..\..\testdata\protocol-vectors.json" Link="protocol-vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\testdata\xml-synthetic\*.*" LinkBase="xml-synthetic" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\testdata\xml-termioplus-1301126\*.*" LinkBase="xml-termioplus-1301126" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\testdata\xml-termio-2-131226\*.*" LinkBase="xml-termio-2-131226" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

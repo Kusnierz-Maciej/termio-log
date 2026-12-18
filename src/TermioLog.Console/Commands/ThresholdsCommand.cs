@@ -53,9 +53,9 @@ internal static class ThresholdsCommand
 
     private static void Print(Thresholds t)
     {
-        var rows = new List<(string, string)> { ("Temperature", $"{t.TempMin:0.0} .. {t.TempMax:0.0} °C") };
+        var rows = new List<(string, string)> { ("Temperature", $"{t.TempMin:0.0#} .. {t.TempMax:0.0#} °C") };
         if (t.HumMin is { } lo && t.HumMax is { } hi)
-            rows.Add(("Humidity", $"{lo:0.0} .. {hi:0.0} %RH"));
+            rows.Add(("Humidity", $"{lo:0.0#} .. {hi:0.0#} %RH"));
         Ui.KeyValues([.. rows]);
     }
 }

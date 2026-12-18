@@ -62,6 +62,9 @@ public sealed record DeviceProfile(
     /// </summary>
     public int SamplesPerRecord { get; init; } = 1;
 
+    /// <summary>The decimals a temperature is shown and saved with: 1, or 2 on a logger that gives hundredths (Termio-2).</summary>
+    public int TemperatureDecimals => Math.Clamp((int)Math.Round(-Math.Log10(TemperatureResolution)), 1, 3);
+
     /// <summary>The stored count as text: "3 samples", or "up to 126 samples" where only records are counted.</summary>
     public string StoredText(int stored) =>
         $"{(SamplesPerRecord > 1 && stored > 0 ? "up to " : "")}{stored} sample{(stored == 1 ? "" : "s")}";
