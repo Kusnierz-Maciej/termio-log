@@ -19,7 +19,7 @@ public static class ProfileChecks
                 $"The name is {bytes} bytes; this logger keeps {profile.NameMaxBytes} (letters like ą or ł take two).");
     }
 
-    /// <summary>Refuses (<see cref="ArgumentException"/>) an interval outside the profile, or not in whole seconds.</summary>
+    /// <summary>Refuses (<see cref="ArgumentException"/>) an interval outside the profile, off its step, or not in whole seconds.</summary>
     public static void CheckInterval(DeviceProfile profile, TimeSpan interval)
     {
         if (interval.Ticks % TimeSpan.TicksPerSecond != 0)
@@ -27,6 +27,8 @@ public static class ProfileChecks
         if (interval < profile.MinInterval || interval > profile.MaxInterval)
             throw new ArgumentException(
                 $"The interval must be between {profile.MinInterval} and {profile.MaxInterval} on this logger, not {interval}.");
+        if (interval.Ticks % profile.IntervalStep.Ticks != 0)
+            throw new ArgumentException($"This logger takes intervals in steps of {profile.IntervalStep}, not {interval}.");
     }
 }
 

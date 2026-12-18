@@ -11,6 +11,9 @@ import { Ack, BlockData, Can, CrcStart, Eot, Nak, Soh, payloadText, xmodemBlock,
 
 type State = 'idle' | 'waitStart' | 'sending' | 'waitEotAck' | 'receiving' | 'waitConfirm';
 
+/** What the logger sends when it gives a transfer up: 4 × CAN, 4 × backspace. */
+const CancelBytes = [Can, Can, Can, Can, 8, 8, 8, 8];
+
 export class XmlMockTransport implements ByteTransport {
   isOpen = false;
   /** The text sent after c (configuration), a (tree), d (changing values), f (data). A missing one answers E. */
@@ -59,6 +62,8 @@ export class XmlMockTransport implements ByteTransport {
   repeatBlock = 0;
   /** When receiving, answer NAK to this block (1-based) the first time. */
   nakBlock = 0;
+  /** Cancel this many file transfers at their first block (CAN), as the logger does over its timing. */
+  cancelTransfers = 0;
   /** When receiving, cancel (CAN) instead of taking the first block. */
   rejectChange = false;
 
@@ -100,7 +105,12 @@ export class XmlMockTransport implements ByteTransport {
       case 'idle':
         return this.takeCommand(String.fromCharCode(b));
       case 'waitStart':
-        if (b === CrcStart) this.sendBlock();
+        if (b !== CrcStart) return;
+        if (this.cancelTransfers > 0) {
+          this.cancelTransfers--;
+          this.reply(CancelBytes);
+          this.state = 'idle';
+        } else this.sendBlock();
         return;
       case 'sending':
         return this.takeSendReply(b);
@@ -156,7 +166,8 @@ export class XmlMockTransport implements ByteTransport {
       this.confirming = c;
       this.state = 'waitConfirm';
     } else if (c === 'X' || c === 'x') {
-      this.reply(O, new TextEncoder().encode(c === 'X' ? this.errorsText : this.statusText));
+      // X comes at once, without an O (firmware 1.4.2, which has no x).
+      this.reply(c === 'x' ? O : [], new TextEncoder().encode(c === 'X' ? this.errorsText : this.statusText));
     } else this.reply([0x45]); // E
   }
 
@@ -212,7 +223,7 @@ export class XmlMockTransport implements ByteTransport {
     this.block = [];
     if (this.rejectChange) {
       this.rejectChange = false;
-      this.reply([Can]);
+      this.reply(CancelBytes);
       this.state = 'idle';
       return;
     }
@@ -254,7 +265,7 @@ export class XmlMockTransport implements ByteTransport {
   /**
    * The logger's time moves to `time` (live): status/device/time, the live values and their
    * MIN / MAX from measure, and, while recording, the samples due by then (sample n at
-   * start + interval × (n − 1)), reccnt and free_records. A full memory stops the recording (EOM).
+   * start + interval × (n − 1)), and free_records. A full memory stops the recording (EOM).
    */
   advanceTo(time: Date) {
     if (!this.live) return;
@@ -273,7 +284,7 @@ export class XmlMockTransport implements ByteTransport {
       if (humidity && hum !== null) sensor(1, hum);
     }
     if (this.recordings) {
-      this.capacity ??= (tree.int('devinfo/logger/reccnt') ?? 0) + (tree.int('status/logger/free_records') ?? 0);
+      this.capacity ??= (tree.int('devinfo/logger/reccnt') ?? 0) * perRecord(tree);
       const before = this.stored();
       const r = this.recording ? this.recordings.at(-1) : undefined;
       if (r && this.measure) {
@@ -291,7 +302,7 @@ export class XmlMockTransport implements ByteTransport {
           values.push(['status/logger/state', 0]);
         }
       }
-      values.push(['devinfo/logger/reccnt', this.stored()], ['status/logger/free_records', this.capacity - this.stored()]);
+      values.push(...this.recordCounts(tree));
       if (this.stored() !== before || !this.files.has('f')) this.files.set('f', dataFileXml(this.recordings));
     }
     this.setValues(values);
@@ -302,11 +313,18 @@ export class XmlMockTransport implements ByteTransport {
     this.erased.push(command);
     this.recordings?.splice(0);
     this.files.set('f', dataFileXml(this.recordings ?? []));
-    if (this.live && this.recordings && this.capacity !== null)
-      this.setValues([
-        ['devinfo/logger/reccnt', 0],
-        ['status/logger/free_records', this.capacity],
-      ]);
+    if (this.live && this.recordings && this.capacity !== null) this.setValues(this.recordCounts(this.tree));
+  }
+
+  /** reccnt: the memory's records, fixed; free_records: less those used, each recording in records of its own. */
+  private recordCounts(tree: InfoTree): [string, TreeValue][] {
+    const per = perRecord(tree);
+    const all = Math.floor(this.capacity! / per);
+    const used = this.recordings!.reduce((n, r) => n + Math.ceil(r.values.length / (r.channels.humidity ? 2 : 1) / per), 0);
+    return [
+      ['devinfo/logger/reccnt', all],
+      ['status/logger/free_records', Math.max(0, all - used)],
+    ];
   }
 
   /** Samples in every recording. */
@@ -371,6 +389,10 @@ export class XmlMockTransport implements ByteTransport {
     });
   }
 }
+
+/** Samples in a record: recsize counts values, two per sample with humidity. */
+const perRecord = (tree: InfoTree) =>
+  Math.max(1, Math.floor((tree.int('devinfo/logger/recsize') ?? 1) / (tree.get('status/sensor1/value/aktual') ? 2 : 1)));
 
 /** The var at path in the tree, or null. */
 function findVar(root: Element, path: string): Element | null {

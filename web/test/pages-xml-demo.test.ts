@@ -127,13 +127,13 @@ describe('XML-like demo', () => {
     expect(recordings.map((r) => r.number)).toEqual([1, 2, 3]);
   });
 
-  it('Recording: the interval keeps to the profile (at most 24 h)', async () => {
+  it('Recording: the interval keeps to the profile (at most 30 days)', async () => {
     const w = await open('/recording', (w) => expect(w.text()).toContain('1,488 samples of 32,000'));
-    expect(w.get<HTMLInputElement>('input[aria-label="Days"]').attributes('max')).toBe('1');
-    await w.get('input[aria-label="Days"]').setValue('2');
+    expect(w.get<HTMLInputElement>('input[aria-label="Days"]').attributes('max')).toBe('30');
+    await w.get('input[aria-label="Days"]').setValue('31');
     await flushPromises();
     expect(w.findAll('main .alert').map((a) => a.text())).toContain(
-      'Interval: give at least one second, at most 1 d 0 h (hours up to 23, minutes and seconds up to 59).',
+      'Interval: give at least one second, at most 30 d 0 h (hours up to 23, minutes and seconds up to 59).',
     );
   });
 
@@ -146,7 +146,7 @@ describe('XML-like demo', () => {
 
   it('Device: the name limit and the backup come from the profile and features', async () => {
     const w = await open('/device', (w) => expect(w.get<HTMLInputElement>('input[aria-label="Logger name"]').element.value).toBe('DEMO XML'));
-    expect(w.text()).toContain('8 of 32 bytes');
+    expect(w.text()).toContain('8 of 31 bytes');
     await button(w, 'Save settings backup')!.trigger('click');
     await vi.waitFor(() => expect(fake.files).toHaveLength(1));
     const data = JSON.parse(fake.files[0].text);
@@ -245,7 +245,7 @@ describe('XML-like demo', () => {
     const w = await open('/device', (w) => expect(button(w, 'Erase memory')).toBeDefined());
     await button(w, 'Erase memory')!.trigger('click');
     await vi.waitFor(() => expect(activeDialog.value?.title).toBe('Erase the logger’s memory?'));
-    expect(activeDialog.value!.body).toContain('erases the 1,488 samples stored on the logger');
+    expect(activeDialog.value!.body).toContain('erases every recording stored on the logger (1,488 samples)');
     expect(activeDialog.value!.buttons.map((b) => b.label)).toEqual(['Erase', 'Cancel']);
     dialogClosed({ button: 1, value: '' }); // Cancel
     await flushPromises();

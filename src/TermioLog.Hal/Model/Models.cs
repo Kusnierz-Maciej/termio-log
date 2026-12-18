@@ -120,6 +120,19 @@ public readonly record struct Battery(int? Percent, bool? Low)
 public readonly record struct LiveReading(
     float Temperature, float? Humidity, AlarmState Alarms, bool IsLogging, Battery Battery);
 
+/// <summary>When a channel's thresholds raise an alarm (XML <c>config/sensorN/alarm/mode</c>); the values are the logger's.</summary>
+public enum AlarmMode
+{
+    /// <summary>Never: the thresholds do nothing.</summary>
+    Off = 0,
+    Always = 1,
+    /// <summary>Only while recording.</summary>
+    Recording = 2,
+}
+
+/// <summary>Each channel's <see cref="AlarmMode"/>. Humidity is null on temperature-only loggers.</summary>
+public readonly record struct AlarmModes(AlarmMode Temperature, AlarmMode? Humidity);
+
 /// <summary>Alarm thresholds. Humidity values are null on temperature-only models.</summary>
 public readonly record struct Thresholds(
     float TempMin, float TempMax, float? HumMin, float? HumMax);
@@ -164,14 +177,20 @@ public readonly record struct DeviceInfo(
     bool IsActivated,
     bool HasHumidity)
 {
-    /// <summary>The model as the vendor app shows it: device type 0x0310 → "0310".</summary>
-    public string Model => DeviceType.ToString("X4", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>The model's name where the logger gives one (XML: <c>TPlogA1</c>); null on Modbus.</summary>
+    public string? ModelName { get; init; }
+
+    /// <summary>The firmware version as the logger writes it (XML: <c>1.4.2</c>); null on Modbus.</summary>
+    public string? FirmwareText { get; init; }
+
+    /// <summary>The model's name, or as the vendor app shows it: device type 0x0310 → "0310".</summary>
+    public string Model => ModelName ?? DeviceType.ToString("X4", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The hardware revision as the vendor app shows it: high byte, colon, low byte of reg 22
-    /// (286 = 0x011E → "1:30").
+    /// (286 = 0x011E → "1:30"); on XML the firmware version as the logger writes it.
     /// </summary>
-    public string HardwareRevision => global::TermioLog.Hal.Model.HardwareRevision.Format(FirmwareVersion);
+    public string HardwareRevision => FirmwareText ?? global::TermioLog.Hal.Model.HardwareRevision.Format(FirmwareVersion);
 }
 
 /// <summary>Reg 22 as the vendor app writes it: high byte, colon, low byte (286 → "1:30").</summary>

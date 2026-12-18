@@ -64,7 +64,7 @@
    "config/device/name": "Fridge 2"
   },
   "ints": {
-   "devinfo/logger/reccnt": 7,
+   "devinfo/logger/reccnt": 32000,
    "status/logger/free_records": 31993,
    "config/sensor0/alarm/min": 2000,
    "status/sensor0/value/aktual": 4375

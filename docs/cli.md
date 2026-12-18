@@ -58,6 +58,7 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 | `thresholds get` / `thresholds set` | Read or set the min/max alarm thresholds |
 | `calibrate get` / `calibrate save` | Read or write the calibration corrections (service setting) |
 | `alarms get` / `alarms reset` | Show or clear the latched alarm arrows (↑ / ↓) |
+| `alarms mode [--temp M] [--hum M]` | XML loggers: show or set when the thresholds raise an alarm: `Off` (as delivered), `Always`, `Recording` (only while recording) |
 | `battery clear` | Loggers that report only a low-battery flag: clear it, e.g. after a new battery |
 | `capacity` | Show free capacity and when the recording will end |
 | `download --out <file.csv>` | Download all stored samples to CSV (layout: see [CSV files](#csv-files)) |

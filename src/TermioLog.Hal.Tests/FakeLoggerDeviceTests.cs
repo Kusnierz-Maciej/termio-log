@@ -105,7 +105,7 @@ public class FakeLoggerDeviceTests
         Assert.Equal(T0, await d.ReadClockAsync());
 
         await Assert.ThrowsAsync<ArgumentException>(() => d.SetNameAsync(new string('x', 33)));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => d.SetIntervalAsync(TimeSpan.FromDays(2)));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => d.SetIntervalAsync(TimeSpan.FromDays(31)));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => d.SetThresholdsAsync(new Thresholds(-200, 8, null, null)));
     }
 

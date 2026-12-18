@@ -6,8 +6,7 @@ namespace TermioLog.Hal.Transport;
 /// The XML line's transport over HidSharp: the FT260 bridge (<c>0403:6030</c>), its UART set up
 /// for the logger, bytes in and out through the bridge's data reports (<see cref="Ft260"/>).
 /// <para>The chip can show two HID interfaces (I²C and UART, by its DCNF pins); this opens the
-/// one whose report descriptor has the <c>0xFE</c> output report. Not run on hardware yet: the
-/// setup values, the interface choice and the timing are in docs/hardware-checks.md § 3.</para>
+/// one whose report descriptor has the <c>0xFE</c> output report (a TERMIOPLUS shows only that one).</para>
 /// </summary>
 public sealed class Ft260Transport(int baudRate = Ft260.LoggerBaudRate) : IByteTransport
 {

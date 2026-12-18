@@ -1,43 +1,31 @@
 # Session Handoff
 
-Date: 2026-12-17 (end of day). Read this first, then `docs/roadmap.md` ("XML line and HAL
+Date: 2026-12-18. Read this first, then `docs/roadmap.md` ("XML line and HAL
 split"). What waits for a logger on the desk: `docs/hardware-checks.md`.
 
-## Where we stopped (2026-12-17)
+## Where we stopped (2026-12-18)
 
-All work is committed and pushed on `xml-logger` (renamed from `feat/xml-logger-docs`); nothing
-is uncommitted, no dev server or Chrome is running. Tests: web 394, C# 277, typecheck clean.
+**First session with a real XML logger** (TERMIOPLUS 1301126, micro-USB into the dock). The CLI
+and the web app (Chrome) work on it: read, settings, recording, download, erase. Facts: `xml-protocol.md`, "Seen on a
+TERMIOPLUS". Dumps in the owner's `~/Desktop/termio-dumps/xml-1301126/`. Memory erased (it arrived
+empty), settings restored.
 
-Done today (details under "Progress", newest last):
-- Phase 2 finished (XMODEM client, parsers, FT260 transport after AN_394, read-only dump),
-  Phase 4 started: `XmlLoggerDevice` in C# and TS, line picked by USB ID in CLI and web.
-- **Modbus regression checks on the real TERMIO 15** (CLI and web, `hardware-checks.md` § 1):
-  all passed. Found and fixed: a button-started recording ignores reg 82 = 0, so stop now
-  rewrites the start mode (regs 80 / 81), which ends any recording (`585aba4`). Settings
-  restored after the session; register dumps in the owner's `~/Desktop/termio-dumps/`.
-- Live reads at the logger's rate (Modbus: 1 s after the countdown; XML: 0.5 s or "Read
-  every"), the status strip at 1 s (`b4df2a8`).
-- XML demo and `--mock-xml` run the real XML device over a simulated XML mock (clock,
-  values, recording) instead of the fake (`a6ed1f6`).
-- Owner's UI notes: XML line is the demo's default, Modbus line named "(USB docking
-  station)", Live min / max grouped under Temperature / Humidity, Read every as a row
-  (`e098779`, `34b7411`).
-- **Erase on the XML line**, built as LogSoft ("Kasuj": `D` below firmware 1.42, `e DELETE`
-  from 1.42, refused while recording), on the Device, Recording and Data pages and CLI
-  `erase`; mock-tested only (`2bfe404`, `f498d78`).
+What the unit changed in the code (C# and TS):
+- `X` has no `O`; a cancelled transfer is done again, a rejected change says why.
+- Firmware `1.4.2` is read as 1.42 (erase refused it before); model and firmware shown as text.
+- Stored samples and capacity come from records (`SamplesPerRecord`): the stored count is "up to N".
+- Interval step (15 s); name 31 bytes; interval up to 30 days.
+- Latched alarms; memory full (`logmode`); **alarm mode**, a new feature (Live → Alarm thresholds,
+  CLI `alarms mode`): as delivered the thresholds raise no alarm.
+- Live counts down to the next measurement from the logger's clock; the web device reuses a `d` for
+  0.4 s, since one takes 0.45 s.
+- A lock read during a recording no longer outlives it.
 
 **Next session, in order:**
-1. **When the XML logger arrives (Termio-2 / new TERMIOPLUS)**: `hardware-checks.md` § 3.
-   Read-only first: USB ID, `termiolog dump` (CLI, then web Service → XML logger dump), save to
-   `testdata/`. Then, first thing after the dumps, **the erase test** (the owner's wish; steps
-   in § 3). Then the XML device's reads and writes against the real replies, live refresh
-   rate, and fix `xml-protocol.md`'s unknowns.
-2. TERMIOPLUS (Modbus, humidity) regression checks, § 1 / § 2, when it is on the desk.
-3. Optional on the TERMIO 15: Live catches each measurement with the 1 s delay (checked at
-   0.5 s only).
-4. Without hardware: the browser checks in § 4 (can be run in dev Chrome over CDP, as today);
-   optional CLI UART-mismatch warning and `--line`. Release docs (README, `devices.md`) and a
-   release wait for the XML check.
+1. The rest of `hardware-checks.md` § 3, "Still open".
+2. Termio-2 when it arrives: dump first.
+3. TERMIOPLUS (Modbus, humidity) regression checks, § 1 / § 2, when it is on the desk.
+4. Release docs (README, `devices.md`) and a release.
 
 Dev Chrome over CDP (used today for the web checks; the scratchpad may be gone): launch Chrome
 with `--remote-debugging-port=9333 --user-data-dir=<scratch>/chrome-profile`, drive the
@@ -54,12 +42,12 @@ https://termio-log.kusnierz.pl). Latest release **v0.13.1** (from `main`). Both 
 
 **Termoprodukt ships two protocols**, and the same model names appear with both:
 
-| | Modbus line (supported) | XML line (planned) |
+| | Modbus line (supported) | XML line (on `xml-logger`, works on a TERMIOPLUS) |
 |---|---|---|
 | USB | `7878:7000` "Logger", custom HID, 1 byte per report; on our units an **external reader** (round plug → mini-USB) | FTDI FT260 `0403:6030` (HID ↔ UART 57600 8N1), or an older FT232 reader (serial) |
 | Protocol | Modbus RTU, registers | one-letter commands, XML files over XMODEM-CRC |
 | Vendor app | TempLogger 1.2 (2026), LogSoft v0.46 (older) | LogSoft 96 / 10.1 |
-| Docs | `protocol.md`, `register-map.md` | `xml-protocol.md` (nothing verified on hardware yet) |
+| Docs | `protocol.md`, `register-map.md` | `xml-protocol.md` |
 
 The plan to support both is `hal-split.md` (agreed): a common `ILoggerDevice`, recordings
 (Modbus = one, reconstructed), a per-device `DeviceProfile` and optional feature objects that

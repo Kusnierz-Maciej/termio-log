@@ -45,7 +45,7 @@ public class MockDeviceTests
         Assert.NotNull(device.DisplayMinMax);
         Assert.NotNull(device.Erase);
         Assert.Null(device.StartMode);
-        Assert.Null(device.MemoryFull);
+        Assert.NotNull(device.MemoryFull); // logmode
         Assert.Null(device.OffsetCalibration);
         Assert.Equal("MOCK XML", await device.ReadNameAsync());
         Assert.Equal([1440, 48], (await device.ListRecordingsAsync()).Select(r => r.SampleCount));

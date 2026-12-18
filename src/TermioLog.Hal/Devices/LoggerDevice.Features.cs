@@ -20,6 +20,7 @@ public partial class LoggerDevice
     public IPartialDownloadFeature? PartialDownload => _partialDownload ??= new(this);
     public ICaptureEstimateFeature? CaptureEstimate => _captureEstimate ??= new(this);
     public IOffsetCalibrationFeature? OffsetCalibration => _offsetCalibration ??= new(this);
+    public IAlarmModeFeature? AlarmMode => null;
     public IRawAccessFeature? RawAccess => _rawAccess ??= new(this);
 
     public ITriggerFeature? Triggers => null;

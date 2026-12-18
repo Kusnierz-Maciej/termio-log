@@ -231,7 +231,9 @@ web app) together, on its own branch.
       parsers read; refuses everything else. Demo / `--mock-xml` read the simulated logger.
 
 ### Phase 3 — first session with the new loggers (read-only)
-- [ ] USB ID, manufacturer, product, report descriptor of both units (`ioreg`); hub needed?
+- [x] TERMIOPLUS 1301126 (2026-12-18): `0403:6030`, works behind a dock; dumps, live rate (15 s), tree
+      limits, single writes, `R` / `S` / `A`, erase: `xml-protocol.md`, "Seen on a TERMIOPLUS".
+- [ ] Termio-2: the same, USB ID first.
 - [ ] New TERMIOPLUS: if `7878:7000` → `termiolog test`, diagnostics dump, compare device type,
       revision and registers with our 2020 unit. If `0403:6030` → XML dump as below.
 - [ ] Termio-2: FT260 UART setup from WebHID and HidSharp; dumps of `c`, `a`, `d`, `x`, `X`, `f`;
@@ -246,7 +248,7 @@ web app) together, on its own branch.
 
 ### Phase 4 — XML device in the apps
 - [x] C# `XmlLoggerDevice` and `XmlProfile` against the synthetic files (mock in live mode);
-      to recheck against the Phase 3 vectors.
+      rechecked against the TERMIOPLUS's files (2026-12-18).
 - [x] TS `XmlLoggerDevice` (`hal/xml-device.ts`), same tests.
 - [x] Line by USB ID: CLI `LoggerUsb.Detect` (both attached = refused), FT260 → XML device;
       web picker with both filters (an FT260's UART interface), session builds the XML device.
@@ -258,7 +260,8 @@ web app) together, on its own branch.
 - [x] Live page polls at the profile's live refresh rate: just after each measurement the
       Modbus countdown gives, every 0.5 s on XML or a rate chosen under "Read every"; the
       status strip stays at 1 s, the page's clocks tick every second.
-- [ ] Erase, low-battery clear, display MIN / MAX, start / stop triggers in the UI.
+- [x] Erase, low-battery clear, display MIN / MAX, start / stop triggers, memory full and alarm mode in the UI.
+- [x] The web app on the real logger in Chrome (TERMIOPLUS, 2026-12-18).
 - [ ] Docs (`cli.md`, README, `devices.md`), release.
 
 ### Later / undecided

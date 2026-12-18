@@ -426,6 +426,8 @@ export class LoggerDevice implements CommonLoggerDevice {
     readRegisters: (address, count) => this.readRegisters(address, count),
   };
 
+  /** Its thresholds always raise an alarm. */
+  readonly alarmMode = null;
   readonly measurementCountdown: MeasurementCountdownFeature = {
     secondsToNext: (recording, intervalSeconds) => this.readSecondsToNextMeasurement(recording, intervalSeconds),
   };

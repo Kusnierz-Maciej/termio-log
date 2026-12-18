@@ -53,5 +53,18 @@ public sealed record DeviceProfile(
     int MaxSamples,
     bool MultipleRecordings)
 {
+    /// <summary>Intervals are whole multiples of this (the XML TERMIOPLUS: 15 s); one second where the logger has no such step.</summary>
+    public TimeSpan IntervalStep { get; init; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// The memory is counted in records of this many samples (XML); 1 when samples are counted
+    /// (Modbus). Above 1 the stored count is an upper bound: a recording's last record may not be full.
+    /// </summary>
+    public int SamplesPerRecord { get; init; } = 1;
+
+    /// <summary>The stored count as text: "3 samples", or "up to 126 samples" where only records are counted.</summary>
+    public string StoredText(int stored) =>
+        $"{(SamplesPerRecord > 1 && stored > 0 ? "up to " : "")}{stored} sample{(stored == 1 ? "" : "s")}";
+
     public bool HasHumidity => Channels.HasFlag(Channels.Humidity);
 }

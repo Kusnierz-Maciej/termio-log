@@ -141,8 +141,8 @@ const activated = computed(() => {
         <InfoList>
           <InfoItem mono label="Serial">{{ info?.serialNumber ?? '–' }}</InfoItem>
           <!-- As the vendor app shows them: model 0x0310 as "0310", reg 22 = 286 (0x011E) as "1:30". -->
-          <InfoItem mono label="Model">{{ info ? info.deviceType.toString(16).toUpperCase().padStart(4, '0') : '–' }}</InfoItem>
-          <InfoItem mono label="Hardware revision">{{ info ? formatRevision(info.firmwareVersion) : '–' }}</InfoItem>
+          <InfoItem mono label="Model">{{ info ? (info.modelName ?? info.deviceType.toString(16).toUpperCase().padStart(4, '0')) : '–' }}</InfoItem>
+          <InfoItem mono :label="info?.firmwareText ? 'Firmware' : 'Hardware revision'">{{ info ? (info.firmwareText ?? formatRevision(info.firmwareVersion)) : '–' }}</InfoItem>
           <InfoItem mono label="Produced">{{ info?.productionDate ? formatDate(info.productionDate) : '–' }}</InfoItem>
           <InfoItem mono label="Activated">{{ activated }}</InfoItem>
           <InfoItem mono label="Sensors">{{ info ? (info.hasHumidity ? 'temperature and humidity' : 'temperature only') : '–' }}</InfoItem>

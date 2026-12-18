@@ -28,6 +28,9 @@ export interface LoggedFrame extends FrameEvent {
 const LockName = 'termiolog-logger';
 const MaxLoggedFrames = 1000;
 
+/** How old an XML logger's changing values may be to serve another read: one page refresh asks for several. */
+const XmlReuseMs = 400;
+
 export class Session extends EventTarget {
   mode: SessionMode = 'none';
   /** Identity of the logger; kept after a disconnect for display. */
@@ -248,7 +251,7 @@ export class Session extends EventTarget {
     try {
       this.transport = await this.openTransport();
       if (this.transport instanceof WebFt260Transport || this.transport instanceof XmlMockTransport) {
-        const xml = new XmlLoggerDevice(new XmodemCommandClient(this.transport));
+        const xml = new XmlLoggerDevice(new XmodemCommandClient(this.transport), XmlReuseMs);
         await xml.connect();
         return this.connected(xml);
       }

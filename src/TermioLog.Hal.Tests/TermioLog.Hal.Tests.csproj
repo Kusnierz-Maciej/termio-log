@@ -22,6 +22,7 @@
     <!-- Shared with web/test: both implementations must agree on these vectors. -->
     <None Include="..\..\testdata\protocol-vectors.json" Link="protocol-vectors.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\testdata\xml-synthetic\*.*" LinkBase="xml-synthetic" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\testdata\xml-termioplus-1301126\*.*" LinkBase="xml-termioplus-1301126" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

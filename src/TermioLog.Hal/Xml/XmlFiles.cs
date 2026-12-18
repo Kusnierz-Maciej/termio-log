@@ -7,8 +7,8 @@ namespace TermioLog.Hal.Xml;
 
 // The XML line's files (docs/xml-protocol.md § 4), read as LogSoft reads them: the configuration
 // (`c`, <tploggerconf>), the info tree (`a` whole, `d` changing values, <tploggerdata>), the
-// recorded data (`f`, <files>) and the errors (`X`, <errors>). Nothing here is from a real
-// logger yet: the layout follows the vendor's document and LogSoft's code.
+// recorded data (`f`, <files>) and the errors (`X`, <errors>). Checked on a TERMIOPLUS's files
+// (testdata/xml-termioplus-1301126); other models may differ.
 
 /// <summary>A malformed file from the logger.</summary>
 public sealed class XmlFileException(string message, Exception? inner = null) : Exception(message, inner);
@@ -432,7 +432,11 @@ public static class DataFile
 
 // ---- errors (X) ---------------------------------------------------------------------------------
 
-/// <summary>One module with an error (<c>X</c>): its name, the kind of value (enum or flags) and the value.</summary>
+/// <summary>
+/// One module with an error (<c>X</c>): its name, the kind of value (enum or flags) and the value: the
+/// error's name (<c>err</c>, e.g. <c>ERR_VARLOCKED</c>; its line and column are left out), or the
+/// module's text where it has no <c>err</c>.
+/// </summary>
 public sealed record XmlModuleError(string Module, string Type, string Value);
 
 public static class ErrorsFile
@@ -440,5 +444,5 @@ public static class ErrorsFile
     /// <summary>The modules with an error; empty when the logger reports none.</summary>
     public static IReadOnlyList<XmlModuleError> Parse(string xml) =>
         [.. XmlText.Root(xml, "errors").Elements("module").Select(m =>
-            new XmlModuleError(m.Attribute("name")?.Value ?? "", m.Attribute("type")?.Value ?? "", m.Value.Trim()))];
+            new XmlModuleError(m.Attribute("name")?.Value ?? "", m.Attribute("type")?.Value ?? "", (m.Element("err")?.Value ?? m.Value).Trim()))];
 }

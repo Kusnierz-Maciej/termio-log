@@ -1,28 +1,66 @@
 <script setup lang="ts">
 // The alarm thresholds: temperature min and max, and humidity on humidity models; locked while
 // recording, as in the vendor app. The page reads the logger and passes the thresholds in; this
-// panel holds the edits (exposed: dirty, revert) and writes them on Apply, then emits `applied`.
-import { BButton, BFormGroup, BFormText } from 'bootstrap-vue-next';
+// panel holds the edits (exposed: dirty, revert) and writes them on Apply, then emits `applied`. On a
+// logger with an alarm mode (XML) also when each channel's thresholds raise an alarm: it may be never.
+import { BButton, BFormGroup, BFormSelect, BFormText } from 'bootstrap-vue-next';
 import { computed, shallowRef, watch } from 'vue';
 import { fieldLimits, type ThresholdFields, thresholdFields, thresholdsDirty, thresholdsToWrite } from '../../app/live-readings';
 import { useSession } from '../../composables/session';
-import type { Thresholds } from '../../hal/models';
+import { AlarmMode, type AlarmModes, type Thresholds } from '../../hal/models';
 import BusyButton from '../BusyButton.vue';
 import Panel from '../Panel.vue';
 import StepInput from '../StepInput.vue';
 
 const { thresholds, hasHumidity, locked } = defineProps<{ thresholds: Thresholds | null; hasHumidity: boolean; locked: boolean }>();
 const emit = defineEmits<{ applied: [] }>();
-const { session, profile } = useSession();
+const { session, profile, features } = useSession();
 const limits = computed(() => fieldLimits(profile.value));
 
 const fields = shallowRef<ThresholdFields>(['', '', '', '']);
-const dirty = computed(() => !locked && thresholdsDirty(fields.value, thresholds, hasHumidity));
+const valuesDirty = computed(() => thresholdsDirty(fields.value, thresholds, hasHumidity));
+
+/** The alarm modes on the logger and as edited; null without the feature or before they are read. */
+const savedModes = shallowRef<AlarmModes | null>(null);
+const modes = shallowRef<AlarmModes | null>(null);
+const modesDirty = computed(
+  () => modes.value?.temperature !== savedModes.value?.temperature || modes.value?.humidity !== savedModes.value?.humidity,
+);
+const modeOptions = [
+  { value: AlarmMode.Off, text: 'Off' },
+  { value: AlarmMode.Always, text: 'Always' },
+  { value: AlarmMode.Recording, text: 'Only while recording' },
+];
+const modeFields = computed(() => {
+  const m = modes.value;
+  if (!m) return [];
+  return [
+    { id: 'lv-tmode', label: 'Temperature alarm', value: m.temperature, set: (v: AlarmMode) => (modes.value = { ...m, temperature: v }) },
+    ...(m.humidity === null
+      ? []
+      : [{ id: 'lv-hmode', label: 'Humidity alarm', value: m.humidity, set: (v: AlarmMode) => (modes.value = { ...m, humidity: v }) }]),
+  ];
+});
+
+const dirty = computed(() => !locked && (valuesDirty.value || modesDirty.value));
 
 function revert() {
   if (thresholds) fields.value = thresholdFields(thresholds);
+  modes.value = savedModes.value;
 }
-watch(() => thresholds, revert, { immediate: true });
+async function loadModes() {
+  savedModes.value = features.value?.alarmMode ? await session.run(async (d) => (await d.alarmMode?.read()) ?? null) : null;
+  modes.value = savedModes.value;
+}
+// The page passes the thresholds anew after each load: the modes are read with them.
+watch(
+  () => thresholds,
+  (t) => {
+    revert();
+    if (t) void loadModes().catch(() => undefined); // a lost link is reported by the page's own reads
+  },
+  { immediate: true },
+);
 
 function setField(i: number, v: string) {
   const next = [...fields.value] as ThresholdFields;
@@ -33,8 +71,12 @@ function setField(i: number, v: string) {
 async function apply() {
   const current = thresholds;
   if (!current || !dirty.value) return;
-  const t = thresholdsToWrite(fields.value, current, hasHumidity);
-  await session.run((d) => d.setThresholds(t));
+  if (valuesDirty.value) {
+    const t = thresholdsToWrite(fields.value, current, hasHumidity);
+    await session.run((d) => d.setThresholds(t));
+  }
+  const m = modes.value;
+  if (m && modesDirty.value) await session.run(async (d) => d.alarmMode?.set(m));
   emit('applied');
 }
 
@@ -61,7 +103,8 @@ defineExpose({ dirty, revert });
     <template #help>
       <ul class="ps-3 mb-0">
         <li>The logger raises an alarm when a reading goes below min or above max.</li>
-        <li>Temperature −99 to 200 °C, humidity 0 to 100 %RH, in steps of 0.1.</li>
+        <li>Temperature {{ limits[0].min }} to {{ limits[0].max }} °C{{ hasHumidity ? `, humidity ${limits[2].min} to ${limits[2].max} %RH` : '' }}, in steps of 0.1.</li>
+        <li v-if="modes"><em>Off</em>: the thresholds are kept but raise no alarm.</li>
         <li><em>Apply</em> writes them to the logger.</li>
         <li>Locked while recording, as in the vendor app.</li>
       </ul>
@@ -70,6 +113,11 @@ defineExpose({ dirty, revert });
       <BFormGroup v-for="f in row" :key="f.id" class="col-6" :label-for="f.id">
         <template #label>{{ f.label }} <span class="text-body-secondary">{{ f.unit }}</span></template>
         <StepInput :id="f.id" :model-value="fields[f.i]" v-bind="limits[f.i]" :disabled="locked" @update:model-value="setField(f.i, $event)" />
+      </BFormGroup>
+    </div>
+    <div v-if="modeFields.length" class="row g-3 mt-0">
+      <BFormGroup v-for="m in modeFields" :key="m.id" class="col-6" :label="m.label" :label-for="m.id">
+        <BFormSelect :id="m.id" :model-value="m.value" :options="modeOptions" :disabled="locked" @update:model-value="m.set(Number($event))" />
       </BFormGroup>
     </div>
     <BFormText v-if="locked" text-variant="warning" class="d-block mt-2">

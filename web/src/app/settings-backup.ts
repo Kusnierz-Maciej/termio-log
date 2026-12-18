@@ -39,6 +39,7 @@ export async function readSettingsBackup(d: CommonLoggerDevice) {
       isLogging: config.isLogging,
     },
     thresholds: await d.readThresholds(),
+    ...(d.alarmMode && { alarmModes: await d.alarmMode.read() }),
     ...(d.offsetCalibration && { calibration: await d.offsetCalibration.read() }),
     storedSamples: await d.readStoredSampleCount(),
     ...(registers && { registers }),

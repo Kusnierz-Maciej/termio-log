@@ -48,8 +48,8 @@ describe('XML mock simulation', () => {
     const [r] = parseDataFile(mock.files.get('f')!);
     expect([r.start, r.intervalSeconds, r.startEvent, r.stopEvent]).toEqual([T0, 60, 'PC', 'PC']);
     expect(r.values).toEqual([4000, 4600, 5200]);
-    expect(mock.tree.int('devinfo/logger/reccnt')).toBe(3);
-    expect(mock.tree.int('status/logger/free_records')).toBe(7 + 31993 - 3);
+    expect(mock.tree.int('devinfo/logger/reccnt')).toBe(32000); // the memory's size, fixed
+    expect(mock.tree.int('status/logger/free_records')).toBe(32000 - 3);
     expect(await device.readStoredSampleCount()).toBe(3);
   });
 

@@ -11,8 +11,7 @@ namespace TermioLog.Hal.Devices;
 /// tree for settings and live values, <c>s</c> for changes, <c>R</c> / <c>S</c> / <c>A</c> / <c>B</c>
 /// for commands, the <c>f</c> file for the recordings. Follows LogSoft where the protocol leaves a
 /// choice (reads the whole tree again after every change, writes one value per <c>s</c>, clears the
-/// power-on trigger before a stop). <b>Not checked on hardware yet</b>: built against the synthetic
-/// files and the mock (docs/hardware-checks.md § 3). <see cref="Erase"/> follows LogSoft (<c>D</c> or
+/// power-on trigger before a stop). Checked on a TERMIOPLUS, firmware 1.4.2 (docs/hardware-checks.md § 3). <see cref="Erase"/> follows LogSoft (<c>D</c> or
 /// <c>e DELETE</c> by firmware); the client refuses the service commands.
 /// <para>Not thread-safe, like the Modbus device: one caller at a time.</para>
 /// </summary>
@@ -61,7 +60,11 @@ public sealed class XmlLoggerDevice : ILoggerDevice
             ProductionDate: null,
             ActivationDate: null,
             IsActivated: true,
-            HasHumidity: Profile.HasHumidity);
+            HasHumidity: Profile.HasHumidity)
+        {
+            ModelName = _tree.String(P.Model),
+            FirmwareText = _tree.String(P.Firmware),
+        };
         IsConnected = true;
     }
 
@@ -76,10 +79,21 @@ public sealed class XmlLoggerDevice : ILoggerDevice
     private Task<InfoTree> RefreshAsync(CancellationToken ct) => Task.Run(() =>
         _tree = Tree.With(InfoTree.Parse(XmodemCommandClient.PayloadText(_client.ReadFile('d', ct: ct)))), ct);
 
-    /// <summary>One <c>s</c> per value, then the whole tree again (LogSoft).</summary>
-    private Task ChangeAsync(IEnumerable<(string Path, object Value)> changes, CancellationToken ct, bool evenIfLocked = false) => Task.Run(() =>
+    /// <summary>
+    /// One <c>s</c> per value, then the whole tree again (LogSoft). The logger locks most settings
+    /// while it records: a value our tree has as locked is looked up anew first, since the lock may
+    /// date from a recording that has ended.
+    /// </summary>
+    private Task ChangeAsync(IReadOnlyList<(string Path, object Value)> changes, CancellationToken ct, bool evenIfLocked = false) => Task.Run(() =>
     {
         var tree = Tree;
+        bool Locked() => !evenIfLocked && changes.Any(c => tree[c.Path]?.Locked == true);
+        if (Locked())
+        {
+            tree = _tree = ReadTree(ct);
+            if (Locked() && IsRunning(tree))
+                throw new InvalidOperationException("Logging is running; stop it before changing this setting.");
+        }
         foreach (var (path, value) in changes)
             _client.SendTreeChange(tree.Change(path, value, evenIfLocked), ct);
         _tree = ReadTree(ct);
@@ -109,8 +123,8 @@ public sealed class XmlLoggerDevice : ILoggerDevice
     // ---- common interface --------------------------------------------------------------------
 
     /// <summary>
-    /// The live values, the recording state and the low-battery flag. The tree has no alarm arrows
-    /// that LogSoft reads, so <see cref="LiveReading.Alarms"/> is always none ❓.
+    /// The live values, the latched alarms (<c>status/sensorN/alarm</c>; none where the tree has no
+    /// such values), the recording state and the low-battery flag.
     /// </summary>
     public async Task<LiveReading> ReadLiveAsync(CancellationToken ct = default)
     {
@@ -118,10 +132,12 @@ public sealed class XmlLoggerDevice : ILoggerDevice
         return new LiveReading(
             Value(t, P.Value(0, "aktual")),
             Profile.HasHumidity ? Value(t, P.Value(1, "aktual")) : null,
-            AlarmState.None,
+            new AlarmState(Latched(t, 0, "max"), Latched(t, 0, "min"), Latched(t, 1, "max"), Latched(t, 1, "min")),
             IsRunning(t),
             Battery.FromLowFlag(t.Bool(P.LowBattery) ?? false));
     }
+
+    private static bool Latched(InfoTree t, int sensor, string which) => t.Bool(P.AlarmFlag(sensor, which)) == true;
 
     public async Task<DateTime> ReadClockAsync(CancellationToken ct = default) =>
         Need((await RefreshAsync(ct).ConfigureAwait(false)).Time(P.Clock), P.Clock);
@@ -144,12 +160,17 @@ public sealed class XmlLoggerDevice : ILoggerDevice
 
     public Task<TimeSpan> ReadIntervalAsync(CancellationToken ct = default) => Task.FromResult(Need(Tree.Duration(P.Interval), P.Interval));
 
-    /// <summary>Refuses an interval outside the profile's limits.</summary>
+    /// <summary>
+    /// Refuses an interval outside the profile's limits or off its step. The logger refuses one off
+    /// the step itself, but takes 0.
+    /// </summary>
     public Task SetIntervalAsync(TimeSpan interval, CancellationToken ct = default)
     {
         if (interval < Profile.MinInterval || interval > Profile.MaxInterval)
             throw new ArgumentOutOfRangeException(nameof(interval), interval,
                 $"The interval must be between {Profile.MinInterval} and {Profile.MaxInterval}.");
+        if (interval.Ticks % Profile.IntervalStep.Ticks != 0)
+            throw new ArgumentOutOfRangeException(nameof(interval), interval, $"The interval must be a multiple of {Profile.IntervalStep}.");
         return ChangeAsync(P.Interval, interval, ct);
     }
 
@@ -204,12 +225,12 @@ public sealed class XmlLoggerDevice : ILoggerDevice
         if (changes.Count > 0) await ChangeAsync(changes, ct).ConfigureAwait(false);
     }
 
-    /// <summary><c>A</c>, confirmed with ACK: clears the alarms (what it clears on the display is not known ❓).</summary>
+    /// <summary><c>A</c>, confirmed with ACK: clears the latched alarms.</summary>
     public Task ResetAlarmsAsync(CancellationToken ct = default) => Task.Run(() => _client.RunConfirmed('A', ct), ct);
 
-    /// <summary><c>devinfo/logger/reccnt</c> (that it counts stored samples is a guess ❓).</summary>
+    /// <summary>At most this many (<see cref="XmlProfile.StoredSamples"/>): the logger counts whole records.</summary>
     public async Task<int> ReadStoredSampleCountAsync(CancellationToken ct = default) =>
-        Need((await RefreshAsync(ct).ConfigureAwait(false)).Int(P.RecordCount), P.RecordCount);
+        Need(XmlProfile.StoredSamples(await RefreshAsync(ct).ConfigureAwait(false), Profile.HasHumidity), P.FreeRecords);
 
     /// <summary>
     /// The recordings in the data file (<c>f</c>), as the logger lists them (one with no samples
@@ -225,7 +246,7 @@ public sealed class XmlLoggerDevice : ILoggerDevice
     /// <summary>
     /// Reads the whole data file, then yields the samples of every recording, oldest first. The
     /// file's length is not known in advance: progress estimates the samples from the bytes so far
-    /// against <c>reccnt</c>, and ends with the exact count.
+    /// against the used records, and ends with the exact count.
     /// </summary>
     public async IAsyncEnumerable<Sample> DownloadAsync(
         IProgress<DownloadProgress>? progress = null, [EnumeratorCancellation] CancellationToken ct = default)
@@ -243,10 +264,11 @@ public sealed class XmlLoggerDevice : ILoggerDevice
 
     private IReadOnlyList<XmlRecording> ReadData(IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
-        int expected = Math.Max(1, Tree.Int(P.RecordCount) ?? 0);
-        // A temperature sample is 4 bytes, 16/3 in base64: an estimate, the XML around it ignored.
+        int expected = Math.Max(1, XmlProfile.StoredSamples(Tree, Profile.HasHumidity) ?? 0);
+        // A value is 4 bytes, 16/3 in base64: an estimate, the XML around it ignored.
+        int values = Profile.HasHumidity ? 2 : 1;
         var blocks = progress is null ? null : new Progress(n =>
-            progress.Report(new DownloadProgress(Math.Min(expected - 1, n * XmodemCommandClient.BlockData * 3 / 16), expected)));
+            progress.Report(new DownloadProgress(Math.Min(expected - 1, n * XmodemCommandClient.BlockData * 3 / 16 / values), expected)));
         var data = _client.ReadFile('f', blocks, ct);
         return _recordings = DataFile.Parse(XmodemCommandClient.PayloadText(data));
     }
@@ -267,13 +289,14 @@ public sealed class XmlLoggerDevice : ILoggerDevice
 
     public IStartModeFeature? StartMode => null;
     public ITriggerFeature? Triggers { get; }
-    /// <summary>Null until <c>config/logger/logmode</c>'s options are known ❓.</summary>
-    public IMemoryFullFeature? MemoryFull => null;
+    /// <summary><c>config/logger/logmode</c>; null when the tree has none.</summary>
+    public IMemoryFullFeature? MemoryFull => _tree?[P.LogMode] is null ? null : field ??= new MemoryFullFeature(this);
+    /// <summary><c>config/sensorN/alarm/mode</c>; null when the tree has none.</summary>
+    public IAlarmModeFeature? AlarmMode => _tree?[P.Alarm(0, "mode")] is null ? null : field ??= new AlarmModeFeature(this);
     public IPartialDownloadFeature? PartialDownload => null;
     public ICaptureEstimateFeature? CaptureEstimate { get; }
     public IOffsetCalibrationFeature? OffsetCalibration => null;
     public IDisplayMinMaxFeature? DisplayMinMax { get; }
-    /// <summary>Null: <c>D</c> / <c>e</c> are refused by the client until checked on hardware.</summary>
     public IEraseFeature? Erase { get; }
     public ILowBatteryFeature? LowBattery { get; }
     public IRawAccessFeature? RawAccess { get; }
@@ -317,6 +340,33 @@ public sealed class XmlLoggerDevice : ILoggerDevice
             Flag(P.StopButton, s.Stop.HasFlag(StopTriggers.Button));
             Flag(P.StopClock, s.Stop.HasFlag(StopTriggers.Clock));
             return changes.Count > 0 ? d.ChangeAsync(changes, ct) : Task.CompletedTask;
+        }
+    }
+
+    /// <summary><c>logmode</c>: 0 Single run, 1 Circular.</summary>
+    private sealed class MemoryFullFeature(XmlLoggerDevice d) : IMemoryFullFeature
+    {
+        public Task<MemoryFullPolicy> ReadAsync(CancellationToken ct = default) =>
+            Task.FromResult(Need(d.Tree.Enum(P.LogMode), P.LogMode).Value == 1 ? MemoryFullPolicy.Overwrite : MemoryFullPolicy.Stop);
+
+        public Task SetAsync(MemoryFullPolicy policy, CancellationToken ct = default) =>
+            d.ChangeAsync(P.LogMode, policy == MemoryFullPolicy.Overwrite ? 1 : 0, ct);
+    }
+
+    private sealed class AlarmModeFeature(XmlLoggerDevice d) : IAlarmModeFeature
+    {
+        private AlarmMode? Mode(int sensor) => (AlarmMode?)d.Tree.Enum(P.Alarm(sensor, "mode"))?.Value;
+
+        public Task<AlarmModes> ReadAsync(CancellationToken ct = default) =>
+            Task.FromResult(new AlarmModes(Need(Mode(0), P.Alarm(0, "mode")), d.Profile.HasHumidity ? Mode(1) : null));
+
+        public async Task SetAsync(AlarmModes modes, CancellationToken ct = default)
+        {
+            await d.RefuseWhileRecordingAsync("changing the alarm mode", ct).ConfigureAwait(false);
+            var changes = new List<(string, object)>();
+            if (Mode(0) != modes.Temperature) changes.Add((P.Alarm(0, "mode"), (int)modes.Temperature));
+            if (d.Profile.HasHumidity && modes.Humidity is { } h && Mode(1) is { } now && now != h) changes.Add((P.Alarm(1, "mode"), (int)h));
+            if (changes.Count > 0) await d.ChangeAsync(changes, ct).ConfigureAwait(false);
         }
     }
 

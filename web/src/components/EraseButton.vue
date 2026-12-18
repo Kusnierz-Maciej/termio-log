@@ -7,12 +7,12 @@ import { RefusedError } from '../hal/logger-device';
 import { ask, toast } from '../composables/notify';
 import { useSession } from '../composables/session';
 import { useShell } from '../composables/shell';
-import { plural } from '../format';
+import { storedText } from '../format';
 import BusyButton from './BusyButton.vue';
 
 const { size, downloadFirst } = defineProps<{ size?: 'sm' | 'md' | 'lg'; downloadFirst?: () => Promise<unknown> }>();
 const emit = defineEmits<{ done: [] }>();
-const { session, live } = useSession();
+const { session, live, profile } = useSession();
 const shell = useShell();
 
 async function erase() {
@@ -21,7 +21,7 @@ async function erase() {
   const offer = !!downloadFirst && stored > 0;
   const body =
     stored > 0
-      ? `This erases the ${plural(stored, 'sample')} stored on the logger, in every recording. It cannot be undone.` +
+      ? `This erases every recording stored on the logger (${storedText(stored, profile.value)}). It cannot be undone.` +
         (offer ? '\n\nDownload them first and save them as CSV to keep them.' : '\n\nDownload them on the Data page first to keep them.')
       : 'The logger reports no samples stored. Erase its memory anyway?';
   const buttons = [

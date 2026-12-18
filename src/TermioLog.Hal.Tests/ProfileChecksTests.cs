@@ -24,9 +24,12 @@ public class ProfileChecksTests
     [Fact]
     public void Interval_keeps_to_the_profile_in_whole_seconds()
     {
-        ProfileChecks.CheckInterval(Xml, TimeSpan.FromHours(24));
-        Assert.Throws<ArgumentException>(() => ProfileChecks.CheckInterval(Xml, TimeSpan.FromHours(25)));
-        ProfileChecks.CheckInterval(Modbus, TimeSpan.FromHours(25));
+        ProfileChecks.CheckInterval(Xml, TimeSpan.FromDays(30));
+        Assert.Throws<ArgumentException>(() => ProfileChecks.CheckInterval(Xml, TimeSpan.FromDays(31)));
+        ProfileChecks.CheckInterval(Modbus, TimeSpan.FromDays(31));
+        var step = Xml with { IntervalStep = TimeSpan.FromSeconds(15) };
+        ProfileChecks.CheckInterval(step, TimeSpan.FromSeconds(45));
+        Assert.Throws<ArgumentException>(() => ProfileChecks.CheckInterval(step, TimeSpan.FromSeconds(20)));
         Assert.Throws<ArgumentException>(() => ProfileChecks.CheckInterval(Modbus, TimeSpan.Zero));
         Assert.Throws<ArgumentException>(() => ProfileChecks.CheckInterval(Modbus, TimeSpan.FromSeconds(1.5)));
     }

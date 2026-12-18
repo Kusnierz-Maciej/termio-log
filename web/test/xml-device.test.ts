@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The XML-line device against the byte-level mock in live mode (its tree follows the changes and
-// commands), serving the synthetic files of testdata/xml-synthetic/. Not checked on hardware.
+// commands), serving the synthetic files of testdata/xml-synthetic/. The real unit's
+// files: xml-termioplus.test.ts.
 // Mirrors XmlLoggerDeviceTests.cs. happy-dom for DOMParser.
 import { describe, expect, it } from 'vitest';
 import { RefusedError } from '../src/hal/logger-device';
@@ -59,9 +60,9 @@ describe('XML logger device', () => {
     expect(p.line).toBe('xml');
     expect(p.channels).toEqual({ temperature: true, humidity: false });
     expect(p.resolution.temperature).toBeCloseTo(0.01, 6); // converter precision 2
-    expect(p.interval).toEqual({ minSeconds: 1, maxSeconds: 24 * 3600 }); // logduration's min prop; no max: default
+    expect(p.interval).toEqual({ minSeconds: 1, maxSeconds: 30 * 86400, stepSeconds: 1 }); // logduration's min prop; no max: default
     expect(p.thresholds.temperature).toEqual({ min: -50, max: 300 }); // the alarm's min / max props
-    expect(p.maxSamples).toBe(32000); // reccnt 7 + free_records 31993
+    expect(p.maxSamples).toBe(32000); // reccnt records of one sample
     expect(p.battery).toBe('lowFlag');
     expect(p.multipleRecordings).toBe(true);
   });
@@ -234,10 +235,11 @@ describe('XML logger device', () => {
   it('features follow what the line can do', async () => {
     const { device } = await connected();
     expect(device.startMode).toBeNull();
-    expect(device.memoryFull).toBeNull();
+    expect(device.memoryFull).not.toBeNull(); // config/logger/logmode
+    expect(device.alarmMode).not.toBeNull();
     expect(device.partialDownload).toBeNull();
     expect(device.offsetCalibration).toBeNull();
-    expect(device.erase).not.toBeNull(); // as LogSoft; the owner chose it before the hardware check (2026-12-17)
+    expect(device.erase).not.toBeNull(); // as LogSoft, checked on a TERMIOPLUS
     expect(device.measurementCountdown).toBeNull();
     expect(device.rawAccess.kind).toBe('tree');
     expect((await device.rawAccess.readTree()).string('config/device/name')).toBe('Fridge 2');

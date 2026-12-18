@@ -1,5 +1,6 @@
 using System.CommandLine;
 using Spectre.Console;
+using TermioLog.Hal.Model;
 
 namespace TermioLog.Console.Commands;
 
@@ -24,8 +25,29 @@ internal static class AlarmsCommand
                 Ui.Warn("A reading is still outside the thresholds, so the device set the arrow again.");
         }));
 
+        var temp = new Option<AlarmMode?>("--temp") { Description = "Temperature: Off | Always | Recording (only while recording)." };
+        var hum = new Option<AlarmMode?>("--hum") { Description = "Humidity: Off | Always | Recording; humidity models only." };
+        var mode = new Command("mode", "Show or set when the thresholds raise an alarm (XML loggers; not while recording).") { temp, hum };
+        mode.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
+        {
+            var feature = DeviceCommand.Require(device.AlarmMode, "This logger has no alarm mode: its thresholds always raise an alarm.");
+            AlarmMode? t = parse.GetValue(temp), h = parse.GetValue(hum);
+            if (h is not null && !device.Info.HasHumidity) throw new ArgumentException("This logger has no humidity sensor.");
+            if (t is not null || h is not null)
+            {
+                var current = await feature.ReadAsync(ct);
+                await feature.SetAsync(new AlarmModes(t ?? current.Temperature, h ?? current.Humidity), ct);
+                Ui.Success("Alarm mode set. Device now reports:");
+            }
+            var now = await feature.ReadAsync(ct);
+            var rows = new List<(string, string)> { ("Temperature", now.Temperature.ToString()) };
+            if (now.Humidity is { } x) rows.Add(("Humidity", x.ToString()));
+            Ui.KeyValues([.. rows]);
+        }));
+
         cmd.Add(get);
         cmd.Add(reset);
+        cmd.Add(mode);
         return cmd;
     }
 }

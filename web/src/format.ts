@@ -1,13 +1,17 @@
 // Formatting shared by the pages: values with units, colours (Bootstrap text tones) by threshold,
 // and short texts. Pure functions, no DOM.
 
-import { type AlarmState, type Thresholds, StartMode } from './hal/models';
+import { type AlarmState, type DeviceProfile, type Thresholds, StartMode } from './hal/models';
 
 export type Tone = 'success' | 'danger' | 'warning' | 'primary' | 'secondary' | null;
 
 export const temp = (v: number) => `${v.toFixed(1)} °C`;
 export const hum = (v: number) => `${v.toFixed(1)} %RH`;
 export const plural = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
+
+/** The stored count: "3 samples", or "up to 126 samples" on a logger that counts whole records (profile.samplesPerRecord). */
+export const storedText = (n: number, profile: DeviceProfile | null) =>
+  `${n > 0 && (profile?.samplesPerRecord ?? 1) > 1 ? 'up to ' : ''}${plural(n, 'sample')}`;
 
 /** Red above the upper alarm, blue below the lower, green in range. */
 export function tempTone(v: number, t: Thresholds | null): Tone {

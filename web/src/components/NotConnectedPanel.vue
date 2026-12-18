@@ -16,7 +16,7 @@ const { mode, lastError } = useSession();
     <BCard>
       <h2 class="h5 card-title">Connect the logger</h2>
       <p>
-        Plug in the Termoprodukt Logger, then choose <strong>Connect</strong> and pick <em>Logger</em> in the browser's list. The
+        Plug in the Termoprodukt Logger, then choose <strong>Connect</strong> and pick <em>Logger</em> or <em>FT260</em> in the browser's list. The
         browser remembers it, so next time it connects by itself.
       </p>
       <p class="mb-2">

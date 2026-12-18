@@ -2,23 +2,27 @@
 // TermioLog.Hal/Devices/XmlLoggerDevice.cs and XmlProfile.cs: the info tree for settings and live
 // values, s for changes, R / S / A / B for commands, the f file for the recordings. Follows LogSoft
 // where the protocol leaves a choice (reads the whole tree again after every change, writes one
-// value per s, clears the power-on trigger before a stop). Not checked on hardware yet: built
-// against the synthetic files and the mock (docs/hardware-checks.md § 3). erase follows LogSoft
+// value per s, clears the power-on trigger before a stop). Checked on a TERMIOPLUS, firmware 1.4.2
+// (docs/hardware-checks.md § 3). erase follows LogSoft
 // (D or e DELETE by firmware); the client refuses the service commands.
 
 import type { CommonLoggerDevice } from './device';
 import type {
+  AlarmModeFeature,
   CaptureEstimateFeature,
   DisplayMinMaxFeature,
   EraseFeature,
   LowBatteryFeature,
+  MeasurementCountdownFeature,
+  MemoryFullFeature,
   TreeAccess,
   TriggerFeature,
 } from './features';
 import { RefusedError, validateThresholds } from './logger-device';
 import {
+  MemoryFullPolicy,
   captureEstimateFor,
-  noAlarms,
+  type AlarmMode,
   type DeviceInfo,
   type DeviceProfile,
   type DownloadProgress,
@@ -47,7 +51,11 @@ import { BlockData, payloadText, type XmodemCommandClient } from './xmodem';
 export const XmlPaths = {
   serial: 'devinfo/device/sn',
   firmware: 'devinfo/device/fwver',
+  model: 'devinfo/device/model',
+  /** How many records the memory has (not how many are used), and the values in each. */
   recordCount: 'devinfo/logger/reccnt',
+  recordSize: 'devinfo/logger/recsize',
+  logMode: 'config/logger/logmode',
   name: 'config/device/name',
   interval: 'config/logger/logduration',
   startTime: 'config/logger/start_time',
@@ -61,8 +69,10 @@ export const XmlPaths = {
   lowBattery: 'status/device/alarm/lobatt_detected',
   state: 'status/logger/state',
   freeRecords: 'status/logger/free_records',
-  /** config/sensorN/alarm/min|max: sensor 0 temperature, 1 humidity. */
-  alarm: (sensor: number, which: 'min' | 'max') => `config/sensor${sensor}/alarm/${which}`,
+  /** config/sensorN/alarm/min|max|mode: sensor 0 temperature, 1 humidity. */
+  alarm: (sensor: number, which: 'min' | 'max' | 'mode') => `config/sensor${sensor}/alarm/${which}`,
+  /** status/sensorN/alarm/min|max: the latched alarm, below min / above max. */
+  alarmFlag: (sensor: number, which: 'min' | 'max') => `status/sensor${sensor}/alarm/${which}`,
   /** status/sensorN/value/aktual|min|max: the live value and the display's MIN / MAX. */
   value: (sensor: number, which: 'aktual' | 'min' | 'max') => `status/sensor${sensor}/value/${which}`,
 } as const;
@@ -73,16 +83,17 @@ export const XmlStateRunning = 2;
 
 /**
  * The profile used where the logger does not say: roughly a TERMIO-1 (docs/xml-protocol.md). The
- * name length, the longest interval and the live refresh are guesses.
+ * live refresh is a guess; the name length and the longest interval are the TERMIOPLUS's (it took 30
+ * days and refused 365).
  */
 export function xmlDefaultProfile(hasHumidity: boolean): DeviceProfile {
   return {
     line: 'xml',
     channels: { temperature: true, humidity: hasHumidity },
     resolution: { temperature: 0.01, humidity: hasHumidity ? 0.1 : null },
-    interval: { minSeconds: 1, maxSeconds: 24 * 3600 },
+    interval: { minSeconds: 1, maxSeconds: 30 * 86400 },
     thresholds: { temperature: { min: -100, max: 300 }, humidity: hasHumidity ? { min: 0, max: 100 } : null },
-    nameMaxBytes: 32,
+    nameMaxBytes: 31,
     battery: 'lowFlag',
     liveRefreshSeconds: 0.5,
     maxSamples: hasHumidity ? 16000 : 32000,
@@ -97,7 +108,7 @@ const intOf = (text: string | undefined) => (text !== undefined && /^[+-]?\d+$/.
 
 /**
  * The profile from what the logger says where it says it (the sensors in its tree, its converters'
- * precision, the min / max props of the interval and the alarm limits, reccnt + free_records), the
+ * precision, the min / max / step props of the interval and the alarm limits, reccnt × recsize), the
  * default for the rest.
  */
 export function xmlProfile(tree: InfoTree, conf: LoggerConfiguration | null): DeviceProfile {
@@ -113,34 +124,56 @@ export function xmlProfile(tree: InfoTree, conf: LoggerConfiguration | null): De
     const max = intOf(props?.max);
     return min !== null && max !== null && min <= max ? { min: min / 1000, max: max / 1000 } : null;
   };
-  const durationProp = (prop: 'min' | 'max') => {
+  const durationProp = (prop: 'min' | 'max' | 'step') => {
     const props = tree.get(P.interval)?.props;
     if (!props || !Object.keys(props).some((k) => k.startsWith(prop + '/'))) return null;
     const part = (n: string) => intOf(props[`${prop}/${n}`]) ?? 0;
     const s = part('days') * 86400 + part('hours') * 3600 + part('mins') * 60 + part('secs') + part('msecs') / 1000;
     return s > 0 ? s : null;
   };
-  const stored = tree.int(P.recordCount);
-  const free = tree.int(P.freeRecords);
+  const step = durationProp('step');
+  const samplesPerRecord = xmlSamplesPerRecord(tree, hum);
+  const records = tree.int(P.recordCount) ?? 0;
   return {
     ...p,
     resolution: {
       temperature: resolution('sensor0') ?? p.resolution.temperature,
       humidity: hum ? (resolution('sensor1') ?? p.resolution.humidity) : null,
     },
-    interval: { minSeconds: durationProp('min') ?? p.interval.minSeconds, maxSeconds: durationProp('max') ?? p.interval.maxSeconds },
+    interval: {
+      minSeconds: durationProp('min') ?? step ?? p.interval.minSeconds,
+      maxSeconds: durationProp('max') ?? p.interval.maxSeconds,
+      stepSeconds: step ?? 1,
+    },
+    nameMaxBytes: intOf(tree.get(P.name)?.props.max) || p.nameMaxBytes,
+    // A logger with a coarse step measures once per step, on its clock's multiples of it, also while
+    // recording at a longer interval (TERMIOPLUS: at :00, :15, :30, :45).
+    liveRefreshSeconds: step !== null && step > 1 ? step : p.liveRefreshSeconds,
     thresholds: {
       temperature: limits(0) ?? p.thresholds.temperature,
       humidity: hum ? (limits(1) ?? p.thresholds.humidity) : null,
     },
-    // free_records counts the free samples ❓, reccnt the stored ones ❓: their sum is the memory.
-    maxSamples: stored !== null && free !== null && stored + free > 0 ? stored + free : p.maxSamples,
+    samplesPerRecord,
+    maxSamples: records > 0 ? records * samplesPerRecord : p.maxSamples,
   };
 }
 
-/** The firmware version as DeviceInfo.firmwareVersion: 1.42 → major in the high byte, minor in the low ("1:42"); 0 when not two numbers. */
+/** recsize counts values: a sample with humidity takes two. One sample per record when the tree does not say. */
+export const xmlSamplesPerRecord = (tree: InfoTree, humidity: boolean) => Math.max(1, Math.floor((tree.int(P.recordSize) ?? 1) / (humidity ? 2 : 1)));
+
+/**
+ * The samples stored, at most: the used records (reccnt − free_records) full. Each recording starts
+ * a record of its own; the exact count is only in the data file. Null when the tree does not say.
+ */
+export function xmlStoredSamples(tree: InfoTree, humidity: boolean): number | null {
+  const all = tree.int(P.recordCount);
+  const free = tree.int(P.freeRecords);
+  return all === null || free === null ? null : Math.max(0, all - free) * xmlSamplesPerRecord(tree, humidity);
+}
+
+/** The firmware version as DeviceInfo.firmwareVersion: 1.42 → major in the high byte, minor in the low ("1:42"); 0 when not two numbers. 1.4.2 is 1.42 with a dot more, as LogSoft reads it. */
 export function xmlFirmware(text: string | null): number {
-  const m = /^(\d{1,3})\.(\d{1,3})$/.exec(text ?? '');
+  const m = /^(\d{1,3})\.(\d{1,3})$/.exec((text ?? '').replace(/^(\d+\.\d)\.(\d)$/, '$1$2'));
   return m && Number(m[1]) < 256 && Number(m[2]) < 256 ? (Number(m[1]) << 8) | Number(m[2]) : 0;
 }
 
@@ -161,19 +194,69 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
   profile: DeviceProfile = xmlDefaultProfile(false);
 
   readonly startMode = null;
-  /** Null until config/logger/logmode's options are known ❓. */
-  readonly memoryFull = null;
   readonly partialDownload = null;
   readonly offsetCalibration = null;
   readonly erase: EraseFeature;
-  readonly measurementCountdown = null;
   readonly triggers: TriggerFeature;
   readonly displayMinMax: DisplayMinMaxFeature;
   readonly lowBattery: LowBatteryFeature;
   readonly captureEstimate: CaptureEstimateFeature;
   readonly rawAccess: TreeAccess;
 
-  constructor(private readonly client: XmodemCommandClient) {
+  /** config/logger/logmode (0 Single run, 1 Circular); null when the tree has none. */
+  get memoryFull(): MemoryFullFeature | null {
+    return this.tree?.get(P.logMode) ? this.memoryFullFeature : null;
+  }
+  private readonly memoryFullFeature: MemoryFullFeature = {
+    read: async () => (need(this.currentTree.enum(P.logMode), P.logMode).value === 1 ? MemoryFullPolicy.Overwrite : MemoryFullPolicy.Stop),
+    set: (policy) => this.change([[P.logMode, policy === MemoryFullPolicy.Overwrite ? 1 : 0]]),
+  };
+
+  /** config/sensorN/alarm/mode; null when the tree has none. */
+  get alarmMode(): AlarmModeFeature | null {
+    return this.tree?.get(P.alarm(0, 'mode')) ? this.alarmModeFeature : null;
+  }
+  private readonly alarmModeFeature: AlarmModeFeature = {
+    read: async () => ({
+      temperature: need(this.modeOf(0), P.alarm(0, 'mode')),
+      humidity: this.profile.channels.humidity ? this.modeOf(1) : null,
+    }),
+    set: async (modes) => {
+      if (this.isRunning(await this.refresh())) throw new RefusedError('Recording is running; stop it before changing the alarm mode.');
+      const changes: [string, TreeValue][] = [];
+      if (this.modeOf(0) !== modes.temperature) changes.push([P.alarm(0, 'mode'), modes.temperature]);
+      const hum = this.modeOf(1);
+      if (this.profile.channels.humidity && modes.humidity !== null && hum !== null && hum !== modes.humidity)
+        changes.push([P.alarm(1, 'mode'), modes.humidity]);
+      if (changes.length) await this.change(changes);
+    },
+  };
+  private modeOf(sensor: number): AlarmMode | null {
+    return this.currentTree.enum(P.alarm(sensor, 'mode'))?.value ?? null;
+  }
+
+  /** On a logger with a coarse step, from its clock: it measures on the multiples of the step. Else null. */
+  get measurementCountdown(): MeasurementCountdownFeature | null {
+    return (this.profile.interval.stepSeconds ?? 1) > 1 ? this.countdownFeature : null;
+  }
+  private readonly countdownFeature: MeasurementCountdownFeature = {
+    steady: true,
+    secondsToNext: async () => {
+      const step = this.profile.interval.stepSeconds!;
+      const clock = need((await this.recent()).time(P.clock), P.clock).getTime() / 1000;
+      return step - (clock % step);
+    },
+  };
+
+  /**
+   * reuseMs: how old the last read of the changing values may be for a read to use it again. A d
+   * takes about 0.45 s at 57600 bps, and a page refresh asks for several values from it; the app
+   * gives a little, so they come from one. The clock is always read anew. 0: every read asks the logger.
+   */
+  constructor(
+    private readonly client: XmodemCommandClient,
+    private readonly reuseMs = 0,
+  ) {
     this.triggers = {
       read: async () => {
         const t = this.currentTree;
@@ -188,7 +271,7 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
     };
     this.displayMinMax = {
       read: async () => {
-        const t = await this.refresh();
+        const t = await this.recent();
         const hum = this.profile.channels.humidity;
         return {
           tempMin: valueAt(t, P.value(0, 'min')),
@@ -199,7 +282,7 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
       },
     };
     this.lowBattery = {
-      read: async () => (await this.refresh()).bool(P.lowBattery) ?? false,
+      read: async () => (await this.recent()).bool(P.lowBattery) ?? false,
       /** B, confirmed with ACK. */
       clear: async () => {
         await this.client.runConfirmed('B');
@@ -249,6 +332,8 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
       activationDate: null,
       isActivated: true,
       hasHumidity: this.profile.channels.humidity,
+      modelName: tree.string(P.model),
+      firmwareText: tree.string(P.firmware),
     };
   }
 
@@ -266,12 +351,31 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
   /** The changing values (d) over the tree; what every read of a status value does. */
   private async refresh(): Promise<InfoTree> {
     const changes = InfoTree.parse(payloadText(await this.client.readFile('d')));
-    return (this.tree = this.currentTree.with(changes));
+    this.tree = this.currentTree.with(changes);
+    this.refreshedAt = Date.now();
+    return this.tree;
+  }
+  /** When refresh last read the logger (Date.now() ms). */
+  private refreshedAt = 0;
+
+  /** The tree as of the last refresh when it is fresh enough (reuseMs), else refreshed. */
+  private async recent(): Promise<InfoTree> {
+    return Date.now() - this.refreshedAt < this.reuseMs ? this.currentTree : this.refresh();
   }
 
-  /** One s per value, then the whole tree again (LogSoft). */
+  /**
+   * One s per value, then the whole tree again (LogSoft). The logger locks most settings while it
+   * records: a value our tree has as locked is looked up anew first, since the lock may date from a
+   * recording that has ended.
+   */
   private async change(changes: [string, TreeValue][], evenIfLocked = false): Promise<void> {
-    const tree = this.currentTree;
+    const locked = (t: InfoTree) => !evenIfLocked && changes.some(([path]) => t.get(path)?.locked);
+    let tree = this.currentTree;
+    this.refreshedAt = 0;
+    if (locked(tree)) {
+      tree = this.tree = await this.readTree();
+      if (locked(tree) && this.isRunning(tree)) throw new RefusedError('Recording is running; stop it before changing this setting.');
+    }
     for (const [path, value] of changes) await this.client.sendTreeChange(tree.change(path, value, evenIfLocked));
     this.tree = await this.readTree();
   }
@@ -282,13 +386,14 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
 
   // ---- common interface ----
 
-  /** The live values, the recording state and the low-battery flag. The tree has no alarm arrows LogSoft reads: none ❓. */
+  /** The live values, the latched alarms (none where the tree has no such values), the recording state and the low-battery flag. */
   async readLive(): Promise<LiveReading> {
-    const t = await this.refresh();
+    const t = await this.recent();
+    const latched = (sensor: number, which: 'min' | 'max') => t.bool(P.alarmFlag(sensor, which)) === true;
     return {
       temperature: valueAt(t, P.value(0, 'aktual')),
       humidity: this.profile.channels.humidity ? valueAt(t, P.value(1, 'aktual')) : null,
-      alarms: noAlarms,
+      alarms: { tempAboveMax: latched(0, 'max'), tempBelowMin: latched(0, 'min'), humAboveMax: latched(1, 'max'), humBelowMin: latched(1, 'min') },
       isLogging: this.isRunning(t),
       battery: { kind: 'lowFlag', low: t.bool(P.lowBattery) ?? false },
     };
@@ -320,11 +425,12 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
     return need(this.currentTree.durationSeconds(P.interval), P.interval);
   }
 
-  /** Refuses an interval outside the profile's limits. */
+  /** Refuses an interval outside the profile's limits or off its step (the logger refuses that itself, but takes 0). */
   async setInterval(seconds: number): Promise<void> {
-    const { minSeconds, maxSeconds } = this.profile.interval;
+    const { minSeconds, maxSeconds, stepSeconds = 1 } = this.profile.interval;
     if (!(seconds >= minSeconds && seconds <= maxSeconds))
       throw new RangeError(`The interval must be between ${minSeconds} and ${maxSeconds} seconds.`);
+    if (seconds % stepSeconds !== 0) throw new RangeError(`The interval must be a multiple of ${stepSeconds} seconds.`);
     await this.change([[P.interval, seconds]]);
   }
 
@@ -373,14 +479,15 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
     if (changes.length) await this.change(changes);
   }
 
-  /** A, confirmed with ACK: clears the alarms (what it clears on the display is not known ❓). */
+  /** A, confirmed with ACK: clears the latched alarms. */
   async resetAlarms(): Promise<void> {
+    this.refreshedAt = 0;
     await this.client.runConfirmed('A');
   }
 
-  /** devinfo/logger/reccnt (that it counts stored samples is a guess ❓). */
+  /** At most this many (xmlStoredSamples): the logger counts whole records. */
   async readStoredSampleCount(): Promise<number> {
-    return need((await this.refresh()).int(P.recordCount), P.recordCount);
+    return need(xmlStoredSamples(await this.recent(), this.profile.channels.humidity), P.freeRecords);
   }
 
   /**
@@ -395,7 +502,7 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
   /**
    * Reads the whole data file, then yields the samples of every recording, oldest first. The
    * file's length is not known in advance: progress estimates the samples from the bytes so far
-   * against reccnt, and ends with the exact count.
+   * against the used records, and ends with the exact count.
    */
   async *download(onProgress?: (p: DownloadProgress) => void, signal?: AbortSignal): AsyncGenerator<Sample> {
     const recordings = await this.readData(onProgress, signal);
@@ -409,10 +516,11 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
   }
 
   private async readData(onProgress?: (p: DownloadProgress) => void, signal?: AbortSignal): Promise<XmlRecording[]> {
-    const expected = Math.max(1, this.currentTree.int(P.recordCount) ?? 0);
-    // A temperature sample is 4 bytes, 16/3 in base64: an estimate, the XML around it ignored.
+    const expected = Math.max(1, xmlStoredSamples(this.currentTree, this.profile.channels.humidity) ?? 0);
+    const values = this.profile.channels.humidity ? 2 : 1;
+    // A value is 4 bytes, 16/3 in base64: an estimate, the XML around it ignored.
     const onBlock = onProgress
-      ? (blocks: number) => onProgress({ read: Math.min(expected - 1, Math.floor((blocks * BlockData * 3) / 16)), total: expected })
+      ? (blocks: number) => onProgress({ read: Math.min(expected - 1, Math.floor((blocks * BlockData * 3) / 16 / values)), total: expected })
       : undefined;
     const data = await this.client.readFile('f', onBlock, signal);
     return (this.recordings = parseDataFile(payloadText(data)));

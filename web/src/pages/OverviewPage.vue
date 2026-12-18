@@ -37,7 +37,7 @@ interface Snapshot {
   now: Date;
 }
 
-const { session, live, features } = useSession();
+const { session, live, features, profile } = useSession();
 const data = shallowRef<Snapshot | null>(null);
 
 async function load() {
@@ -138,7 +138,7 @@ const ends = computed(() => {
           </template>
           <InfoItem label="Stored">
             <template v-if="data"
-              >{{ data.stored.toLocaleString('en') }} of {{ data.maxSamples.toLocaleString('en') }} samples ({{ fillPercent.toFixed(1) }} %)</template
+              >{{ data.stored > 0 && (profile?.samplesPerRecord ?? 1) > 1 ? 'up to ' : '' }}{{ data.stored.toLocaleString('en') }} of {{ data.maxSamples.toLocaleString('en') }} samples ({{ fillPercent.toFixed(1) }} %)</template
             >
             <template v-else>–</template>
           </InfoItem>

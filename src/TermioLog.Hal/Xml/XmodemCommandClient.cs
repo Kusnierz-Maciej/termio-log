@@ -11,8 +11,8 @@ namespace TermioLog.Hal.Xml;
 /// for the host's ACK (<c>A B</c>), sends plain text (<c>X x</c>), or nothing more (<c>R S</c>).
 /// <para>Commands that erase, enter service mode, write test files or talk to the bootloader
 /// (<see cref="Forbidden"/>) are refused here, before anything is sent: no code above this client
-/// can send them by mistake. Not thread-safe; serialize access. Nothing here is checked on
-/// hardware yet: timeouts and retries follow LogSoft and the vendor's 2012 document.</para>
+/// can send them by mistake. Not thread-safe; serialize access. Checked on a TERMIOPLUS, firmware
+/// 1.4.2 (2026-12-18); timeouts and retries follow LogSoft and the vendor's 2012 document.</para>
 /// </summary>
 public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions? options = null)
 {
@@ -42,18 +42,63 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
     {
         if (!FileCommands.Contains(command))
             throw new ArgumentException($"'{command}' does not send a file.", nameof(command));
-        Command(command, ct);
-        return Receive(progress, ct);
+        for (int attempt = 0; ; attempt++)
+        {
+            Command(command, ct);
+            try
+            {
+                return Receive(progress, ct);
+            }
+            catch (XmlTransferCancelledException) when (attempt < _opt.TransferRetries)
+            {
+                // Now and then the logger gives a transfer up over its own timing (ERR_TIME): read it again.
+            }
+        }
     }
 
     /// <summary>
     /// <c>s</c>: send a change to the info tree (only the changed values with their ancestor nodes,
     /// xml-protocol.md § 4). The payload goes in 128-byte blocks, the last padded with 0x00.
     /// </summary>
-    public void SendTreeChange(string xml, CancellationToken ct = default)
+    public void SendTreeChange(string xml, CancellationToken ct = default) => SendFile('s', Encoding.UTF8.GetBytes(xml), ct);
+
+    /// <summary>
+    /// Send a file after its command. When the logger cancels, <c>X</c> says why: a transfer error
+    /// (module <c>xmodem</c>) is sent again, anything else (<c>dt ERR_WRONGVARVALUE</c>,
+    /// <c>xml ERR_VARLOCKED</c>…) is the logger refusing the content, and goes into the message.
+    /// </summary>
+    private void SendFile(char command, byte[] payload, CancellationToken ct, bool erasing = false)
     {
-        Command('s', ct);
-        Send(Encoding.UTF8.GetBytes(xml), ct);
+        for (int attempt = 0; ; attempt++)
+        {
+            Command(command, ct, erasing);
+            try
+            {
+                Send(payload, ct);
+                return;
+            }
+            catch (XmlTransferCancelledException e)
+            {
+                var errors = ReadErrors(ct);
+                bool transfer = errors.Count > 0 && errors.All(x => x.Module == "xmodem");
+                if (transfer && attempt < _opt.TransferRetries) continue;
+                string reason = errors.Count == 0 ? "" : $" Reason: {string.Join(", ", errors.Select(x => $"{x.Module} {x.Value}"))}.";
+                throw new XmlProtocolException(e.Message + reason, e);
+            }
+        }
+    }
+
+    /// <summary>The logger's errors (<c>X</c>); none when it does not answer or its answer cannot be read.</summary>
+    private IReadOnlyList<XmlModuleError> ReadErrors(CancellationToken ct)
+    {
+        try
+        {
+            return ErrorsFile.Parse(ReadText('X', ct));
+        }
+        catch (Exception e) when (e is XmlProtocolException or XmlFileException)
+        {
+            return [];
+        }
     }
 
     /// <summary><c>R</c> start recording, <c>S</c> stop: nothing follows the <c>O</c>.</summary>
@@ -87,12 +132,14 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
         }
         else
         {
-            Command('e', ct, erasing: true);
-            Send(Encoding.ASCII.GetBytes("DELETE"), ct);
+            SendFile('e', Encoding.ASCII.GetBytes("DELETE"), ct, erasing: true);
         }
     }
 
-    /// <summary><c>X</c> errors, <c>x</c> status report: plain text after the <c>O</c>, read until silence.</summary>
+    /// <summary>
+    /// <c>X</c> errors, <c>x</c> status report: plain text read until silence. The text comes at once,
+    /// without an <c>O</c> (firmware 1.4.2; an <c>O</c> before it is taken too, as the vendor documents).
+    /// </summary>
     public string ReadText(char command, CancellationToken ct = default) =>
         Encoding.UTF8.GetString(ReadTextBytes(command, ct));
 
@@ -101,9 +148,9 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
     {
         if (command is not ('X' or 'x'))
             throw new ArgumentException($"'{command}' does not answer with text (X or x).", nameof(command));
-        Command(command, ct);
         var bytes = new List<byte>();
-        int b = transport.ReadByte(_opt.ReplyTimeout);
+        if (Command(command, ct, textReply: true)) bytes.Add((byte)'<');
+        int b = transport.ReadByte(bytes.Count > 0 ? _opt.TextSilence : _opt.ReplyTimeout);
         while (b >= 0)
         {
             ct.ThrowIfCancellationRequested();
@@ -131,8 +178,9 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
     /// Send the letter and wait for <c>O</c>. <c>P</c> keeps waiting (up to
     /// <see cref="XmodemOptions.BusyTimeout"/>); no reply sends the letter again (up to
     /// <see cref="XmodemOptions.CommandRetries"/> times, as LogSoft); <c>E</c> is a refusal.
+    /// True when, with <paramref name="textReply"/>, the text itself began (its <c>&lt;</c> is taken).
     /// </summary>
-    private void Command(char command, CancellationToken ct, bool erasing = false)
+    private bool Command(char command, CancellationToken ct, bool erasing = false, bool textReply = false)
     {
         if (Forbidden.Contains(command) && !(erasing && command is 'D' or 'e'))
             throw new XmlProtocolException($"'{command}' is never sent: it erases, enters service mode or talks to the bootloader.");
@@ -150,7 +198,8 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
                 ct.ThrowIfCancellationRequested();
                 int b = transport.ReadByte(_opt.ReplyTimeout);
                 if (b < 0) break; // no reply: send the letter again
-                if (b == 'O') return;
+                if (b == 'O') return false;
+                if (b == '<' && textReply) return true;
                 if (b == 'E') throw new XmlProtocolException($"The logger refused '{command}' (E).");
                 if (b == 'P')
                 {
@@ -191,7 +240,7 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
                 return [.. data];
             }
             if (first == Can)
-                throw new XmlProtocolException("The logger cancelled the transfer (CAN).");
+                throw new XmlTransferCancelledException("The logger cancelled the transfer (CAN).");
 
             string? problem = first < 0 ? "no block" : first != Soh ? $"unexpected byte 0x{first:X2}" : ReadBlockRest(block);
             if (problem is null)
@@ -254,7 +303,7 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
             ct.ThrowIfCancellationRequested();
             int b = transport.ReadByte(_opt.ReplyTimeout);
             if (b == CrcStart) break;
-            if (b == Can) throw new XmlProtocolException("The logger cancelled the transfer (CAN).");
+            if (b == Can) throw new XmlTransferCancelledException("The logger cancelled the transfer (CAN).");
             if (DateTime.UtcNow > until) throw new XmlProtocolException("The logger did not ask for the file ('C').");
         }
 
@@ -293,7 +342,7 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
             {
                 int b = transport.ReadByte(_opt.SendAckTimeout);
                 if (b == Ack) return;
-                if (b == Can) throw new XmlProtocolException($"The logger rejected the file at {what} (CAN).");
+                if (b == Can) throw new XmlTransferCancelledException($"The logger rejected the file at {what} (CAN).");
                 if (b < 0 || b == Nak) break; // send again
                 // 'C' repeated from before the first block, or noise: keep waiting for the ACK.
             }
@@ -302,7 +351,7 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
     }
 }
 
-/// <summary>Timeouts and retries of the XML line (LogSoft's values where it has them; not checked on hardware).</summary>
+/// <summary>Timeouts and retries of the XML line (LogSoft's values where it has them).</summary>
 public sealed class XmodemOptions
 {
     /// <summary>Wait for a reply byte (<c>O</c> / <c>E</c> / <c>P</c>); the logger repeats <c>P</c> a few times a second, and no reply for 1 s is an error (vendor).</summary>
@@ -329,6 +378,9 @@ public sealed class XmodemOptions
     /// <summary>Times one block is asked for or sent again.</summary>
     public int BlockRetries { get; init; } = 10;
 
+    /// <summary>Times a whole transfer the logger cancelled is done again (seen about once in 100 reads, xml-protocol.md § 3).</summary>
+    public int TransferRetries { get; init; } = 3;
+
     /// <summary>Wait for the logger's <c>C</c> before sending a file (it repeats it for about 4 s).</summary>
     public TimeSpan SendStartTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -339,4 +391,7 @@ public sealed class XmodemOptions
     public TimeSpan TextSilence { get; init; } = TimeSpan.FromMilliseconds(300);
 }
 
-public sealed class XmlProtocolException(string message, Exception? inner = null) : Exception(message, inner);
+public class XmlProtocolException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>The logger gave a transfer up (<c>CAN</c>): its timing, or a file it does not take.</summary>
+public sealed class XmlTransferCancelledException(string message) : XmlProtocolException(message);

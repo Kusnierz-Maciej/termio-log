@@ -22,7 +22,7 @@ internal static class EraseCommand
             int stored = await device.ReadStoredSampleCountAsync(ct);
             if (stored > 0)
             {
-                Ui.Warn($"This erases the {stored} sample{(stored == 1 ? "" : "s")} stored on the logger, in every recording. It cannot be undone.");
+                Ui.Warn($"This erases every recording stored on the logger ({device.Profile.StoredText(stored)}). It cannot be undone.");
                 Ui.Out.MarkupLine($"[grey]To keep {(stored == 1 ? "it" : "them")}, run [bold]termiolog download -o file.csv[/] first.[/]");
             }
             else
@@ -33,7 +33,7 @@ internal static class EraseCommand
                 return;
             }
             await erase.EraseAsync(ct);
-            Ui.Success($"Memory erased. Stored now: {await device.ReadStoredSampleCountAsync(ct)} samples.");
+            Ui.Success($"Memory erased. Stored now: {device.Profile.StoredText(await device.ReadStoredSampleCountAsync(ct))}.");
         }));
         return cmd;
     }

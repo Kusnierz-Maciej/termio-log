@@ -1,0 +1,3 @@
+<errors>
+<module name="xml" type="enum"><err>ERR_VARLOCKED</err><line>1</line><column>179</column></module>
+</errors>

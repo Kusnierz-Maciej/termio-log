@@ -36,6 +36,14 @@ internal static class ThresholdsCommand
 
             Ui.Success("Thresholds set. Device now reports:");
             Print(await device.ReadThresholdsAsync(ct));
+            if (device.AlarmMode is { } alarm)
+            {
+                var modes = await alarm.ReadAsync(ct);
+                bool tempOff = (newTMin ?? newTMax) is not null && modes.Temperature == AlarmMode.Off;
+                bool humOff = (newHMin ?? newHMax) is not null && modes.Humidity == AlarmMode.Off;
+                if (tempOff || humOff)
+                    Ui.Warn($"The {(tempOff && humOff ? "alarms are" : tempOff ? "temperature alarm is" : "humidity alarm is")} off, so these thresholds do nothing until you set `alarms mode`.");
+            }
         }));
 
         cmd.Add(get);

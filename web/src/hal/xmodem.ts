@@ -4,9 +4,11 @@
 // XMODEM-CRC (c a d f), receives one (s), waits for the host's ACK (A B), sends plain text (X x),
 // or nothing more (R S). Commands that erase, enter service mode, write test files or talk to the
 // bootloader are refused here, before anything is sent. Not re-entrant: callers serialise access.
-// Nothing here is checked on hardware yet: timeouts and retries follow LogSoft and the vendor.
+// Checked on a TERMIOPLUS, firmware 1.4.2 (2026-12-18); timeouts and retries follow LogSoft and
+// the vendor.
 
 import type { ByteTransport } from './transport';
+import { parseErrors, type XmlModuleError } from './xml-files';
 
 export const Soh = 0x01;
 export const Eot = 0x04;
@@ -59,7 +61,12 @@ export class XmlProtocolError extends Error {
   override name = 'XmlProtocolError';
 }
 
-/** Timeouts and retries (LogSoft's values where it has them; not checked on hardware). */
+/** The logger gave a transfer up (CAN): its timing, or a file it does not take. */
+export class XmlTransferCancelledError extends XmlProtocolError {
+  override name = 'XmlTransferCancelledError';
+}
+
+/** Timeouts and retries (LogSoft's values where it has them). */
 export interface XmodemOptions {
   /** Wait for a reply byte (O / E / P); no reply for 1 s is an error (vendor). */
   replyTimeoutMs: number;
@@ -77,6 +84,8 @@ export interface XmodemOptions {
   startRetries: number;
   /** Times one block is asked for or sent again. */
   blockRetries: number;
+  /** Times a whole transfer the logger cancelled is done again (seen about once in 100 reads). */
+  transferRetries: number;
   /** Wait for the logger's C before sending a file (it repeats it for about 4 s). */
   sendStartTimeoutMs: number;
   /** Wait for the ACK of a sent block (LogSoft: 2 s). */
@@ -94,6 +103,7 @@ export const DefaultXmodemOptions: XmodemOptions = {
   interByteTimeoutMs: 200,
   startRetries: 40,
   blockRetries: 10,
+  transferRetries: 3,
   sendStartTimeoutMs: 5000,
   sendAckTimeoutMs: 2000,
   textSilenceMs: 300,
@@ -118,14 +128,51 @@ export class XmodemCommandClient {
    */
   async readFile(command: string, onBlock?: (blocks: number) => void, signal?: AbortSignal): Promise<Uint8Array> {
     if (!FileCommands.has(command)) throw new RangeError(`'${command}' does not send a file.`);
-    await this.command(command, signal);
-    return this.receive(onBlock, signal);
+    for (let attempt = 0; ; attempt++) {
+      await this.command(command, signal);
+      try {
+        return await this.receive(onBlock, signal);
+      } catch (e) {
+        // Now and then the logger gives a transfer up over its own timing (ERR_TIME): read it again.
+        if (!(e instanceof XmlTransferCancelledError) || attempt >= this.opt.transferRetries) throw e;
+      }
+    }
   }
 
   /** s: send a change to the info tree (only the changed values with their ancestor nodes). */
-  async sendTreeChange(xml: string, signal?: AbortSignal): Promise<void> {
-    await this.command('s', signal);
-    await this.send(new TextEncoder().encode(xml), signal);
+  sendTreeChange(xml: string, signal?: AbortSignal): Promise<void> {
+    return this.sendFile('s', new TextEncoder().encode(xml), signal);
+  }
+
+  /**
+   * Send a file after its command. When the logger cancels, X says why: a transfer error (module
+   * xmodem) is sent again, anything else (dt ERR_WRONGVARVALUE, xml ERR_VARLOCKED…) is the logger
+   * refusing the content, and goes into the message.
+   */
+  private async sendFile(command: string, payload: Uint8Array, signal?: AbortSignal, erasing = false): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      await this.command(command, signal, erasing);
+      try {
+        return await this.send(payload, signal);
+      } catch (e) {
+        if (!(e instanceof XmlTransferCancelledError)) throw e;
+        const errors = await this.readErrors(signal);
+        const transfer = errors.length > 0 && errors.every((x) => x.module === 'xmodem');
+        if (transfer && attempt < this.opt.transferRetries) continue;
+        const reason = errors.length ? ` Reason: ${errors.map((x) => `${x.module} ${x.value}`).join(', ')}.` : '';
+        throw new XmlProtocolError(e.message + reason, { cause: e });
+      }
+    }
+  }
+
+  /** The logger's errors (X); none when it does not answer or its answer cannot be read. */
+  private async readErrors(signal?: AbortSignal): Promise<XmlModuleError[]> {
+    try {
+      return parseErrors(await this.readText('X', signal));
+    } catch {
+      signal?.throwIfAborted();
+      return []; // the rejection itself is what matters
+    }
   }
 
   /** R start recording, S stop: nothing follows the O. */
@@ -151,12 +198,14 @@ export class XmodemCommandClient {
       await this.command('D', signal, true);
       await this.transport.write(Uint8Array.of(Ack));
     } else {
-      await this.command('e', signal, true);
-      await this.send(new TextEncoder().encode('DELETE'), signal);
+      await this.sendFile('e', new TextEncoder().encode('DELETE'), signal, true);
     }
   }
 
-  /** X errors, x status report: plain text after the O, read until silence. */
+  /**
+   * X errors, x status report: plain text read until silence. The text comes at once, without an O
+   * (firmware 1.4.2; an O before it is taken too, as the vendor documents).
+   */
   async readText(command: string, signal?: AbortSignal): Promise<string> {
     return new TextDecoder().decode(await this.readTextBytes(command, signal));
   }
@@ -164,9 +213,9 @@ export class XmodemCommandClient {
   /** As readText, the bytes as they came (for dumps). */
   async readTextBytes(command: string, signal?: AbortSignal): Promise<Uint8Array> {
     if (command !== 'X' && command !== 'x') throw new RangeError(`'${command}' does not answer with text (X or x).`);
-    await this.command(command, signal);
     const bytes: number[] = [];
-    let b = await this.transport.readByte(this.opt.replyTimeoutMs);
+    if (await this.command(command, signal, false, true)) bytes.push(ascii('<'));
+    let b = await this.transport.readByte(bytes.length ? this.opt.textSilenceMs : this.opt.replyTimeoutMs);
     while (b >= 0) {
       signal?.throwIfAborted();
       bytes.push(b);
@@ -177,8 +226,11 @@ export class XmodemCommandClient {
 
   // ---- command layer ----------------------------------------------------------------------
 
-  /** Send the letter and wait for O. P keeps waiting; no reply sends the letter again; E is a refusal. */
-  private async command(command: string, signal?: AbortSignal, erasing = false): Promise<void> {
+  /**
+   * Send the letter and wait for O. P keeps waiting; no reply sends the letter again; E is a refusal.
+   * True when, with textReply, the text itself began (its < is taken).
+   */
+  private async command(command: string, signal?: AbortSignal, erasing = false, textReply = false): Promise<boolean> {
     if (Forbidden.has(command) && !(erasing && (command === 'D' || command === 'e'))) throw new XmlProtocolError(`'${command}' is never sent: it erases, enters service mode or talks to the bootloader.`);
     if (command.length !== 1 || ascii(command) > 0x7f) throw new RangeError('A command is one ASCII letter.');
     for (let attempt = 0; attempt <= this.opt.commandRetries; attempt++) {
@@ -190,7 +242,8 @@ export class XmodemCommandClient {
         signal?.throwIfAborted();
         const b = await this.transport.readByte(this.opt.replyTimeoutMs);
         if (b < 0) break; // no reply: send the letter again
-        if (b === ascii('O')) return;
+        if (b === ascii('O')) return false;
+        if (b === ascii('<') && textReply) return true;
         if (b === ascii('E')) throw new XmlProtocolError(`The logger refused '${command}' (E).`);
         if (b === ascii('P')) {
           if (Date.now() - busySince > this.opt.busyTimeoutMs)
@@ -225,7 +278,7 @@ export class XmodemCommandClient {
         await this.transport.write(Uint8Array.of(Ack));
         return Uint8Array.from(data);
       }
-      if (first === Can) throw new XmlProtocolError('The logger cancelled the transfer (CAN).');
+      if (first === Can) throw new XmlTransferCancelledError('The logger cancelled the transfer (CAN).');
 
       let problem = first < 0 ? 'no block' : first !== Soh ? `unexpected byte 0x${first.toString(16).padStart(2, '0')}` : await this.readBlockRest(block);
       if (problem === null) {
@@ -279,7 +332,7 @@ export class XmodemCommandClient {
       signal?.throwIfAborted();
       const b = await this.transport.readByte(this.opt.replyTimeoutMs);
       if (b === CrcStart) break;
-      if (b === Can) throw new XmlProtocolError('The logger cancelled the transfer (CAN).');
+      if (b === Can) throw new XmlTransferCancelledError('The logger cancelled the transfer (CAN).');
       if (Date.now() > until) throw new XmlProtocolError("The logger did not ask for the file ('C').");
     }
     const count = Math.max(1, Math.ceil(payload.length / BlockData));
@@ -296,7 +349,7 @@ export class XmodemCommandClient {
       for (;;) {
         const b = await this.transport.readByte(this.opt.sendAckTimeoutMs);
         if (b === Ack) return;
-        if (b === Can) throw new XmlProtocolError(`The logger rejected the file at ${what} (CAN).`);
+        if (b === Can) throw new XmlTransferCancelledError(`The logger rejected the file at ${what} (CAN).`);
         if (b < 0 || b === Nak) break; // send again
         // C repeated from before the first block, or noise: keep waiting for the ACK.
       }

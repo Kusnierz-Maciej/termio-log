@@ -48,8 +48,8 @@ public class XmlMockSimulationTests
         var r = Assert.Single(DataFile.Parse(mock.Files['f']));
         Assert.Equal((T0, TimeSpan.FromMinutes(1), "PC", "PC"), (r.Start, r.Interval, r.StartEvent, r.StopEvent));
         Assert.Equal([4000, 4600, 5200], r.Values);
-        Assert.Equal(3, mock.Tree.Int("devinfo/logger/reccnt"));
-        Assert.Equal(7 + 31993 - 3, mock.Tree.Int("status/logger/free_records"));
+        Assert.Equal(32000, mock.Tree.Int("devinfo/logger/reccnt")); // the memory's size, fixed
+        Assert.Equal(32000 - 3, mock.Tree.Int("status/logger/free_records"));
         Assert.Equal(3, await device.ReadStoredSampleCountAsync());
     }
 

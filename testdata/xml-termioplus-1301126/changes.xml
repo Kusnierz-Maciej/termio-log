@@ -1,0 +1,51 @@
+<tploggerdata>
+<node name="devinfo"/>
+<node name="config">
+<node name="logger">
+<var name="start_time" type="datetime"><prop name="locked">f</prop><year>2012</year><month>5</month><day>13</day><hour>12</hour><min>0</min><sec>0</sec></var>
+<var name="stop_time" type="datetime"><prop name="locked">f</prop><year>2012</year><month>5</month><day>13</day><hour>12</hour><min>0</min><sec>0</sec></var>
+<var name="logduration" type="timeduration"><prop name="locked">f</prop><prop name="step"><days>0</days><hours>0</hours><mins>0</mins><secs>15</secs><msecs>0</msecs></prop><days>0</days><hours>0</hours><mins>0</mins><secs>15</secs><msecs>0</msecs></var>
+<var name="logmode" type="enum"><prop name="locked">f</prop>1</var>
+</node>
+<node name="sensor0"><prop name="locked">f</prop>
+</node>
+<node name="sensor1"><prop name="locked">f</prop>
+</node>
+</node>
+<node name="status">
+<node name="device">
+<node name="alarm">
+<var name="lobatt_detected" type="boolean">f</var>
+</node>
+<var name="time" type="datetime"><prop name="locked">f</prop><year>2012</year><month>2</month><day>2</day><hour>19</hour><min>31</min><sec>21</sec></var>
+</node>
+<node name="logger">
+<var name="state" type="enum">1</var>
+<var name="free_records" type="integer">127</var>
+</node>
+<node name="sensor0">
+<node name="value">
+<var name="aktual" type="convertable">22997</var>
+<var name="hold" type="convertable">22420</var>
+<var name="min" type="convertable">22420</var>
+<var name="max" type="convertable">22997</var>
+</node>
+<node name="alarm">
+<var name="min" type="boolean">f</var>
+<var name="max" type="boolean">f</var>
+</node>
+</node>
+<node name="sensor1">
+<node name="value">
+<var name="aktual" type="convertable">55613</var>
+<var name="hold" type="convertable">59824</var>
+<var name="min" type="convertable">51937</var>
+<var name="max" type="convertable">59827</var>
+</node>
+<node name="alarm">
+<var name="min" type="boolean">f</var>
+<var name="max" type="boolean">f</var>
+</node>
+</node>
+</node>
+</tploggerdata>

@@ -2,8 +2,9 @@
 
 Everything known about the **second** Termoprodukt logger line: the loggers driven by **LogSoft**,
 which talk single-letter commands and XML files over XMODEM through an FTDI FT260 USB bridge.
-termio-log does not support them yet; this file is the basis for a second HAL
-(`hal-split.md`). **Nothing here has been checked on hardware.** The Modbus line we support
+This file is the basis for the second HAL (`hal-split.md`). **Checked on one unit**, a TERMIOPLUS
+(serial 1301126, firmware 1.4.2, 2026-12-18): "Seen on a TERMIOPLUS" below and the lines marked ✅;
+its files are in `testdata/xml-termioplus-1301126/`. Other models are not checked. The Modbus line we support
 (TERMIO 15, TERMIOPLUS) is in `protocol.md` and `register-map.md`.
 
 Sources:
@@ -21,8 +22,52 @@ Sources:
   and `LibFT260.dll`; its bundled manual "Termio 1 2 15 31".
 - **Shop and software pages** (termoprodukt.com.pl, 2026-12-15), summarised in `devices.md`.
 
-Legend: 📄 vendor document, 💾 LogSoft code, ❓ unknown or guessed. Where the two disagree, LogSoft
+Legend: ✅ seen on a real logger, 📄 vendor document, 💾 LogSoft code, ❓ unknown or guessed. Where the two disagree, LogSoft
 wins: it is the program that works with the loggers today.
+
+## Seen on a TERMIOPLUS (serial 1301126, 2026-12-18)
+
+Where this differs from the rest of the file, this is right for firmware 1.4.2.
+
+- **USB**: the micro-USB port of the logger itself, `0403:6030` "FT260" (FTDI), full speed, behind a
+  Thunderbolt dock; one HID interface, usage page `0xFF00`, with the UART reports. The UART setup
+  reads back as set (57600 8N1, flow control 4).
+- **Identity**: `devinfo/device/model` `TPlogA1`, `fwver` **`1.4.2`** (three parts; LogSoft drops the
+  dots, so 142), `fwrev` 610, `proddate` 2106-02-06 (not set). Sensors are named in
+  `devinfo/sensorN/type` (`TEMPERATURE`, `HUMIDITY`).
+- **Configuration**: `<units/>` is empty (no converters): values are thousandths. 11 commands:
+  `a d c s f e X R S B A`; no `x` (answers `E`), no `D`.
+- **Memory**: `reccnt` (127) is **how many records the memory has**, not how many are used;
+  `free_records` how many are free; `recsize` (252) the values in each, so 126 samples with humidity,
+  16,002 in all. Each recording starts a record of its own, taken at its first sample. The
+  exact number of samples is only in the data file.
+- **Interval**: prop `step` 15 s, no `min` / `max`. 20 s is refused (`ERR_WRONGVARVALUE`), 30 days
+  taken, 365 days refused, and **0 is taken**: the app must refuse it.
+- **Measuring**: every 15 s on the clock (:00, :15, :30, :45), also while recording at 1 min. A
+  recording's first sample is at the next such time after the start, not at the start.
+- **`logmode`**: 0 `Single run`, 1 `Circular`. **`alarm/mode`**: 0 `Inactive` (as delivered: the
+  thresholds do nothing), 1 `Always active`, 2 `Active when logging`.
+- **Latched alarms** are in `status/sensorN/alarm/min`, `max`; `A` clears them, and they latch again at
+  the next measurement outside the thresholds.
+- **States**: 0 Stopped, 1 Waiting event, 2 Running, 3 Uninitialized, 4 Mounting, 5 Formating,
+  6 Deleting, 7 Problem: Full, 8 Error. After `S` it is 1 while a start trigger (the button) is on.
+- **While recording** the interval and a temperature limit were refused (`ERR_VARLOCKED`; the tree's
+  `locked` prop on them turns true; `logmode`, the trigger times and the other alarm settings carry
+  the same prop, not tried); the name can still change, and `f` gives the running recording
+  (`evStop` `CONT`).
+- **`X` answers with its XML at once, without an `O`.** After a cancelled transfer it says why:
+  `<errors><module name="dt" type="enum"><err>ERR_WRONGVARVALUE</err><line>1</line><column>180</column></module></errors>`.
+  Seen: `dt ERR_WRONGVARVALUE`, `dt ERR_STRINGSIZE` (a name over 31 bytes), `xml ERR_VARLOCKED`,
+  `xmodem ERR_TIME`.
+- **About one read in 100 is cancelled** (`CAN` × 4, backspace × 4, then `X`: `xmodem ERR_TIME`):
+  the client reads it again.
+- **`s`**: the second block is usually answered `NAK` once, and so is the first `EOT`; sending again
+  works (about 110 ms in all). UTF-8 names work.
+- **Times**: month 1–12 (LogSoft is right), local time as written. Data big-endian (LogSoft is right).
+- **Erase** `e DELETE`: 37 ms, then `f` is `<files/>` and every record free.
+- **Speed**: `d` 0.45 s, `a` 1.2 s, `c` 0.3 s.
+- Not seen: a full memory and what Circular does to the recordings, the low-battery flag, the power-on
+  trigger, the clock stop trigger, the button.
 
 ## Which models
 
@@ -31,7 +76,7 @@ wins: it is the program that works with the loggers today.
 | TERMIO-1, TERMIO-2 (sold as "ECO") | XML | Product pages link LogSoft 96; LogSoft looks only for `0403:6030` (and FT232 / COM). LogSoft 10.1's manual covers them |
 | TERMIO-31 (type K, −200 … 1400 °C) | XML | LogSoft 10.1 manual; not in the shop any more |
 | TERMIOPLUS-E | probably XML | Names LogSoft, no download link ❓ |
-| TERMIO-15, TERMIOPLUS | **both exist** | Our 2019 / 2020 units: Modbus, `7878:7000` (verified). The shop links today's units to LogSoft, the vendor says they use FT260, and LogSoft 10.1's manual lists the TERMIO-15: so other hardware revisions of the same names are XML ❓ |
+| TERMIO-15, TERMIOPLUS | **both exist** | Our 2019 / 2020 units: Modbus, `7878:7000` (verified); our TERMIOPLUS 1301126: XML, `0403:6030` ✅. The shop links today's units to LogSoft, the vendor says they use FT260, and LogSoft 10.1's manual lists the TERMIO-15: so other hardware revisions of the same names are XML ❓ |
 
 The protocol therefore cannot be told from the model name, only from the USB ID. The XML
 protocol was designed in 2011–2012 and is still what the current TERMIO-1 uses; the Modbus line
@@ -142,7 +187,7 @@ What happens after `O` depends on the command (💾 `Komunikacja.XModem_Protocol
 | `v` | Like `s`, payload `Serwis Termoprodukt` | Service/calibration mode 💾 |
 | `R` `S` | Nothing more | Start / stop recording |
 | `A` `B` `D` | Host sends `ACK` (`0x06`) | Clear alarms / clear low-battery flag / erase (firmware < 1.42) |
-| `X` `x` `?` | Plain text read until silence, not XMODEM | Errors / status report / bootloader identify |
+| `X` `x` `?` | Plain text read until silence, not XMODEM; `X` without an `O` ✅ | Errors / status report / bootloader identify |
 
 LogSoft: command read timeout 200 ms, up to 10 repeats of the command (💾 level 20); `P` keeps
 waiting.
@@ -219,12 +264,12 @@ Paths LogSoft uses 💾 (the full tree is unknown ❓):
 |---|---|
 | `devinfo/device/sn` | Serial number |
 | `devinfo/device/fwver` | Firmware version, e.g. `1.42` (LogSoft compares it without the dot) |
-| `devinfo/logger/reccnt` | Record count |
+| `devinfo/logger/reccnt`, `recsize` | Records in the whole memory, values per record ✅ |
 | `devinfo/sensor0/calibration/x0`, `x1` (also `sensor1`) | Calibration points, value × 1000 (`FormKalibration`) |
 | `config/device/name` | Logger name |
 | `config/device/led_mode`, `config/device/always_on` | LED mode, always on |
 | `config/logger/logduration` | Logging interval (`timeduration`) |
-| `config/logger/logmode` | Logging mode ❓ (probably stop / wrap when full) |
+| `config/logger/logmode` | When full: 0 stop (`Single run`), 1 overwrite (`Circular`) ✅ |
 | `config/logger/start_time`, `stop_time` | Scheduled start / stop (`datetime`) |
 | `config/logger/start_triggers/btn`, `rtc`, `devon` | Start by button, at `start_time`, at power-on |
 | `config/logger/stop_triggers/btn`, `rtc` | Stop by button, at `stop_time` |
@@ -232,7 +277,8 @@ Paths LogSoft uses 💾 (the full tree is unknown ❓):
 | `status/device/time` | Clock |
 | `status/device/alarm/lobatt_detected` | Low-battery flag (`true` → icon) |
 | `status/logger/state` | `Stopped`, `Waiting event`, `Running`, `Problem: Full` |
-| `status/logger/free_records` | Free memory |
+| `status/logger/free_records` | Free records ✅ |
+| `status/sensor0/alarm/min`, `max` (also `sensor1`) | Latched alarms ✅ |
 | `status/sensor0/value/aktual`, `min`, `max` (also `sensor1`) | Live value and the display's MIN / MAX |
 
 `sensor0` = temperature, `sensor1` = humidity.
@@ -311,6 +357,9 @@ Read-only first, like the Modbus dump-before-write routine:
    `D` / `e`.
 
 ## Unknowns
+
+Answered for the TERMIOPLUS above: the FT260 setup, the real files, the enum values, the clock, the
+alarm state, the interval step, how often the live value changes. Open for the other models:
 
 - FT260 setup without `libft260.dll`: feature report codes and layout (AN_394), which HID
   interface carries the UART, which input report IDs the device uses, whether WebHID opens it.

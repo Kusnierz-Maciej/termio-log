@@ -6,8 +6,7 @@ namespace TermioLog.Hal.Transport;
 /// and data in (input reports <c>0xF0</c>–<c>0xFE</c>, <c>[len, data…]</c>). Pure framing, shared by
 /// <see cref="Ft260Transport"/> (HidSharp) and mirrored in web/src/hal/ft260.ts (WebHID).
 /// <para>Source: FTDI AN_394 "User Guide for FT260" v1.3 (§ 4.4 system settings, § 4.6 UART),
-/// which LogSoft's <c>HidSharpWrapper</c> agrees with. Nothing here has run on an FT260 yet
-/// (docs/hardware-checks.md § 3).</para>
+/// which LogSoft's <c>HidSharpWrapper</c> agrees with. Checked on a TERMIOPLUS (2026-12-18).</para>
 /// </summary>
 public static class Ft260
 {

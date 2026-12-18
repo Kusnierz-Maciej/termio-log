@@ -1,0 +1,8 @@
+<files>
+<file><sensors>3</sensors><time><year>2026</year><month>12</month><day>18</day><hour>14</hour><min>43</min><sec>0</sec></time><duration><days>0</days><hours>0</hours><mins>0</mins><secs>15</secs><msecs>0</msecs></duration><evStart>PC</evStart>
+<data>AABa0gAAyjYAAFrFAADKWgAAWtIAAMj3</data><evStop>PC</evStop>
+</file>
+<file><sensors>3</sensors><time><year>2026</year><month>12</month><day>18</day><hour>14</hour><min>43</min><sec>45</sec></time><duration><days>0</days><hours>0</hours><mins>0</mins><secs>15</secs><msecs>0</msecs></duration><evStart>PC</evStart>
+<data>AABatQAAzVI=</data><evStop>PC</evStop>
+</file>
+</files>

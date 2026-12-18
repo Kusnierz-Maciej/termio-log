@@ -36,6 +36,10 @@ import { activeDialog, dialogClosed } from '../src/composables/notify';
 import { resetSessionForTests, useSession } from '../src/composables/session';
 import { resetShellForTests, useShell } from '../src/composables/shell';
 import { createAppRouter } from '../src/router';
+import { AlarmMode } from '../src/hal/models';
+import { XmlLoggerDevice } from '../src/hal/xml-device';
+import { XmodemCommandClient } from '../src/hal/xmodem';
+import { termioplusMock } from './termioplus-mock';
 
 let wrapper: VueWrapper | null = null;
 
@@ -90,6 +94,38 @@ describe('Live', () => {
     await vi.waitFor(() => expect(badge(w)).toBe(false));
     expect((await useSession().session.run((d) => d.readThresholds())).tempMax).toBeCloseTo(10.1);
     expect(useShell().thresholds.value?.tempMax).toBeCloseTo(10.1); // the status strip's tones follow
+  });
+
+  it('thresholds: no alarm mode on the Modbus line; on an XML logger it is shown, edited and written', async () => {
+    const { w } = await openLive();
+    expect(w.find('#lv-tmode').exists()).toBe(false);
+
+    const device = new XmlLoggerDevice(new XmodemCommandClient(termioplusMock(), { replyTimeoutMs: 5 }));
+    await device.connect();
+    await useSession().session.useDeviceForTests(device);
+    await vi.waitFor(() => expect(w.find('#lv-tmode').exists()).toBe(true));
+    const select = w.get<HTMLSelectElement>('#lv-tmode');
+    expect(select.element.selectedOptions[0].text).toBe('Off');
+    expect(w.find('#lv-hmode').exists()).toBe(true);
+    expect(button(w, 'Apply').attributes('disabled')).toBeDefined();
+
+    await select.setValue(String(AlarmMode.Always));
+    expect(badge(w)).toBe(true);
+    await button(w, 'Apply').trigger('click');
+    await vi.waitFor(async () => expect(await device.alarmMode!.read()).toEqual({ temperature: AlarmMode.Always, humidity: AlarmMode.Off }));
+    await vi.waitFor(() => expect(badge(w)).toBe(false));
+  });
+
+  it('Recording: offers only the common intervals the logger takes', async () => {
+    const { w, router } = await openLive();
+    const device = new XmlLoggerDevice(new XmodemCommandClient(termioplusMock(), { replyTimeoutMs: 5 }));
+    await device.connect();
+    await useSession().session.useDeviceForTests(device);
+    await router.push('/recording');
+    await vi.waitFor(() => expect(w.text()).toContain('0 samples of 16,002'));
+    const options = w.get('select[aria-label="Common intervals"]').findAll('option').map((o) => o.text());
+    expect(options.slice(0, 3)).toEqual(['Common…', '30 s', '1 min']); // steps of 15 s: no 10 s
+    expect(w.text()).not.toContain('a full memory also stops'); // it overwrites
   });
 
   it('thresholds: leaving with edits asks; Leave drops them', async () => {

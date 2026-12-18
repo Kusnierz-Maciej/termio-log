@@ -16,7 +16,7 @@ public interface IStartModeFeature
     Task SetAsync(StartMode mode, DateTime? scheduledStart = null, CancellationToken ct = default);
 }
 
-/// <summary>What happens when the memory is full: stop or overwrite the oldest (Modbus).</summary>
+/// <summary>What happens when the memory is full: stop or overwrite the oldest (Modbus; XML <c>logmode</c>).</summary>
 public interface IMemoryFullFeature
 {
     Task<MemoryFullPolicy> ReadAsync(CancellationToken ct = default);
@@ -77,9 +77,7 @@ public interface ITreeAccess : IRawAccessFeature
 }
 
 // XML-line features (null on Modbus). Their members follow docs/xml-protocol.md (the info tree
-// and the one-letter commands), which is not confirmed on hardware yet: the device-level fake
-// (FakeLoggerDevice) implements them so the UI can be built against them; the XML device
-// (Phase 4) may still change them.
+// and the one-letter commands), checked on a TERMIOPLUS (2026-12-18).
 
 /// <summary>
 /// Start and stop triggers and the start / stop time (XML: <c>config/logger/start_triggers</c>,
@@ -94,6 +92,18 @@ public interface ITriggerFeature
     /// a time without its trigger is kept but does nothing.
     /// </summary>
     Task SetAsync(TriggerSetting setting, CancellationToken ct = default);
+}
+
+/// <summary>
+/// When the thresholds raise an alarm, per channel (XML: <c>config/sensorN/alarm/mode</c>). A new
+/// logger has them off. Without the feature (Modbus) they always do.
+/// </summary>
+public interface IAlarmModeFeature
+{
+    Task<AlarmModes> ReadAsync(CancellationToken ct = default);
+
+    /// <summary>Refused while recording (<see cref="InvalidOperationException"/>). A null humidity mode keeps it.</summary>
+    Task SetAsync(AlarmModes modes, CancellationToken ct = default);
 }
 
 /// <summary>The display's MIN / MAX values (XML: <c>status/sensorN/value/min</c>, <c>max</c>).</summary>

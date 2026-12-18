@@ -9,7 +9,7 @@ import { partialRange } from '../../app/data-view';
 import type { LoadedSamples } from '../../composables/shell';
 import { useSession } from '../../composables/session';
 import { toast } from '../../composables/notify';
-import { plural } from '../../format';
+import { plural, storedText } from '../../format';
 import { type DownloadPlan, type Sample, type SampleRange, sampleTime } from '../../hal/models';
 import { formatDateTime, formatDuration, parseNaive, toInputValue } from '../../hal/time';
 import InfoItem from '../InfoItem.vue';
@@ -54,7 +54,7 @@ async function run(partial: boolean): Promise<LoadedSamples | null> {
       // Only the count: the interval and start are the logger's current settings, which need not
       // be those of the recording. The summary gives the spacing of the loaded samples instead.
       if (stored === 0) return await nothingStored();
-      status.value = `Downloading ${plural(stored, 'sample')}`;
+      status.value = `Downloading ${storedText(stored, session.profile)}`;
     }
     return await download(range);
   } finally {

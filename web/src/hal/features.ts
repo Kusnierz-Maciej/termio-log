@@ -9,6 +9,7 @@ import type {
   DownloadPlan,
   DownloadProgress,
   LoggingConfig,
+  AlarmModes,
   MemoryFullPolicy,
   MinMaxValues,
   Sample,
@@ -78,8 +79,8 @@ export interface TreeAccess {
 export type RawAccessFeature = RegisterAccess | TreeAccess;
 
 // XML-line features (null on Modbus). Their members follow docs/xml-protocol.md (the info tree and
-// the one-letter commands), not confirmed on hardware yet: the XML device (xml-device.ts) and the
-// device-level fake (fake-device.ts, for tests) implement them; the hardware may change them.
+// the one-letter commands), checked on a TERMIOPLUS (2026-12-18); the XML device (xml-device.ts) and
+// the device-level fake (fake-device.ts, for tests) implement them.
 
 /**
  * Start and stop triggers and the start / stop time (XML: config/logger/start_triggers,
@@ -89,6 +90,15 @@ export interface TriggerFeature {
   read(): Promise<TriggerSetting>;
   /** Writes all of it. A clock trigger needs its time (RangeError without); a time without its trigger is kept but does nothing. */
   set(setting: TriggerSetting): Promise<void>;
+}
+/**
+ * When the thresholds raise an alarm, per channel (XML: config/sensorN/alarm/mode). A new logger has
+ * them off. Without the feature (Modbus) they always do.
+ */
+export interface AlarmModeFeature {
+  read(): Promise<AlarmModes>;
+  /** Refused while recording (RefusedError). A null humidity mode keeps it. */
+  set(modes: AlarmModes): Promise<void>;
 }
 /** The display's MIN / MAX values (XML: status/sensorN/value/min, max). */
 export interface DisplayMinMaxFeature {
@@ -109,12 +119,14 @@ export interface LowBatteryFeature {
 }
 
 /**
- * The logger's own countdown to its next measurement (Modbus regs 36 / 37), so the Live page adds a
+ * The countdown to the logger's next measurement (Modbus regs 36 / 37; XML: from its clock), so the Live page adds a
  * chart point only for a new measurement. Web only (the CLI has no live chart): not in C#.
  */
 export interface MeasurementCountdownFeature {
   /** Seconds until the next measurement (while recording: the next saved sample); null when it cannot be told. */
   secondsToNext(recording: boolean, intervalSeconds: number): Promise<number | null>;
+  /** It measures at the same rate while recording (XML); else only when it saves a sample (Modbus). */
+  readonly steady?: boolean;
 }
 
 /** The optional features of a device; null = this logger cannot do it. */
@@ -125,6 +137,7 @@ export interface LoggerFeatures {
   readonly partialDownload: PartialDownloadFeature | null;
   readonly captureEstimate: CaptureEstimateFeature | null;
   readonly offsetCalibration: OffsetCalibrationFeature | null;
+  readonly alarmMode: AlarmModeFeature | null;
   readonly displayMinMax: DisplayMinMaxFeature | null;
   readonly erase: EraseFeature | null;
   readonly lowBattery: LowBatteryFeature | null;
@@ -140,6 +153,7 @@ export const FeatureNames = [
   'partialDownload',
   'captureEstimate',
   'offsetCalibration',
+  'alarmMode',
   'displayMinMax',
   'erase',
   'lowBattery',

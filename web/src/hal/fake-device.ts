@@ -377,6 +377,7 @@ export class FakeLoggerDevice implements CommonLoggerDevice {
     estimate: (config, storedSamples) => this.estimateCapture(config, storedSamples),
   };
   readonly offsetCalibration: OffsetCalibrationFeature | null;
+  readonly alarmMode = null;
   readonly displayMinMax: DisplayMinMaxFeature | null;
   readonly erase: EraseFeature | null;
   readonly lowBattery: LowBatteryFeature | null;

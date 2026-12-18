@@ -7,7 +7,8 @@ namespace TermioLog.Hal.Tests;
 
 /// <summary>
 /// The XML-line device against the byte-level mock in live mode (its tree follows the changes and
-/// commands), serving the synthetic files of testdata/xml-synthetic/. Not checked on hardware.
+/// commands), serving the synthetic files of testdata/xml-synthetic/. The real unit's files:
+/// <see cref="XmlTermioplusTests"/>.
 /// Mirrored in web/test/xml-device.test.ts.
 /// </summary>
 public class XmlLoggerDeviceTests
@@ -46,7 +47,7 @@ public class XmlLoggerDeviceTests
         Assert.True(device.IsConnected);
         Assert.Equal("Fridge 2", device.Info.Name);
         Assert.Equal("000123456789", device.Info.SerialNumber);
-        Assert.Equal("1:42", device.Info.HardwareRevision);
+        Assert.Equal("1.42", device.Info.HardwareRevision); // as the logger writes it
         Assert.False(device.Info.HasHumidity);
 
         var p = device.Profile;
@@ -54,9 +55,9 @@ public class XmlLoggerDeviceTests
         Assert.Equal(Channels.Temperature, p.Channels);
         Assert.Equal(0.01f, p.TemperatureResolution, 6);     // converter precision 2
         Assert.Equal(TimeSpan.FromSeconds(1), p.MinInterval); // logduration's min prop
-        Assert.Equal(TimeSpan.FromHours(24), p.MaxInterval);  // no max prop: the default
+        Assert.Equal(TimeSpan.FromDays(30), p.MaxInterval);   // no max prop: the default
         Assert.Equal(new ValueRange(-50f, 300f), p.TemperatureThresholds); // the alarm's min / max props
-        Assert.Equal(32000, p.MaxSamples);                    // reccnt 7 + free_records 31993
+        Assert.Equal(32000, p.MaxSamples);                    // reccnt records of one sample
         Assert.Equal(BatteryKind.LowFlag, p.Battery);
         Assert.True(p.MultipleRecordings);
     }
@@ -245,10 +246,11 @@ public class XmlLoggerDeviceTests
     {
         var (device, _) = await Connected();
         Assert.Null(device.StartMode);
-        Assert.Null(device.MemoryFull);
+        Assert.NotNull(device.MemoryFull); // config/logger/logmode
+        Assert.NotNull(device.AlarmMode);
         Assert.Null(device.PartialDownload);
         Assert.Null(device.OffsetCalibration);
-        Assert.NotNull(device.Erase); // as LogSoft; the owner chose it before the hardware check (2026-12-17)
+        Assert.NotNull(device.Erase); // as LogSoft, checked on a TERMIOPLUS
         Assert.NotNull(device.Triggers);
         Assert.NotNull(device.DisplayMinMax);
         Assert.NotNull(device.LowBattery);

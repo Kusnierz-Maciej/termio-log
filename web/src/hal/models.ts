@@ -148,6 +148,25 @@ export interface DeviceInfo {
   activationDate: Date | null;
   isActivated: boolean;
   hasHumidity: boolean;
+  /** The model's name where the logger gives one (XML: TPlogA1). */
+  modelName?: string | null;
+  /** The firmware version as the logger writes it (XML: 1.4.2). */
+  firmwareText?: string | null;
+}
+
+/** When a channel's thresholds raise an alarm (XML config/sensorN/alarm/mode); the values are the logger's. */
+export enum AlarmMode {
+  /** Never: the thresholds do nothing. */
+  Off = 0,
+  Always = 1,
+  /** Only while recording. */
+  Recording = 2,
+}
+
+/** Each channel's alarm mode. Humidity is null on temperature-only loggers. */
+export interface AlarmModes {
+  temperature: AlarmMode;
+  humidity: AlarmMode | null;
 }
 
 /** Which of Termoprodukt's two protocols a logger speaks (docs/hal-split.md). */
@@ -172,7 +191,8 @@ export interface DeviceProfile {
   channels: Channels;
   /** Smallest step the logger sends: °C and %RH. */
   resolution: { temperature: number; humidity: number | null };
-  interval: { minSeconds: number; maxSeconds: number };
+  /** stepSeconds: intervals are whole multiples of it (the XML TERMIOPLUS: 15 s); 1 when left out. */
+  interval: { minSeconds: number; maxSeconds: number; stepSeconds?: number };
   thresholds: { temperature: ValueRange; humidity: ValueRange | null };
   nameMaxBytes: number;
   /** A level 0–100 % (Modbus) or only a low flag (XML). */
@@ -181,6 +201,11 @@ export interface DeviceProfile {
   liveRefreshSeconds: number;
   /** How many samples the memory holds. */
   maxSamples: number;
+  /**
+   * The memory is counted in records of this many samples (XML); 1 when left out (Modbus). Above 1
+   * the stored count is an upper bound: a recording's last record may not be full.
+   */
+  samplesPerRecord?: number;
   /**
    * The memory keeps several recordings, each with its own start and interval, and a start adds one
    * (XML). False: it keeps one, a start replaces it, and its times come from the current settings

@@ -73,7 +73,7 @@ public sealed class XmlMockTransport : IByteTransport
     /// </summary>
     public List<XmlRecording>? Recordings { get; set; }
 
-    /// <summary>Samples the memory holds (reccnt + free_records); from the tree at the first <see cref="AdvanceTo"/> when null.</summary>
+    /// <summary>Samples the memory holds (reccnt records); from the tree at the first <see cref="AdvanceTo"/> when null.</summary>
     public int? Capacity { get; set; }
 
     /// <summary>The logger's time as of the last <see cref="AdvanceTo"/>; null before.</summary>
@@ -98,6 +98,9 @@ public sealed class XmlMockTransport : IByteTransport
 
     /// <summary>When receiving, answer NAK to this block (1-based) the first time.</summary>
     public int NakBlock { get; set; }
+
+    /// <summary>Cancel this many file transfers at their first block (CAN), as the logger does over its timing.</summary>
+    public int CancelTransfers { get; set; }
 
     /// <summary>When receiving, cancel (CAN) instead of taking the first block: the logger rejects the change.</summary>
     public bool RejectChange { get; set; }
@@ -138,6 +141,9 @@ public sealed class XmlMockTransport : IByteTransport
         foreach (byte b in frame) Take(b);
     }
 
+    /// <summary>What the logger sends when it gives a transfer up: 4 × CAN, 4 × backspace.</summary>
+    private static readonly byte[] CancelBytes = [0x18, 0x18, 0x18, 0x18, 0x08, 0x08, 0x08, 0x08];
+
     private void Reply(params byte[] bytes)
     {
         foreach (byte b in bytes) _toHost.Enqueue(b);
@@ -149,7 +155,14 @@ public sealed class XmlMockTransport : IByteTransport
         {
             case State.Idle: TakeCommand((char)b); break;
             case State.WaitStart:
-                if (b == XmodemCommandClient.CrcStart) SendBlock();
+                if (b != XmodemCommandClient.CrcStart) break;
+                if (CancelTransfers > 0)
+                {
+                    CancelTransfers--;
+                    Reply(CancelBytes);
+                    _state = State.Idle;
+                }
+                else SendBlock();
                 break;
             case State.Sending: TakeSendReply(b); break;
             case State.WaitEotAck:
@@ -211,7 +224,7 @@ public sealed class XmlMockTransport : IByteTransport
                 _state = State.WaitConfirm;
                 break;
             case 'X' or 'x':
-                Reply((byte)'O');
+                if (c == 'x') Reply((byte)'O'); // X comes at once, without it (firmware 1.4.2, which has no x)
                 Reply(Encoding.UTF8.GetBytes(c == 'X' ? ErrorsText : StatusText));
                 break;
             default:
@@ -299,7 +312,7 @@ public sealed class XmlMockTransport : IByteTransport
         if (RejectChange)
         {
             RejectChange = false;
-            Reply(XmodemCommandClient.Can);
+            Reply(CancelBytes);
             _state = State.Idle;
             return;
         }
@@ -363,7 +376,7 @@ public sealed class XmlMockTransport : IByteTransport
     /// <summary>
     /// The logger's time moves to <paramref name="time"/> (live): status/device/time, the live values
     /// and their MIN / MAX from <see cref="Measure"/>, and, while recording, the samples due by then
-    /// (sample n at start + interval × (n − 1)), reccnt and free_records. A full memory stops the
+    /// (sample n at start + interval × (n − 1)), and free_records. A full memory stops the
     /// recording (<c>EOM</c>).
     /// </summary>
     public void AdvanceTo(DateTime time)
@@ -389,7 +402,7 @@ public sealed class XmlMockTransport : IByteTransport
         }
         if (Recordings is { } recordings)
         {
-            Capacity ??= (tree.Int("devinfo/logger/reccnt") ?? 0) + (tree.Int("status/logger/free_records") ?? 0);
+            Capacity ??= (tree.Int("devinfo/logger/reccnt") ?? 0) * PerRecord(tree);
             int before = Stored();
             if (Recording && recordings.Count > 0 && Measure is { } m)
             {
@@ -410,8 +423,7 @@ public sealed class XmlMockTransport : IByteTransport
                     values.Add(("status/logger/state", 0));
                 }
             }
-            values.Add(("devinfo/logger/reccnt", Stored()));
-            values.Add(("status/logger/free_records", Capacity.Value - Stored()));
+            values.AddRange(RecordCounts(tree));
             if (Stored() != before || !Files.ContainsKey('f')) Files['f'] = DataFile.Xml(recordings);
         }
         SetValues(values);
@@ -423,8 +435,19 @@ public sealed class XmlMockTransport : IByteTransport
         Erased.Add(command);
         Recordings?.Clear();
         Files['f'] = DataFile.Xml(Recordings ?? []);
-        if (Live && Recordings is not null && Capacity is { } capacity)
-            SetValues([("devinfo/logger/reccnt", 0), ("status/logger/free_records", capacity)]);
+        if (Live && Recordings is not null && Capacity is not null) SetValues(RecordCounts(Tree));
+    }
+
+    private static int PerRecord(InfoTree tree) =>
+        Math.Max(1, (tree.Int("devinfo/logger/recsize") ?? 1) / (tree["status/sensor1/value/aktual"] is null ? 1 : 2));
+
+    /// <summary>reccnt: the memory's records, fixed; free_records: less those used, each recording in records of its own.</summary>
+    private IEnumerable<(string, object)> RecordCounts(InfoTree tree)
+    {
+        int per = PerRecord(tree);
+        int all = Capacity!.Value / per;
+        int used = Recordings!.Sum(r => (r.SampleCount + per - 1) / per);
+        return [("devinfo/logger/reccnt", all), ("status/logger/free_records", Math.Max(0, all - used))];
     }
 
     /// <summary>Samples in every recording.</summary>

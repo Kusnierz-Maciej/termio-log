@@ -20,6 +20,8 @@ export function splitInterval(total: number): IntervalParts {
 export interface IntervalLimits {
   minSeconds: number;
   maxSeconds: number;
+  /** Whole multiples of this only; 1 when left out. */
+  stepSeconds?: number;
 }
 const ModbusIntervalLimits: IntervalLimits = { minSeconds: 1, maxSeconds: MaxIntervalSeconds };
 
@@ -28,7 +30,7 @@ export function joinInterval(parts: readonly string[], limits: IntervalLimits = 
   const [d, h, m, sec] = parts.map((p) => (String(p).trim() === '' ? 0 : Number(p)));
   if ([d, h, m, sec].some((v) => !Number.isInteger(v) || v < 0) || h > 23 || m > 59 || sec > 59) return null;
   const total = d * 86400 + h * 3600 + m * 60 + sec;
-  return total > 0 && total >= limits.minSeconds && total <= limits.maxSeconds ? total : null;
+  return total > 0 && total >= limits.minSeconds && total <= limits.maxSeconds && total % (limits.stepSeconds ?? 1) === 0 ? total : null;
 }
 
 /** The start time to show: the scheduled one, or tomorrow 08:00 as a starting point. */

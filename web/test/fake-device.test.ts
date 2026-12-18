@@ -73,7 +73,7 @@ describe('fake device: shapes', () => {
     expect(await d.readClock()).toEqual(T0);
 
     await expect(d.setName('x'.repeat(33))).rejects.toThrow(RangeError);
-    await expect(d.setInterval(2 * 86400)).rejects.toThrow(RangeError);
+    await expect(d.setInterval(31 * 86400)).rejects.toThrow(RangeError);
     await expect(d.setThresholds({ tempMin: -200, tempMax: 8, humMin: null, humMax: null })).rejects.toThrow(RangeError);
   });
 

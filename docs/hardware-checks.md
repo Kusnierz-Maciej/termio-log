@@ -102,11 +102,33 @@ Then writes (dump first, restore after):
 
 ## 3. XML line (Phase 3, Termio-2 and the new TERMIOPLUS)
 
+**TERMIOPLUS 1301126, 2026-12-18 (macOS, CLI and scripts over the C# HAL): the protocol works.** What
+was seen is in `xml-protocol.md`, "Seen on a TERMIOPLUS"; the files are in
+`testdata/xml-termioplus-1301126/`. Done there, so the items below are open **only for the Termio-2
+and where marked**: USB ID and UART, dump, all parsers, command layer, retries, clock / name / interval /
+thresholds / `logmode` / alarm mode with read-back, `R` / `S` / `A`, clock start, `f` with two
+recordings, refusals while recording, erase. Settings restored afterwards (the clock was set; the
+stored start time stays 2026-12-18 14:46:48, its trigger off).
+
+Still open on the TERMIOPLUS:
+
+- [x] **Web app in Chrome** (macOS, 2026-12-18): the picker shows it as "FT260"; every page reads it;
+      Start now, Live (a point 1 s after each :00 / :15 / :30 / :45, also while recording), Stop,
+      download with both channels, Erase; a page reload reconnects by itself.
+- [ ] Web: Service dump and alarm mode / memory full written from the page; unplug and replug reconnects.
+- [ ] Windows: CLI and Chrome.
+- [ ] Full memory: Single run stops (`EOM`, state 7?), and what Circular does to the recordings and
+      their start times. At 15 s the memory takes 2.8 days.
+- [ ] The button (start, stop), power-on trigger, clock stop, whether LogSoft's `devon = f` before `S`
+      is needed; `B` with the low-battery flag set.
+- [ ] What the display shows for the latched alarms and after `A`.
+- [ ] Cross-check of a setting in LogSoft.
+
 The read-only session is in `roadmap.md`, Phase 3, under the safety rules of `xml-protocol.md`
 § 7. Never send `D`, `e`, `v`, `F`, `U`, `?`, `r`. Assumptions made by code written before that
 session (add one line per assumption as Phase 2 goes on):
 
-- [ ] **Erase (delete data), first thing after the read-only dumps** (the owner's wish,
+- [x] **Erase (delete data), first thing after the read-only dumps** (the owner's wish,
       2026-12-17). The vendor's LogSoft has it ("Kasuj" in the files panel, `MainForm`):
       refused while `status/logger/state` is `Running`; asks first; firmware below 1.42 (from
       `devinfo/device/fwver`, compared without the dot) gets `D` (host ACKs), 1.42 and up gets

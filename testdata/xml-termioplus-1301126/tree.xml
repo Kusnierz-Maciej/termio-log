@@ -1,0 +1,104 @@
+<tploggerdata>
+<node name="devinfo">
+<node name="device">
+<node name="service">
+<var name="bodlvl" type="enum"><prop name="locked">t</prop><i name="Disabled" value="0"/><i name="1.8V" value="1"/><i name="2.7V" value="2"/><i name="4.3V" value="3"/>1</var>
+</node>
+<var name="model" type="string"><prop name="locked">t</prop>TPlogA1</var>
+<var name="sn" type="string"><prop name="locked">t</prop>1301126</var>
+<var name="fwver" type="string"><prop name="locked">t</prop>1.4.2</var>
+<var name="fwrev" type="string"><prop name="locked">t</prop>610</var>
+<var name="proddate" type="date"><prop name="locked">t</prop><year>2106</year><month>2</month><day>6</day></var>
+<var name="sensorcnt" type="integer"><prop name="locked">t</prop>2</var>
+</node>
+<node name="logger"><prop name="locked">t</prop>
+<var name="memsize" type="integer">131072</var>
+<var name="reccnt" type="integer">127</var>
+<var name="recsize" type="integer">252</var>
+<var name="logtype" type="string">Sequantial Record File System</var>
+</node>
+<node name="sensor0">
+<var name="type" type="string"><prop name="locked">t</prop>TEMPERATURE</var>
+<var name="valtype" type="inttype"><prop name="locked">t</prop>u16</var>
+</node>
+<node name="sensor1">
+<var name="type" type="string"><prop name="locked">t</prop>HUMIDITY</var>
+<var name="valtype" type="inttype"><prop name="locked">t</prop>u16</var>
+</node>
+</node>
+<node name="config">
+<node name="lcd">
+<var name="contrast" type="integer"><prop name="min">0</prop><prop name="max">15</prop>14</var>
+</node>
+<node name="device">
+<var name="name" type="string"><prop name="max">31</prop>Set your device name</var>
+<var name="always_on" type="boolean">f</var>
+<var name="led_mode" type="enum"><i name="Always OFF" value="0"/><i name="Blink on any alarm threshold" value="1"/>0</var>
+</node>
+<node name="logger">
+<node name="start_triggers">
+<var name="devon" type="boolean">f</var>
+<var name="rtc" type="boolean">f</var>
+<var name="btn" type="boolean">t</var>
+</node>
+<node name="stop_triggers">
+<var name="rtc" type="boolean">f</var>
+<var name="btn" type="boolean">t</var>
+</node>
+<var name="start_time" type="datetime"><prop name="locked">f</prop><year>2012</year><month>5</month><day>13</day><hour>12</hour><min>0</min><sec>0</sec></var>
+<var name="stop_time" type="datetime"><prop name="locked">f</prop><year>2012</year><month>5</month><day>13</day><hour>12</hour><min>0</min><sec>0</sec></var>
+<var name="logduration" type="timeduration"><prop name="locked">f</prop><prop name="step"><days>0</days><hours>0</hours><mins>0</mins><secs>15</secs><msecs>0</msecs></prop><days>0</days><hours>0</hours><mins>0</mins><secs>15</secs><msecs>0</msecs></var>
+<var name="logmode" type="enum"><prop name="locked">f</prop><i name="Single run" value="0"/><i name="Circular" value="1"/>1</var>
+</node>
+<node name="sensor0"><prop name="locked">f</prop>
+<node name="alarm">
+<var name="min" type="convertable"><prop name="min">-40000</prop><prop name="max">125000</prop>-40000</var>
+<var name="max" type="convertable"><prop name="min">-40000</prop><prop name="max">125000</prop>125000</var>
+<var name="mode" type="enum"><i name="Inactive" value="0"/><i name="Always active" value="1"/><i name="Active when logging" value="2"/>0</var>
+</node>
+</node>
+<node name="sensor1"><prop name="locked">f</prop>
+<node name="alarm">
+<var name="min" type="convertable"><prop name="min">0</prop><prop name="max">100000</prop>0</var>
+<var name="max" type="convertable"><prop name="min">0</prop><prop name="max">100000</prop>100000</var>
+<var name="mode" type="enum"><i name="Inactive" value="0"/><i name="Always active" value="1"/><i name="Active when logging" value="2"/>0</var>
+</node>
+</node>
+</node>
+<node name="status">
+<node name="device">
+<node name="alarm">
+<var name="lobatt_detected" type="boolean"><prop name="locked">t</prop>f</var>
+</node>
+<var name="time" type="datetime"><prop name="locked">f</prop><year>2012</year><month>2</month><day>2</day><hour>19</hour><min>31</min><sec>20</sec></var>
+</node>
+<node name="logger"><prop name="locked">t</prop>
+<var name="state" type="enum"><i name="Stopped" value="0"/><i name="Waiting event" value="1"/><i name="Running" value="2"/><i name="Uninitialized" value="3"/><i name="Mounting" value="4"/><i name="Formating" value="5"/><i name="Deleting" value="6"/><i name="Problem: Full" value="7"/><i name="Error" value="8"/>1</var>
+<var name="free_records" type="integer">127</var>
+</node>
+<node name="sensor0"><prop name="locked">t</prop>
+<node name="value">
+<var name="aktual" type="convertable">22997</var>
+<var name="hold" type="convertable">22420</var>
+<var name="min" type="convertable">22420</var>
+<var name="max" type="convertable">22997</var>
+</node>
+<node name="alarm">
+<var name="min" type="boolean">f</var>
+<var name="max" type="boolean">f</var>
+</node>
+</node>
+<node name="sensor1"><prop name="locked">t</prop>
+<node name="value">
+<var name="aktual" type="convertable">55613</var>
+<var name="hold" type="convertable">59824</var>
+<var name="min" type="convertable">51937</var>
+<var name="max" type="convertable">59827</var>
+</node>
+<node name="alarm">
+<var name="min" type="boolean">f</var>
+<var name="max" type="boolean">f</var>
+</node>
+</node>
+</node>
+</tploggerdata>

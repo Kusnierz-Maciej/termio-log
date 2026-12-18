@@ -51,6 +51,8 @@ let countdown: CountdownState | null = null;
 const rateMs = shallowRef(1000);
 /** The logger counts down to its measurements (Modbus); without, the page reads at a chosen rate. */
 const hasCountdown = shallowRef(true);
+/** It measures at the same rate while recording. */
+const steady = shallowRef(false);
 /** When this page last read the logger (Date.now() ms); 0: read at the next tick. */
 let readAt = 0;
 /** Read this long after the time the countdown gives (ms), and again each RetryMs until it has measured. */
@@ -259,9 +261,11 @@ async function load() {
     hasHum: d.info.hasHumidity,
     rate: d.profile.liveRefreshSeconds,
     countdown: d.measurementCountdown !== null,
+    steady: d.measurementCountdown?.steady ?? false,
   }));
   rateMs.value = r.rate * 1000;
   hasCountdown.value = r.countdown;
+  steady.value = r.steady;
   thresholds.value = r.thresholds;
   shell.thresholds.value = r.thresholds;
   intervalSeconds = r.config.intervalSeconds;
@@ -370,7 +374,8 @@ const seenText = (s: Seen, f: (v: number) => string) => (s.min === null ? ['–'
       <Panel title="Reading" help-title="How the reading updates" class="h-100">
         <template #help>
           <ul class="ps-3 mb-0">
-            <template v-if="hasCountdown">
+            <li v-if="steady">The logger measures every {{ formatSeconds(rateMs) }}, recording or not.</li>
+            <template v-else-if="hasCountdown">
               <li><strong>Not recording:</strong> the logger measures every 30 s.</li>
               <li><strong>Recording:</strong> it measures only when it saves a sample, once per interval.</li>
             </template>

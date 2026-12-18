@@ -31,7 +31,7 @@ import RecordingStatus from '../components/RecordingStatus.vue';
 import { useLoggerActions } from '../composables/actions';
 import { usePage } from '../composables/page';
 import { useSession } from '../composables/session';
-import { plural } from '../format';
+import { storedText } from '../format';
 import { type LoggingConfig, MemoryFullPolicy, StartMode, type TriggerSetting } from '../hal/models';
 import { MaxIntervalSeconds } from '../hal/codec';
 import { readLoggingConfig } from '../hal/settings';
@@ -106,6 +106,8 @@ function setPart(i: number, v: string | number | null | undefined) {
   interval.value = next;
 }
 
+/** Those the logger takes (its shortest interval and step). */
+const allowedPresets = computed(() => presets.filter((p) => p.value === '' || joinInterval(splitInterval(Number(p.value)), limits.value) !== null));
 /** The "Common…" list fills in the fields, then shows "Common…" again. */
 const preset = shallowRef('');
 // After rendering (flush: 'post'): reset before it, and Vue would see no change to show.
@@ -225,7 +227,7 @@ const since = computed(() => {
   <Panel title="Recording">
     <InfoList class="mb-3">
       <InfoItem label="Recording"><RecordingStatus v-if="status" :recording="status.isLogging" :detail="since" /><template v-else>–</template></InfoItem>
-      <InfoItem label="Stored">{{ plural(stored, 'sample') }} of {{ maxSamples.toLocaleString('en') }}</InfoItem>
+      <InfoItem label="Stored">{{ storedText(stored, profile) }} of {{ maxSamples.toLocaleString('en') }}</InfoItem>
     </InfoList>
 
     <div v-if="features?.startMode" class="mb-3">
@@ -295,7 +297,7 @@ const since = computed(() => {
           </div>
           <div v-if="untilTriggerStop" class="small mt-1">({{ untilTriggerStop }})</div>
         </div>
-        <BFormText>Several can be ticked. Start now and Stop work whatever is ticked; a full memory also stops. Times are the logger's clock, written when you press Apply.</BFormText>
+        <BFormText>Several can be ticked. Start now and Stop work whatever is ticked{{ memoryFull === MemoryFullPolicy.Stop ? '; a full memory also stops' : '' }}. Times are the logger's clock, written when you press Apply.</BFormText>
       </div>
     </template>
 
@@ -315,7 +317,7 @@ const since = computed(() => {
             @update:model-value="setPart(i, $event)"
           />
         </BInputGroup>
-        <BFormSelect v-model="preset" :options="presets" class="w-auto" aria-label="Common intervals" :disabled="locked" />
+        <BFormSelect v-model="preset" :options="allowedPresets" class="w-auto" aria-label="Common intervals" :disabled="locked" />
       </div>
     </div>
 
@@ -330,7 +332,7 @@ const since = computed(() => {
       </ul>
       <template v-else
         >Interval: give at least {{ limits.minSeconds === 1 ? 'one second' : formatTimeSpan(limits.minSeconds) }}, at most
-        {{ formatDuration(limits.maxSeconds) }} (hours up to 23, minutes and seconds up to 59).</template
+        {{ formatDuration(limits.maxSeconds) }}{{ (limits.stepSeconds ?? 1) > 1 ? `, in steps of ${limits.stepSeconds} s` : '' }} (hours up to 23, minutes and seconds up to 59).</template
       >
     </BAlert>
     <BFormText v-if="loaded" class="d-block mb-3" :text-variant="loaded.isLogging ? 'warning' : undefined">

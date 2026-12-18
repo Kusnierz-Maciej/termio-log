@@ -17,7 +17,7 @@ internal static class CapacityCommand
             Ui.KeyValues(
                 ("Interval", Ui.V(est.Interval)),
                 ("Max samples", Ui.V(est.MaxSamples)),
-                ("Stored", Ui.V(est.StoredSamples)),
+                ("Stored", device.Profile.StoredText(est.StoredSamples)),
                 ("Remaining", Ui.V(est.RemainingSamples)),
                 ("Full duration", Ui.V(est.FullDuration)),
                 est.IsContinuous

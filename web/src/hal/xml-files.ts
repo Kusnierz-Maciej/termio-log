@@ -1,7 +1,8 @@
 // The XML line's files (docs/xml-protocol.md § 4), read as LogSoft reads them. Mirrors
 // TermioLog.Hal/Xml/XmlFiles.cs: the configuration (c, <tploggerconf>), the info tree (a whole,
 // d changing values, <tploggerdata>), the recorded data (f, <files>) and the errors (X,
-// <errors>). Uses the browser's DOMParser. Nothing here is from a real logger yet.
+// <errors>). Uses the browser's DOMParser. Checked on a TERMIOPLUS's files
+// (testdata/xml-termioplus-1301126).
 
 import type { Channels, Recording, RecordingEvent, Sample } from './models';
 import { naive } from './time';
@@ -465,6 +466,7 @@ export function parseErrors(xml: string): XmlModuleError[] {
   return children(root(xml, 'errors'), 'module').map((m) => ({
     module: m.getAttribute('name') ?? '',
     type: m.getAttribute('type') ?? '',
-    value: m.textContent?.trim() ?? '',
+    // The error's name (err, e.g. ERR_VARLOCKED), without its line and column; else the module's text.
+    value: (children(m, 'err')[0] ?? m).textContent?.trim() ?? '',
   }));
 }
