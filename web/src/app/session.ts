@@ -197,7 +197,7 @@ export class Session extends EventTarget {
         throw new Error('This is a logger with USB port: this tool is for loggers with a docking station and would send it bytes it could take as commands.');
       if (targetLine !== 'xml' && line === 'xml') throw new Error('This is not a logger with USB port (FT260, 0403:6030).');
       if (other && other !== this.hid) {
-        const t = new WebHidTransport(other);
+        const t = targetLine === 'xml' ? new WebFt260Transport(other) : new WebHidTransport(other);
         await t.open();
         try {
           return await op(t);

@@ -184,7 +184,7 @@ const activated = computed(() => {
     </div>
     <div class="col-12">
       <Panel title="Settings backup">
-        <p class="mb-2">Saves every setting and the raw configuration registers to a JSON file, so you have a record before changing anything.</p>
+        <p class="mb-2">Saves every setting{{ profile?.line === 'modbus' ? ' and the raw configuration registers' : '' }} to a JSON file, so you have a record before changing anything.</p>
         <BusyButton variant="outline-secondary" :action="backup"><i class="bi bi-filetype-json"></i> Save settings backup</BusyButton>
       </Panel>
     </div>

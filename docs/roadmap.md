@@ -170,7 +170,7 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 ## XML line and HAL split (plan, 2026-12-15)
 
 Second protocol (XML over XMODEM, FTDI FT260, `xml-protocol.md`) beside the Modbus one, behind
-one HAL (`hal-split.md`). Hardware on order: a Termio-2 (expected XML) and a current-production
+one HAL (`hal-split.md`). Hardware ordered 2026-12-15, both XML and checked 2026-12-18: a Termio-2 and a current-production
 TERMIOPLUS (protocol unknown). Each phase in C# (`src/TermioLog.Hal`, CLI) and TS (`web/src/hal`,
 web app) together, on its own branch.
 

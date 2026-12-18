@@ -100,7 +100,7 @@ async function dump() {
   <Panel title="Logger dump (with USB port)">
     <template #help>
       <ul class="ps-3 mb-0">
-        <li>For loggers with their own USB port (USB 0403:6030, XML protocol). One TERMIOPLUS has been tested: from any other model this file shows us what differs.</li>
+        <li>For loggers with their own USB port (USB 0403:6030, XML protocol). A TERMIOPLUS and a Termio-2 have been tested: from any other model this file shows us what differs.</li>
         <li>Sends only the commands that read: {{ DumpAllowed.join(' ') }}. Nothing on the logger changes.</li>
         <li>The file holds every reply as it came and as text: send it to us.</li>
         <li>In Demo it reads made-up sample files instead.</li>

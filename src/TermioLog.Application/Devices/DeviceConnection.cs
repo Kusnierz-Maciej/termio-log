@@ -34,14 +34,14 @@ public static class DeviceConnection
     /// </summary>
     public const ushort MockHumidityDeviceType = 0x0210;
 
-    public static async Task<ILoggerDevice> OpenAsync(DeviceSource source, string productName, CancellationToken ct)
+    public static async Task<ILoggerDevice> OpenAsync(DeviceSource source, string? productName, CancellationToken ct)
     {
         if (source == DeviceSource.MockXml)
             return await LoggerDeviceFactory.CreateXmlAsync(CreateXmlMock(DateTime.Now), ct: ct).ConfigureAwait(false);
         if (source == DeviceSource.Hardware && LoggerUsb.Detect(productName) == LoggerLine.Xml)
             return await LoggerDeviceFactory.CreateXmlAsync(new Ft260Transport(), ct: ct).ConfigureAwait(false);
         IByteTransport transport = CreateTransport(source);
-        return await LoggerDeviceFactory.CreateAsync(transport, productName, ct).ConfigureAwait(false);
+        return await LoggerDeviceFactory.CreateAsync(transport, productName ?? LoggerUsb.ModbusProductName, ct).ConfigureAwait(false);
     }
 
     /// <summary>The raw transport, unopened: a seeded mock (Modbus or, for MockXml, XML) or the real Modbus HID device (never an FT260).</summary>

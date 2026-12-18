@@ -23,6 +23,7 @@ What the unit changed in the code (C# and TS):
 - Live counts down to the next measurement from the logger's clock; the web device reuses a `d` for
   0.4 s, since one takes 0.45 s.
 - A lock read during a recording no longer outlives it.
+- CLI with both kinds plugged in: `--device Logger` or `--device FT260` chooses (`LoggerUsb.Choose`).
 - From the Termio-2: converters as props; **decimals from the profile** (`TemperatureDecimals`, 1 or 2),
   in the readings, the Data page, the CSV and the thresholds; a file keeps the decimals it was saved with.
 
@@ -30,7 +31,8 @@ What the unit changed in the code (C# and TS):
 1. The rest of `hardware-checks.md` § 3, "Still open".
 2. Termio-2 (131226): done (CLI, web, buttons, flash), except a full memory.
 3. TERMIOPLUS (Modbus, humidity) regression checks, § 1 / § 2, when it is on the desk.
-4. Release docs (README, `devices.md`) and a release.
+4. Release (v0.14.0 proposed): branch reviewed, README and docs updated, TERMIO 15 rechecked on it.
+   Then the full-memory test on the TERMIOPLUS (about 3 days at 15 s).
 
 Dev Chrome over CDP (used today for the web checks; the scratchpad may be gone): launch Chrome
 with `--remote-debugging-port=9333 --user-data-dir=<scratch>/chrome-profile`, drive the

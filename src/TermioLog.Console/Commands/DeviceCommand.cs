@@ -32,8 +32,8 @@ internal static class DeviceCommand
         : parse.GetValue(MockOption) ? DeviceSource.Mock
         : DeviceSource.Hardware;
 
-    public static readonly Option<string> DeviceOption =
-        new("--device") { Description = "HID product name of the logger.", DefaultValueFactory = _ => "Logger", Recursive = true };
+    public static readonly Option<string?> DeviceOption =
+        new("--device") { Description = "Which logger, when both kinds are connected: Logger (docking station) or FT260 (USB port).", Recursive = true };
 
     /// <summary>
     /// An optional feature the command needs (docs/hal-split.md): refused with
@@ -45,7 +45,7 @@ internal static class DeviceCommand
     /// <summary>Open the device, run <paramref name="body"/>, dispose; maps errors to exit codes.</summary>
     public static async Task<int> Run(ParseResult parse, CancellationToken ct, Func<ILoggerDevice, Task> body)
     {
-        string product = parse.GetValue(DeviceOption)!;
+        string? product = parse.GetValue(DeviceOption);
         try
         {
             await using var device = await DeviceConnection.OpenAsync(Source(parse), product, ct);

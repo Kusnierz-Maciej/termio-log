@@ -35,7 +35,8 @@ internal static class TestCommand
             return 1;
         }
 
-        string product = parse.GetValue(DeviceCommand.DeviceOption)!;
+        string? asked = parse.GetValue(DeviceCommand.DeviceOption);
+        string product = asked ?? LoggerUsb.ModbusProductName;
         var source = DeviceCommand.Source(parse);
         bool mock = source != DeviceSource.Hardware;
         LoggerLine? line;
@@ -43,7 +44,7 @@ internal static class TestCommand
         {
             line = source switch
             {
-                DeviceSource.Hardware => LoggerUsb.Detect(product),
+                DeviceSource.Hardware => LoggerUsb.Detect(asked),
                 DeviceSource.MockXml => LoggerLine.Xml,
                 _ => LoggerLine.Modbus,
             };

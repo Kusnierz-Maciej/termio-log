@@ -28,7 +28,8 @@ USB port also work plugged straight into the Mac.
 - **with docking station**: `7878:7000`, Modbus protocol (tested: TERMIO 15, TERMIOPLUS);
 - **with USB port**: `0403:6030` (FT260), XML protocol (tested: TERMIOPLUS, Termio-2).
 
-With both kinds plugged in, they refuse: unplug one.
+With both kinds plugged in, choose one: `--device Logger` (docking station) or `--device FT260`
+(USB port).
 
 ### macOS: "Apple could not verify…"
 
@@ -68,7 +69,8 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 | `download --out <file.csv>` | Download all stored samples to CSV (layout: see [CSV files](#csv-files)) |
 | `erase [--yes]` | Loggers that can: erase every recording stored (asks first; not while recording) |
 
-Global options: `--device <name>` sets the HID product name (default `Logger`),
+Global options: `--device Logger` (docking station) or `--device FT260` (USB port)
+chooses the logger when both kinds are connected (a single one is found by itself),
 `--mock` uses a simulated temperature-only device, so you can try the tool without a logger, and
 `--mock-humidity` a simulated temperature + humidity one (TERMIOPLUS), and `--mock-xml` a
 simulated logger with USB port: the XML device over an in-memory XML logger on made-up files

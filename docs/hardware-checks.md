@@ -16,6 +16,12 @@ unchanged. Units: TERMIO 15 `000033651903` (`0x0310`, temperature) and TERMIOPLU
 (`0x0210`, humidity). The ticks below are for the TERMIO 15 (2026-12-17); the TERMIOPLUS
 (humidity columns, humidity thresholds) is still to do.
 
+**Recheck before v0.14.0, TERMIO 15, 2026-12-18 (macOS, dock; trimmed release build and web production
+build, a Termio-2 plugged in too):** CLI reads as v0.13.1 and the CSV of 326 samples byte-identical;
+name, interval, thresholds, memory full, clock, start / stop, thresholds refused while recording.
+Web: every page, thresholds, interval and replace warnings, a recording at 10 s, download, CSV in
+tenths, link test 10/10. Settings restored.
+
 Read-only first:
 
 - [x] CLI `info`, `live`, `live --watch` (no display MIN / MAX lines), `interval get`,
