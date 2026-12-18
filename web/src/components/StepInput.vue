@@ -12,7 +12,7 @@ const value = defineModel<string>({ required: true });
 
 <template>
   <BInputGroup class="flex-nowrap">
-    <BButton variant="outline-secondary" :disabled="disabled" aria-label="0.1 lower" @click="value = stepField(value, -1, { min, max }, decimals)"
+    <BButton variant="outline-secondary" class="px-2" :disabled="disabled" aria-label="0.1 lower" @click="value = stepField(value, -1, { min, max }, decimals)"
       ><i class="bi bi-dash-lg"></i
     ></BButton>
     <BFormInput
@@ -20,13 +20,13 @@ const value = defineModel<string>({ required: true });
       :model-value="value"
       inputmode="decimal"
       autocomplete="off"
-      class="text-center font-monospace"
+      class="px-1 text-center font-monospace"
       :disabled="disabled"
       :formatter="(v: string) => tidyField(v, decimals)"
       lazy-formatter
       @update:model-value="value = String($event ?? '')"
     />
-    <BButton variant="outline-secondary" :disabled="disabled" aria-label="0.1 higher" @click="value = stepField(value, 1, { min, max }, decimals)"
+    <BButton variant="outline-secondary" class="px-2" :disabled="disabled" aria-label="0.1 higher" @click="value = stepField(value, 1, { min, max }, decimals)"
       ><i class="bi bi-plus-lg"></i
     ></BButton>
   </BInputGroup>

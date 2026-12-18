@@ -120,7 +120,7 @@ defineExpose({ dirty, revert });
     <template #help>
       <ul class="ps-3 mb-0">
         <li>The logger raises an alarm when a reading goes below min or above max.</li>
-        <li>Temperature {{ limits[0].min }} to {{ limits[0].max }} °C{{ hasHumidity ? `, humidity ${limits[2].min} to ${limits[2].max} %RH` : '' }}, in steps of 0.1.</li>
+        <li>Temperature {{ limits[0].min }} to {{ limits[0].max }} °C{{ hasHumidity ? `, humidity ${limits[2].min} to ${limits[2].max} %RH` : '' }}; − and + step by 0.1.</li>
         <li v-if="modes"><em>Off</em>: the thresholds are kept but raise no alarm.</li>
         <li><em>Apply</em> writes them to the logger.</li>
         <li>Locked while recording, as in the vendor app{{ flash === null ? '' : ' (Flash on alarm is not)' }}.</li>
@@ -128,7 +128,7 @@ defineExpose({ dirty, revert });
       </ul>
     </template>
     <div v-for="(row, r) in rows" :key="r" class="row g-3 align-items-end" :class="{ 'mt-0': r > 0 }">
-      <BFormGroup v-for="f in row" :key="f.id" class="col-6" :label-for="f.id">
+      <BFormGroup v-for="f in row" :key="f.id" class="col-12 col-sm-6 col-xl-12 col-xxl-6" :label-for="f.id">
         <template #label>{{ f.label }} <span class="text-body-secondary">{{ f.unit }}</span></template>
         <StepInput :id="f.id" :model-value="fields[f.i]" v-bind="limits[f.i]" :decimals="f.i < 2 ? decimals : 1" :disabled="locked" @update:model-value="setField(f.i, $event)" />
       </BFormGroup>

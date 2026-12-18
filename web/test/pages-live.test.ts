@@ -85,6 +85,23 @@ describe('Live', () => {
     expect(x.max! - x.min!).toBe(600_000);
   });
 
+  it('"Logged for" counts from the first reading, not from opening the page', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() - 3 * 3_600_000 });
+    try {
+      const router = createAppRouter(createMemoryHistory());
+      await router.push('/live');
+      wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body });
+      await router.isReady();
+      await flushPromises(); // the page is there, without a logger
+      vi.useRealTimers(); // 3 hours later
+      await useShell().demo('temp-hum');
+      // From 1 s on the page's own clock has ticked since the jump.
+      await vi.waitFor(() => expect(row(wrapper!, 'Logged for')).toMatch(/^([1-9]\d*) s$/), { timeout: 4000 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('thresholds: − / + step by 0.1, the page shows unsaved, Apply writes them', async () => {
     const { w } = await openLive();
     await w.findAll('[aria-label="0.1 higher"]')[1].trigger('click');

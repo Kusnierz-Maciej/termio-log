@@ -97,7 +97,8 @@ As the TERMIOPLUS above, except:
 - **Interval**: step 30 s; 45 s is refused by the app.
 - **Measuring**: every 30 s (:00, :30 of its clock), idle and while recording, **not 2 × per second**.
 - **Limits** of the alarms: −100 … 350 °C; as delivered at both ends, mode Inactive.
-- **`led_mode`**: it has no LED; on an alarm the **whole screen flashes**. Hence "Flash on alarm" in the app.
+- **`led_mode`**: it has no LED; on an alarm the **whole screen flashes**, about every 2 s, with ↑ on the display. Hence "Flash on alarm" in the app.
+- **Buttons**: START held 3 s starts (display: LOG), STOP held 3 s stops (WAIT).
 - **`devinfo/sensor0/valtype`** is `u16`; what it means is open (the data is int32).
 - **The socket is deep**: a plug with a short tip does not reach, and the computer then sees no device.
 

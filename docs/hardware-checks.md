@@ -113,7 +113,9 @@ stored start and stop times are from the clock test, 2026-12-18 15:55, their tri
 **Termio-2 131226, 2026-12-18 (CLI, hub): works.** Dump before any write, then name, interval (45 s refused),
 thresholds in hundredths, alarm mode, flash, memory full, a recording of 4 samples checked against the
 raw data, refusal while recording, erase. Settings restored, clock set to the computer's. Files:
-`testdata/xml-termio-2-131226/`. Open on it: the web app in Chrome, its buttons, a full memory.
+`testdata/xml-termio-2-131226/`. **Web (Chrome, hub):** connect, Live every 30 s,
+alarm limits, mode and flash, start, stop, two recordings downloaded, CSV in hundredths, erase. **Buttons:**
+a recording started and stopped by holding them (LOG, then WAIT). Open on it: a full memory.
 
 Still open on the TERMIOPLUS:
 

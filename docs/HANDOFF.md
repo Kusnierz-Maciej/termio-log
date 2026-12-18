@@ -28,7 +28,7 @@ What the unit changed in the code (C# and TS):
 
 **Next session, in order:**
 1. The rest of `hardware-checks.md` § 3, "Still open".
-2. Termio-2 (131226): the web app in Chrome and its buttons; the CLI works on it.
+2. Termio-2 (131226): done (CLI, web, buttons, flash), except a full memory.
 3. TERMIOPLUS (Modbus, humidity) regression checks, § 1 / § 2, when it is on the desk.
 4. Release docs (README, `devices.md`) and a release.
 
@@ -530,7 +530,7 @@ Known gaps to keep in mind:
 | TERMIO 15, serial `000033651903`, made 2019 | Modbus, type `0x0310`, rev 1:30 | Temperature only. External reader |
 | TERMIOPLUS, serial `000050052005`, made 2020 | Modbus, type `0x0210`, rev 1:30 | Temperature + humidity. External reader |
 | Reader alone | — | Transparent bridge: no reply without a logger; 2-byte HID feature report reads `00 00`, never written (`protocol.md`) |
-| **Termio-2** (ordered 2026-12-15) | expected XML | Shop: 0.01 °C, from 1 min, sampling every 30 s. The owner says the new one refreshes the live value **2 × per second**: to be tested |
+| **Termio-2** (ordered 2026-12-15) | XML ✅ | Shop: 0.01 °C, from 1 min, sampling every 30 s. **Ours (131226, seen 2026-12-18) is XML** and measures every 30 s, not 2 × per second |
 | **TERMIOPLUS, current production** (ordered 2026-12-15) | **unknown** | Its USB ID tells which protocol today's TERMIOPLUS uses: `7878:7000` Modbus, `0403:6030` XML |
 
 On Apple Silicon, connect through a USB hub or dock (`protocol.md`, Modbus reader loses bytes

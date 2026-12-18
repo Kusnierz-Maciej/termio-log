@@ -75,6 +75,7 @@ const reading = shallowRef<LiveReading | null>(null);
 const display = shallowRef<MinMaxValues | null>(null);
 const seenTemp = shallowRef<Seen>(seenNothing());
 const seenHum = shallowRef<Seen>(seenNothing());
+/** When the first of them came: the page may be open long before a logger is connected. */
 const seenSince = shallowRef(Date.now());
 /** When the last point on the chart was measured. */
 const updated = shallowRef<number | null>(null);
@@ -296,6 +297,7 @@ async function poll() {
 
 function showLive(r: LiveReading, measuredAt: number | null) {
   reading.value = r;
+  if (seenTemp.value.min === null) seenSince.value = Date.now();
   seenTemp.value = seenWith(seenTemp.value, r.temperature);
   if (r.humidity !== null) seenHum.value = seenWith(seenHum.value, r.humidity);
   const c = chart.value;
