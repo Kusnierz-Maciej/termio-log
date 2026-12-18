@@ -108,7 +108,7 @@ was seen is in `xml-protocol.md`, "Seen on a TERMIOPLUS"; the files are in
 and where marked**: USB ID and UART, dump, all parsers, command layer, retries, clock / name / interval /
 thresholds / `logmode` / alarm mode with read-back, `R` / `S` / `A`, clock start, `f` with two
 recordings, refusals while recording, erase. Settings restored afterwards (the clock was set; the
-stored start time stays 2026-12-18 14:46:48, its trigger off).
+stored start and stop times are from the clock test, 2026-12-18 15:55, their triggers off).
 
 Still open on the TERMIOPLUS:
 
@@ -120,11 +120,14 @@ Still open on the TERMIOPLUS:
       page and read back; Service dump; Disconnect and Connect. Unplug and replug does **not**
       reconnect by itself (Chrome forgets a device without a serial number): the page says to Connect.
 - [x] **Button, display, LED** (2026-12-18): see "Seen on a TERMIOPLUS" in `xml-protocol.md`.
-- [ ] Web: without a hub in Chrome.
+- [x] **Web without a hub** (Chrome, MacBook, 2026-12-18): connect, Live every 15 s, start, stop, download,
+      erase; the alarm LED turned on from Device (it blinks) and off from Live.
 - [ ] Windows: CLI and Chrome.
-- [ ] Full memory: Single run stops (`EOM`, state 7?), and what Circular does to the recordings and
+- [ ] Full memory (after the release, the logger put aside for about 3 days): Single run stops (`EOM`, state 7?), and what Circular does to the recordings and
       their start times. At 15 s the memory takes 2.8 days.
-- [ ] Power-on trigger, clock stop, whether LogSoft's `devon = f` before `S`
+- [x] **Clock start and stop** (CLI, 2026-12-18): starts and stops by itself at the set times.
+- [ ] **To be tested: low battery**: the flag and the display's sign with a weak battery, and that `B` clears them.
+- [ ] Power-on trigger, whether LogSoft's `devon = f` before `S`
       is needed; `B` with the low-battery flag set.
 - [ ] Cross-check of a setting in LogSoft.
 

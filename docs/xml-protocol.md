@@ -35,7 +35,7 @@ Where this differs from the rest of the file, this is right for firmware 1.4.2.
 - **No hub needed**: plugged straight into an Apple Silicon MacBook (CLI code, 2026-12-18) 60 of 60
   reads (`d`, `a`) came through without a retry and 10 of 10 name changes were right, with the same
   `NAK`s as through the dock; recording, download and erase work too. The Modbus reader loses bytes
-  there (`protocol.md`).
+  there (`protocol.md`). The web app in Chrome works there too.
 - **Identity**: `devinfo/device/model` `TPlogA1`, `fwver` **`1.4.2`** (three parts; LogSoft drops the
   dots, so 142), `fwrev` 610, `proddate` 2106-02-06 (not set). Sensors are named in
   `devinfo/sensorN/type` (`TEMPERATURE`, `HUMIDITY`).
@@ -59,6 +59,8 @@ Where this differs from the rest of the file, this is right for firmware 1.4.2.
   flashing `((i))` while a program talks to the logger (not in the manual), gone when it disconnects.
 - **Buttons**: hold MIN/MAX about 3 s to start, hold ON/OFF (STOP) to stop; the recording then has
   `evStart` / `evStop` `BTN`.
+- **Clock triggers**: with `rtc` on and the times set, it starts and stops by itself (set 15:55:09 to
+  15:55:59: samples at :15, :30, :45, state 0 after); `evStart` / `evStop` `RTC`.
 - **Chrome** forgets the permission when it is unplugged (the FT260 has no serial number): the user
   has to pick it again. After a page reload or a Disconnect it does not have to be.
 - **States**: 0 Stopped, 1 Waiting event, 2 Running, 3 Uninitialized, 4 Mounting, 5 Formating,
@@ -79,7 +81,7 @@ Where this differs from the rest of the file, this is right for firmware 1.4.2.
 - **Erase** `e DELETE`: 37 ms, then `f` is `<files/>` and every record free.
 - **Speed**: `d` 0.45 s, `a` 1.2 s, `c` 0.3 s.
 - Not seen: a full memory and what Circular does to the recordings, the low-battery flag, the power-on
-  trigger, the clock stop trigger.
+  trigger.
 
 ## Which models
 
