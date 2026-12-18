@@ -108,6 +108,19 @@ public class XmlTermioplusTests
     }
 
     [Fact]
+    public async Task The_alarm_led_is_written_and_read_back()
+    {
+        var (device, mock) = await Connected();
+        Assert.False(await device.AlarmLed!.ReadAsync()); // as delivered
+        mock.TreeChanges.Clear();
+        await device.AlarmLed.SetAsync(true);
+        Assert.Single(mock.TreeChanges);
+        Assert.True(await device.AlarmLed.ReadAsync());
+        await device.AlarmLed.SetAsync(false);
+        Assert.False(await device.AlarmLed.ReadAsync());
+    }
+
+    [Fact]
     public async Task An_interval_off_the_step_is_refused_before_anything_is_sent()
     {
         var (device, mock) = await Connected();

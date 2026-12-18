@@ -15,8 +15,8 @@ const line = storedChoice<DemoLine>('termiolog.demoLine', 'xml', ['xml', 'modbus
 const sensors = storedChoice<'temp' | 'temp-hum'>('termiolog.demoSensors', 'temp-hum', ['temp', 'temp-hum']);
 
 const lineOptions = [
-  { value: 'xml', text: 'XML line', note: 'newer loggers' },
-  { value: 'modbus', text: 'Modbus line', note: 'USB docking station' },
+  { value: 'xml', text: 'With USB port', note: 'newer loggers' },
+  { value: 'modbus', text: 'With docking station', note: 'older loggers' },
 ];
 const sensorOptions = [
   { value: 'temp-hum', text: 'Temperature & humidity' },
@@ -24,8 +24,8 @@ const sensorOptions = [
 ];
 const lineHelp = computed(() =>
   line.value === 'modbus'
-    ? 'TERMIO 15 / TERMIOPLUS read through a USB docking station (7878:7000), as tested on hardware: start mode, memory-full setting, one recording.'
-    : 'Newer loggers (FT260 reader), simulated from the vendor’s documents, not seen on hardware yet: start and stop triggers, several recordings, a low-battery flag, the display’s MIN / MAX.',
+    ? 'TERMIO 15 / TERMIOPLUS read through their USB docking station, as tested on hardware: start mode, memory-full setting, one recording.'
+    : 'Newer loggers that plug in with their own USB port, as tested on a TERMIOPLUS: start and stop triggers, several recordings, a low-battery flag, the display’s MIN / MAX.',
 );
 
 function start() {

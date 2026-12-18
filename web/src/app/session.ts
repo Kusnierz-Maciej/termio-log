@@ -65,7 +65,9 @@ export class Session extends EventTarget {
       navigator.hid.addEventListener('disconnect', (e) => {
         if (e.device === this.hid) {
           this.hid = null;
-          this.drop('The logger was unplugged.');
+          // Chrome forgets a device without a serial number (the FT260) once it is unplugged.
+          const again = loggerLine(e.device) === 'xml' ? ' Plug it back in and choose Connect.' : '';
+          this.drop(`The logger was unplugged.${again}`);
         }
       });
       navigator.hid.addEventListener('connect', (e) => {
@@ -192,8 +194,8 @@ export class Session extends EventTarget {
       const target = other ?? this.hid;
       const targetLine = target ? loggerLine(target) : (this.line ?? 'modbus');
       if (targetLine === 'xml' && line !== 'xml')
-        throw new Error('This is an XML logger: the Modbus tools would send it bytes it could take as commands.');
-      if (targetLine !== 'xml' && line === 'xml') throw new Error('This is not an XML logger (FT260, 0403:6030).');
+        throw new Error('This is a logger with USB port: this tool is for loggers with a docking station and would send it bytes it could take as commands.');
+      if (targetLine !== 'xml' && line === 'xml') throw new Error('This is not a logger with USB port (FT260, 0403:6030).');
       if (other && other !== this.hid) {
         const t = new WebHidTransport(other);
         await t.open();

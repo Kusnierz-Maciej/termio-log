@@ -353,6 +353,7 @@ public sealed class FakeLoggerDevice : ILoggerDevice
     public ICaptureEstimateFeature? CaptureEstimate { get; }
     public IOffsetCalibrationFeature? OffsetCalibration { get; }
     public IAlarmModeFeature? AlarmMode => null;
+    public IAlarmLedFeature? AlarmLed => null;
     public IDisplayMinMaxFeature? DisplayMinMax { get; }
     public IEraseFeature? Erase { get; }
     public ILowBatteryFeature? LowBattery { get; }

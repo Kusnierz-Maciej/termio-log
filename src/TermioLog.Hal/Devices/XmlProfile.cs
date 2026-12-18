@@ -36,6 +36,9 @@ public static class XmlProfile
         public const string State = "status/logger/state";
         public const string FreeRecords = "status/logger/free_records";
 
+        /// <summary>0 always off, 1 blink on an alarm.</summary>
+        public const string LedMode = "config/device/led_mode";
+
         /// <summary><c>config/sensorN/alarm/min|max|mode</c>: sensor 0 temperature, 1 humidity.</summary>
         public static string Alarm(int sensor, string which) => $"config/sensor{sensor}/alarm/{which}";
 

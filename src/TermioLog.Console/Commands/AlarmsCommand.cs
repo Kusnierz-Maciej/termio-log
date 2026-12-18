@@ -27,7 +27,7 @@ internal static class AlarmsCommand
 
         var temp = new Option<AlarmMode?>("--temp") { Description = "Temperature: Off | Always | Recording (only while recording)." };
         var hum = new Option<AlarmMode?>("--hum") { Description = "Humidity: Off | Always | Recording; humidity models only." };
-        var mode = new Command("mode", "Show or set when the thresholds raise an alarm (XML loggers; not while recording).") { temp, hum };
+        var mode = new Command("mode", "Show or set when the thresholds raise an alarm (loggers with USB port; not while recording).") { temp, hum };
         mode.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
             var feature = DeviceCommand.Require(device.AlarmMode, "This logger has no alarm mode: its thresholds always raise an alarm.");
@@ -45,9 +45,28 @@ internal static class AlarmsCommand
             Ui.KeyValues([.. rows]);
         }));
 
+        var state = new Argument<LedState?>("state") { Description = "On (blink on an alarm) | Off; without it, show the setting.", Arity = ArgumentArity.ZeroOrOne };
+        var led = new Command("led", "Show or set whether the logger's LED blinks on an alarm (loggers with USB port).") { state };
+        led.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
+        {
+            var feature = DeviceCommand.Require(device.AlarmLed, "This logger has no alarm LED setting.");
+            if (parse.GetValue(state) is { } wanted)
+            {
+                await feature.SetAsync(wanted == LedState.On, ct);
+                Ui.Success("Alarm LED set. Device now reports:");
+            }
+            bool on = await feature.ReadAsync(ct);
+            Ui.KeyValues([("Alarm LED", on ? "On (blinks on an alarm)" : "Off")]);
+            if (on && device.AlarmMode is { } alarm && await alarm.ReadAsync(ct) is { Temperature: AlarmMode.Off, Humidity: null or AlarmMode.Off })
+                Ui.Warn("The alarms are off, so it will not blink: turn them on with `termiolog alarms mode`.");
+        }));
+
         cmd.Add(get);
         cmd.Add(reset);
         cmd.Add(mode);
+        cmd.Add(led);
         return cmd;
     }
+
+    private enum LedState { Off, On }
 }

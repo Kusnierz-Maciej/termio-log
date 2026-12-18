@@ -8,6 +8,7 @@
 
 import type { CommonLoggerDevice } from './device';
 import type {
+  AlarmLedFeature,
   AlarmModeFeature,
   CaptureEstimateFeature,
   DisplayMinMaxFeature,
@@ -69,6 +70,8 @@ export const XmlPaths = {
   lowBattery: 'status/device/alarm/lobatt_detected',
   state: 'status/logger/state',
   freeRecords: 'status/logger/free_records',
+  /** 0 always off, 1 blink on an alarm. */
+  ledMode: 'config/device/led_mode',
   /** config/sensorN/alarm/min|max|mode: sensor 0 temperature, 1 humidity. */
   alarm: (sensor: number, which: 'min' | 'max' | 'mode') => `config/sensor${sensor}/alarm/${which}`,
   /** status/sensorN/alarm/min|max: the latched alarm, below min / above max. */
@@ -234,6 +237,15 @@ export class XmlLoggerDevice implements CommonLoggerDevice {
   private modeOf(sensor: number): AlarmMode | null {
     return this.currentTree.enum(P.alarm(sensor, 'mode'))?.value ?? null;
   }
+
+  /** config/device/led_mode; null when the tree has none. */
+  get alarmLed(): AlarmLedFeature | null {
+    return this.tree?.get(P.ledMode) ? this.alarmLedFeature : null;
+  }
+  private readonly alarmLedFeature: AlarmLedFeature = {
+    read: async () => need(this.currentTree.enum(P.ledMode), P.ledMode).value !== 0,
+    set: (blink) => this.change([[P.ledMode, blink ? 1 : 0]]),
+  };
 
   /** On a logger with a coarse step, from its clock: it measures on the multiples of the step. Else null. */
   get measurementCountdown(): MeasurementCountdownFeature | null {

@@ -116,13 +116,16 @@ Still open on the TERMIOPLUS:
       Start now, Live (a point 1 s after each :00 / :15 / :30 / :45, also while recording), Stop,
       download with both channels, Erase; a page reload reconnects by itself.
 - [x] **Plugged straight into an Apple Silicon MacBook, no hub** (CLI, 2026-12-18): no bytes lost.
-- [ ] Web: the same without a hub in Chrome; Service dump and alarm mode / memory full written from the page; unplug and replug reconnects.
+- [x] **Web, second round** (2026-12-18, hub): alarm mode, thresholds and memory full written from the
+      page and read back; Service dump; Disconnect and Connect. Unplug and replug does **not**
+      reconnect by itself (Chrome forgets a device without a serial number): the page says to Connect.
+- [x] **Button, display, LED** (2026-12-18): see "Seen on a TERMIOPLUS" in `xml-protocol.md`.
+- [ ] Web: without a hub in Chrome.
 - [ ] Windows: CLI and Chrome.
 - [ ] Full memory: Single run stops (`EOM`, state 7?), and what Circular does to the recordings and
       their start times. At 15 s the memory takes 2.8 days.
-- [ ] The button (start, stop), power-on trigger, clock stop, whether LogSoft's `devon = f` before `S`
+- [ ] Power-on trigger, clock stop, whether LogSoft's `devon = f` before `S`
       is needed; `B` with the low-battery flag set.
-- [ ] What the display shows for the latched alarms and after `A`.
 - [ ] Cross-check of a setting in LogSoft.
 
 The read-only session is in `roadmap.md`, Phase 3, under the safety rules of `xml-protocol.md`

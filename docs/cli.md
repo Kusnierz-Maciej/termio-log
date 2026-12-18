@@ -19,14 +19,16 @@ xattr -d com.apple.quarantine termiolog   # macOS: only after a browser download
 ./termiolog info
 ```
 
-**Apple Silicon Macs: connect a Modbus logger (USB docking station) through a USB hub or dock.** A
+**Apple Silicon Macs: connect a logger with docking station through a USB hub or dock.** A
 plain USB-A to USB-C adapter is not enough (not even Apple's): without a hub in between the logger
-loses bytes and nothing works. Run `./termiolog test` to check the connection. The newer XML
-loggers (own micro-USB port) also work plugged straight into the Mac.
+loses bytes and nothing works. Run `./termiolog test` to check the connection. Loggers with
+USB port also work plugged straight into the Mac.
 
-**Which logger.** The commands find the logger by its USB ID: `7878:7000` (TERMIO 15, TERMIOPLUS
-with the external reader, Modbus) or `0403:6030` (newer loggers with the FT260 bridge, XML;
-checked on one TERMIOPLUS). With both plugged in, they refuse: unplug one.
+**Which logger.** There are two kinds, and a TERMIOPLUS can be either. The commands find them by USB ID:
+- **with docking station**: `7878:7000`, Modbus protocol (tested: TERMIO 15, TERMIOPLUS);
+- **with USB port**: `0403:6030` (FT260), XML protocol (tested: one TERMIOPLUS).
+
+With both kinds plugged in, they refuse: unplug one.
 
 ### macOS: "Apple could not verify…"
 
@@ -43,8 +45,8 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 
 | Command | What it does |
 |---|---|
-| `test [--rounds N]` | Check the USB link to a Modbus logger (read-only) and suggest a fix; refused for an XML logger (use `dump`) |
-| `dump [--out FILE] [--only c,a,…]` | Newer (XML) loggers with the FT260 bridge: read everything they let us read (`c a d X x f`, nothing that changes the logger) into one JSON file to send us. Run it first on a new XML logger: the other commands' support for these loggers is not checked on one yet. `--mock-xml` reads the simulated XML logger (made-up sample files) |
+| `test [--rounds N]` | Loggers with docking station: check the USB link (read-only) and suggest a fix; with USB port use `dump` |
+| `dump [--out FILE] [--only c,a,…]` | Loggers with USB port: read everything they let us read (`c a d X x f`, nothing that changes the logger) into one JSON file to send us. Run it first on a model not tested yet. `--mock-xml` reads the simulated XML logger (made-up sample files) |
 | `info` | Show device identity, clock, battery and alarm state |
 | `live [--watch]` | Show the current temperature / humidity |
 | `clock get` / `clock set --to … \| --now` | Read or set the device clock |
@@ -54,12 +56,13 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 | `start --at "yyyy-MM-dd HH:mm:ss"` | Start recording at that time (switches to Scheduled) |
 | `start --now` | Switch to start-from-computer and start recording now |
 | `log start` / `log stop` | Start or stop recording now |
-| `triggers get` / `triggers set --start … --stop … [--start-at …] [--stop-at …]` | Loggers with triggers (XML line): what starts (button, clock, power-on) and stops (button, clock) a recording |
+| `triggers get` / `triggers set --start … --stop … [--start-at …] [--stop-at …]` | Loggers with USB port: what starts (button, clock, power-on) and stops (button, clock) a recording |
 | `wrap Overwrite\|Stop` | What to do when memory is full |
 | `thresholds get` / `thresholds set` | Read or set the min/max alarm thresholds |
 | `calibrate get` / `calibrate save` | Read or write the calibration corrections (service setting) |
 | `alarms get` / `alarms reset` | Show or clear the latched alarm arrows (↑ / ↓) |
-| `alarms mode [--temp M] [--hum M]` | XML loggers: show or set when the thresholds raise an alarm: `Off` (as delivered), `Always`, `Recording` (only while recording) |
+| `alarms mode [--temp M] [--hum M]` | Loggers with USB port: show or set when the thresholds raise an alarm: `Off` (as delivered), `Always`, `Recording` (only while recording) |
+| `alarms led [On\|Off]` | Loggers with USB port: show or set whether the LED blinks on an alarm (off as delivered; needs an alarm mode other than `Off`) |
 | `battery clear` | Loggers that report only a low-battery flag: clear it, e.g. after a new battery |
 | `capacity` | Show free capacity and when the recording will end |
 | `download --out <file.csv>` | Download all stored samples to CSV (layout: see [CSV files](#csv-files)) |
@@ -68,7 +71,7 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 Global options: `--device <name>` sets the HID product name (default `Logger`),
 `--mock` uses a simulated temperature-only device, so you can try the tool without a logger, and
 `--mock-humidity` a simulated temperature + humidity one (TERMIOPLUS), and `--mock-xml` a
-simulated XML-line logger: the XML device over an in-memory XML logger on made-up files
+simulated logger with USB port: the XML device over an in-memory XML logger on made-up files
 (triggers, low-battery flag, display MIN / MAX, several recordings; no `test`, which is Modbus)
 (none is shown in `--help`).
 Add `--help` to any command for its options.
@@ -87,14 +90,13 @@ the page's replies too. It rejects them and retries, but may then fail with "No 
 
 Commands follow what the connected logger can do, not its model: a command for something it
 cannot do (e.g. `wrap` or `start --mode` on a logger with triggers, `triggers` or `erase` on a
-Modbus logger) says so and changes nothing. `name set` and `interval set` refuse a value outside
+logger with docking station) says so and changes nothing. `name set` and `interval set` refuse a value outside
 the logger's limits (name length in bytes, shortest and longest interval) before writing, and
 `live` adds the display's MIN / MAX on a logger that keeps them.
 
-On the Modbus loggers a new recording replaces the samples stored on the logger. There is no
+On loggers with docking station a new recording replaces the samples stored on the logger. There is no
 separate erase: the firmware has no command for it, so starting a new recording is how old data
-goes away. The XML loggers keep each recording and can erase them (`erase`, as the vendor's
-LogSoft; not checked on a unit yet).
+goes away. Loggers with USB port keep each recording and can erase them (`erase`).
 `start --now`, `log start` and `start --at` therefore ask first when there are stored samples
 (download them before you say yes). Add `--yes` (`-y`) to skip the question, e.g. in scripts:
 without a terminal to ask on, these commands refuse rather than guess.
@@ -130,7 +132,7 @@ add `--info-lines` for those files.
 # try it without a device
 termiolog info --mock
 
-# a newer (XML) logger: save everything it lets us read, changing nothing
+# a logger with USB port: save everything it lets us read, changing nothing
 termiolog dump --out termio2.json
 
 # check the logger and its current reading

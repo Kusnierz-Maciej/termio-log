@@ -114,6 +114,27 @@ describe('Live', () => {
     await button(w, 'Apply').trigger('click');
     await vi.waitFor(async () => expect(await device.alarmMode!.read()).toEqual({ temperature: AlarmMode.Always, humidity: AlarmMode.Off }));
     await vi.waitFor(() => expect(badge(w)).toBe(false));
+
+    // The LED: off as delivered; its own tick, written with the same Apply.
+    const led = w.get<HTMLInputElement>('#lv-led');
+    expect(led.element.checked).toBe(false);
+    await led.setValue(true);
+    expect(w.text()).not.toContain('it will not blink'); // the temperature alarm is on
+    expect(badge(w)).toBe(true);
+    await button(w, 'Apply').trigger('click');
+    await vi.waitFor(async () => expect(await device.alarmLed!.read()).toBe(true));
+    await vi.waitFor(() => expect(badge(w)).toBe(false));
+
+    // While recording the thresholds and modes are locked, the LED is not.
+    await useSession().session.run((d) => d.startLoggingNow());
+    for (const on of [false, true]) {
+      await w.get<HTMLInputElement>('#lv-led').setValue(on);
+      await button(w, 'Apply').trigger('click');
+      await vi.waitFor(async () => expect(await device.alarmLed!.read()).toBe(on));
+      // Apply reads the logger again: the page now knows of the recording.
+      await vi.waitFor(() => expect(w.get('#lv-tmode').attributes('disabled')).toBeDefined());
+      await vi.waitFor(() => expect(badge(w)).toBe(false));
+    }
   });
 
   it('Recording: offers only the common intervals the logger takes', async () => {

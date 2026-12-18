@@ -2,8 +2,9 @@
 // The alarm thresholds: temperature min and max, and humidity on humidity models; locked while
 // recording, as in the vendor app. The page reads the logger and passes the thresholds in; this
 // panel holds the edits (exposed: dirty, revert) and writes them on Apply, then emits `applied`. On a
-// logger with an alarm mode (XML) also when each channel's thresholds raise an alarm: it may be never.
-import { BButton, BFormGroup, BFormSelect, BFormText } from 'bootstrap-vue-next';
+// logger with an alarm mode (XML) also when each channel's thresholds raise an alarm (it may be never)
+// and whether its LED blinks on one.
+import { BButton, BFormCheckbox, BFormGroup, BFormSelect, BFormText } from 'bootstrap-vue-next';
 import { computed, shallowRef, watch } from 'vue';
 import { fieldLimits, type ThresholdFields, thresholdFields, thresholdsDirty, thresholdsToWrite } from '../../app/live-readings';
 import { useSession } from '../../composables/session';
@@ -26,6 +27,14 @@ const modes = shallowRef<AlarmModes | null>(null);
 const modesDirty = computed(
   () => modes.value?.temperature !== savedModes.value?.temperature || modes.value?.humidity !== savedModes.value?.humidity,
 );
+/** Whether the LED blinks on an alarm, likewise. */
+const savedLed = shallowRef<boolean | null>(null);
+const led = shallowRef<boolean | null>(null);
+const ledDirty = computed(() => led.value !== savedLed.value);
+/** The LED is on while no channel raises an alarm: it would never blink. */
+const ledIdle = computed(
+  () => led.value === true && modes.value?.temperature === AlarmMode.Off && (modes.value.humidity ?? AlarmMode.Off) === AlarmMode.Off,
+);
 const modeOptions = [
   { value: AlarmMode.Off, text: 'Off' },
   { value: AlarmMode.Always, text: 'Always' },
@@ -42,13 +51,17 @@ const modeFields = computed(() => {
   ];
 });
 
-const dirty = computed(() => !locked && (valuesDirty.value || modesDirty.value));
+/** The LED is not locked while recording (seen on a TERMIOPLUS). */
+const dirty = computed(() => (!locked && (valuesDirty.value || modesDirty.value)) || ledDirty.value);
 
 function revert() {
   if (thresholds) fields.value = thresholdFields(thresholds);
   modes.value = savedModes.value;
+  led.value = savedLed.value;
 }
 async function loadModes() {
+  savedLed.value = features.value?.alarmLed ? await session.run(async (d) => (await d.alarmLed?.read()) ?? null) : null;
+  led.value = savedLed.value;
   savedModes.value = features.value?.alarmMode ? await session.run(async (d) => (await d.alarmMode?.read()) ?? null) : null;
   modes.value = savedModes.value;
 }
@@ -71,12 +84,14 @@ function setField(i: number, v: string) {
 async function apply() {
   const current = thresholds;
   if (!current || !dirty.value) return;
-  if (valuesDirty.value) {
+  if (!locked && valuesDirty.value) {
     const t = thresholdsToWrite(fields.value, current, hasHumidity);
     await session.run((d) => d.setThresholds(t));
   }
   const m = modes.value;
-  if (m && modesDirty.value) await session.run(async (d) => d.alarmMode?.set(m));
+  if (!locked && m && modesDirty.value) await session.run(async (d) => d.alarmMode?.set(m));
+  const blink = led.value;
+  if (blink !== null && ledDirty.value) await session.run(async (d) => d.alarmLed?.set(blink));
   emit('applied');
 }
 
@@ -106,7 +121,7 @@ defineExpose({ dirty, revert });
         <li>Temperature {{ limits[0].min }} to {{ limits[0].max }} °C{{ hasHumidity ? `, humidity ${limits[2].min} to ${limits[2].max} %RH` : '' }}, in steps of 0.1.</li>
         <li v-if="modes"><em>Off</em>: the thresholds are kept but raise no alarm.</li>
         <li><em>Apply</em> writes them to the logger.</li>
-        <li>Locked while recording, as in the vendor app.</li>
+        <li>Locked while recording, as in the vendor app{{ led === null ? '' : ' (the LED is not)' }}.</li>
       </ul>
     </template>
     <div v-for="(row, r) in rows" :key="r" class="row g-3 align-items-end" :class="{ 'mt-0': r > 0 }">
@@ -120,11 +135,15 @@ defineExpose({ dirty, revert });
         <BFormSelect :id="m.id" :model-value="m.value" :options="modeOptions" :disabled="locked" @update:model-value="m.set(Number($event))" />
       </BFormGroup>
     </div>
+    <BFormCheckbox v-if="led !== null" id="lv-led" v-model="led" :unchecked-value="false" class="mt-3">
+      Blink the logger's LED on an alarm
+    </BFormCheckbox>
+    <BFormText v-if="ledIdle" class="d-block">The alarms are off, so it will not blink.</BFormText>
     <BFormText v-if="locked" text-variant="warning" class="d-block mt-2">
       Recording is running: stop it to change the thresholds (the vendor app locks them too).
     </BFormText>
     <div class="d-flex gap-2 mt-3">
-      <BusyButton variant="primary" :disabled="locked || !dirty" :action="apply">Apply</BusyButton>
+      <BusyButton variant="primary" :disabled="!dirty" :action="apply">Apply</BusyButton>
       <BButton variant="outline-secondary" :disabled="!dirty" @click="revert">Revert</BButton>
     </div>
   </Panel>

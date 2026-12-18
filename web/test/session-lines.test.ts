@@ -58,14 +58,14 @@ describe('line by USB ID', () => {
     const session = new Session();
     await session.useDevice(hid);
     mock.commands.length = 0;
-    await expect(session.runLinkTest(1)).rejects.toThrow(/XML logger/);
-    await expect(session.runRaw(async () => 0, hid)).rejects.toThrow(/XML logger/);
+    await expect(session.runLinkTest(1)).rejects.toThrow(/logger with USB port/);
+    await expect(session.runRaw(async () => 0, hid)).rejects.toThrow(/logger with USB port/);
     expect(mock.commands).toEqual([]);
 
     // An XML op gets the bridge (the dump), and the session reconnects after it.
     const bridge = await session.runRaw(async (t) => t instanceof WebFt260Transport, undefined, 'xml');
     expect(bridge).toBe(true);
-    await expect(session.runRaw(async () => 0, modbusReader, 'xml')).rejects.toThrow(/not an XML logger/);
+    await expect(session.runRaw(async () => 0, modbusReader, 'xml')).rejects.toThrow(/not a logger with USB port/);
     expect((await session.readLive()).temperature).toBe(4.375);
   });
 });

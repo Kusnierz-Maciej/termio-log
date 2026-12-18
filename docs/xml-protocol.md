@@ -53,6 +53,14 @@ Where this differs from the rest of the file, this is right for firmware 1.4.2.
   thresholds do nothing), 1 `Always active`, 2 `Active when logging`.
 - **Latched alarms** are in `status/sensorN/alarm/min`, `max`; `A` clears them, and they latch again at
   the next measurement outside the thresholds.
+- **`config/device/led_mode`**: 0 `Always OFF` (as delivered), 1 `Blink on any alarm threshold`: about
+  one blink every 2 s while an alarm is latched. It can be changed while recording.
+- **Display**: ↑ with the latched max alarm, gone after `A`; `WAIT` stopped, `LOG` recording; a
+  flashing `((i))` while a program talks to the logger (not in the manual), gone when it disconnects.
+- **Buttons**: hold MIN/MAX about 3 s to start, hold ON/OFF (STOP) to stop; the recording then has
+  `evStart` / `evStop` `BTN`.
+- **Chrome** forgets the permission when it is unplugged (the FT260 has no serial number): the user
+  has to pick it again. After a page reload or a Disconnect it does not have to be.
 - **States**: 0 Stopped, 1 Waiting event, 2 Running, 3 Uninitialized, 4 Mounting, 5 Formating,
   6 Deleting, 7 Problem: Full, 8 Error. After `S` it is 1 while a start trigger (the button) is on.
 - **While recording** the interval and a temperature limit were refused (`ERR_VARLOCKED`; the tree's
@@ -71,7 +79,7 @@ Where this differs from the rest of the file, this is right for firmware 1.4.2.
 - **Erase** `e DELETE`: 37 ms, then `f` is `<files/>` and every record free.
 - **Speed**: `d` 0.45 s, `a` 1.2 s, `c` 0.3 s.
 - Not seen: a full memory and what Circular does to the recordings, the low-battery flag, the power-on
-  trigger, the clock stop trigger, the button.
+  trigger, the clock stop trigger.
 
 ## Which models
 
@@ -271,7 +279,7 @@ Paths LogSoft uses 💾 (the full tree is unknown ❓):
 | `devinfo/logger/reccnt`, `recsize` | Records in the whole memory, values per record ✅ |
 | `devinfo/sensor0/calibration/x0`, `x1` (also `sensor1`) | Calibration points, value × 1000 (`FormKalibration`) |
 | `config/device/name` | Logger name |
-| `config/device/led_mode`, `config/device/always_on` | LED mode, always on |
+| `config/device/led_mode`, `config/device/always_on` | LED on an alarm ✅, always on |
 | `config/logger/logduration` | Logging interval (`timeduration`) |
 | `config/logger/logmode` | When full: 0 stop (`Single run`), 1 overwrite (`Circular`) ✅ |
 | `config/logger/start_time`, `stop_time` | Scheduled start / stop (`datetime`) |

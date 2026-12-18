@@ -9,8 +9,8 @@ computer, in your browser, with nothing to install. The manufacturer's own softw
 
 Works in desktop **Chrome, Edge, Opera or Brave**. To look around without a logger, open the
 [**demo with a simulated logger**](https://termio-log.kusnierz.pl/?demo) (temperature and humidity;
-the Demo button lets you choose temperature only, or a logger of the newer XML line, simulated
-from the vendor's documents).
+the Demo button lets you choose temperature only, or a logger with docking station or with
+USB port).
 
 > [!NOTE]
 > **Tested with two loggers:** the older **TERMIO 15** with a single button (temperature) and a
@@ -37,15 +37,16 @@ from the vendor's documents).
 
 ## Getting started
 
-1. Plug the logger in (on its USB docking station).
+1. Plug the logger in: on its USB docking station, or with a cable if it has a USB port.
 2. Open [termio-log.kusnierz.pl](https://termio-log.kusnierz.pl) and choose **Connect**, then
-   pick *Logger* in the browser's list. Next time the page reconnects by itself.
+   pick *Logger* (with docking station) or *FT260* (with USB port) in the browser's list. Next time the page
+   reconnects by itself, except that a logger with USB port has to be picked again after it was unplugged.
 3. Close other programs that use the logger first (the vendor app, the command-line tool): only
    one program can talk to it at a time.
 
 **Apple Silicon Macs: connect a logger with a docking station through a USB hub or dock.** Plugged
 in directly, or through a plain USB-A to USB-C adapter (even Apple's), it loses data on the way and
-nothing works. (A newer logger with its own micro-USB port needs no hub.)
+nothing works. (A logger with USB port needs no hub.)
 The page's **Service → Link test** tells you if the connection is good.
 
 ## Good to know

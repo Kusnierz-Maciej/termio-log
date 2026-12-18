@@ -55,7 +55,7 @@ internal static class TestCommand
         }
         if (line == LoggerLine.Xml)
         {
-            Ui.Error("This is an XML logger (FT260, 0403:6030): test is the Modbus link test. Use 'termiolog dump' (read-only) for it.");
+            Ui.Error("This is a logger with USB port (FT260, 0403:6030): test is for loggers with a docking station. Use 'termiolog dump' (read-only) for it.");
             return 1;
         }
         using var transport = DeviceConnection.CreateTransport(source);

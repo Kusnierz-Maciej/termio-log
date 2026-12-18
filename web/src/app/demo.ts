@@ -16,7 +16,7 @@ import { withHumidity, xmlSampleMock } from '../hal/xml-samples';
 /**
  * Which simulated logger Demo mode runs, by line and sensors: the Modbus device on the Modbus mock
  * (`temp`, `temp-hum`), or the XML device on the XML mock (`xml`, `xml-hum`): both the real device
- * code over a byte-level mock, the XML one on the documented behaviour, not seen on hardware yet.
+ * code over a byte-level mock, the XML one as seen on a TERMIOPLUS and documented.
  */
 export type DemoModel = 'temp' | 'temp-hum' | 'xml' | 'xml-hum';
 export const DemoModels = ['temp', 'temp-hum', 'xml', 'xml-hum'] as const satisfies readonly DemoModel[];
@@ -33,7 +33,7 @@ export const isXmlDemo = (m: DemoModel) => m === 'xml' || m === 'xml-hum';
 /** How the toast and the dialog name a model. */
 export function demoModelText(m: DemoModel): string {
   const sensors = m === 'temp' || m === 'xml' ? 'temperature only' : 'temperature and humidity';
-  return isXmlDemo(m) ? `XML, ${sensors}` : sensors;
+  return isXmlDemo(m) ? `with USB port, ${sensors}` : `with docking station, ${sensors}`;
 }
 
 /**

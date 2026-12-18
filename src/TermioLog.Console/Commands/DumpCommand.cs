@@ -19,7 +19,7 @@ internal static class DumpCommand
     {
         var outOption = new Option<string?>("--out") { Description = "The JSON file to write (default: termiolog-dump-<date>-<time>.json)." };
         var onlyOption = new Option<string?>("--only") { Description = $"Only these commands, e.g. \"c,a\" (allowed: {string.Join(' ', XmlDump.Allowed)})." };
-        var cmd = new Command("dump", "Read everything from an XML logger into a file, changing nothing (read-only).") { outOption, onlyOption };
+        var cmd = new Command("dump", "Read everything from a logger with USB port into a file, changing nothing (read-only).") { outOption, onlyOption };
         cmd.SetAction((parse, ct) => Task.Run(() => Execute(parse, parse.GetValue(outOption), parse.GetValue(onlyOption), ct), ct));
         return cmd;
     }
@@ -40,7 +40,7 @@ internal static class DumpCommand
         var source = DeviceCommand.Source(parse);
         if (source is DeviceSource.Mock or DeviceSource.MockHumidity)
         {
-            Ui.Error("dump reads XML loggers; the simulated logger is a Modbus one. Use --mock-xml.");
+            Ui.Error("dump reads loggers with USB port; the simulated one has a docking station. Use --mock-xml.");
             return 1;
         }
         bool mock = source == DeviceSource.MockXml;
@@ -54,7 +54,7 @@ internal static class DumpCommand
         {
             Ui.Out.MarkupLine($"[grey]Device[/]  [red]not found[/] ({Markup.Escape(ex.Message)})");
             Ui.Out.WriteLine();
-            Ui.Out.WriteLine("dump is for the XML loggers (FT260 bridge, 0403:6030). For a Modbus logger");
+            Ui.Out.WriteLine("dump is for loggers with USB port (0403:6030). For one with a docking station");
             Ui.Out.WriteLine("(7878:7000) use `termiolog test` and, in the web app, Service → Diagnostics.");
             return 1;
         }

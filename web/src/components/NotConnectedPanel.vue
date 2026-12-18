@@ -16,8 +16,9 @@ const { mode, lastError } = useSession();
     <BCard>
       <h2 class="h5 card-title">Connect the logger</h2>
       <p>
-        Plug in the Termoprodukt Logger, then choose <strong>Connect</strong> and pick <em>Logger</em> or <em>FT260</em> in the browser's list. The
-        browser remembers it, so next time it connects by itself.
+        Plug in the Termoprodukt Logger, then choose <strong>Connect</strong> and pick <em>Logger</em> or <em>FT260</em> in the browser's list. A
+        logger with docking station (<em>Logger</em>) is remembered and next time connects by itself; one with USB port (<em>FT260</em>)
+        has to be picked again after it was unplugged.
       </p>
       <p class="mb-2">
         To look at readings saved earlier, <strong>Open a saved CSV</strong> needs no logger. To try the page without one,
@@ -26,7 +27,7 @@ const { mode, lastError } = useSession();
       <ul class="small text-body-secondary mb-3">
         <li>
           On Apple Silicon Macs, connect a logger with a docking station through a USB hub or dock; with an adapter it loses
-          bytes and every command fails. <em>Service → Link test</em> checks this. A logger with its own micro-USB port needs no hub.
+          bytes and every command fails. <em>Service → Link test</em> checks this. A logger with USB port needs no hub.
         </li>
         <li>Close the <code>termiolog</code> command-line tool first; only one program can use the logger.</li>
       </ul>

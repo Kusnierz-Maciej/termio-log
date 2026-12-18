@@ -86,7 +86,7 @@ describe('App frame', () => {
 
   it('Demo in the top bar connects; the status strip and the page appear', async () => {
     const { w } = await mountApp('/overview');
-    await startDemo(w); // the defaults: XML line (the newer loggers, the owner's choice), temperature & humidity
+    await startDemo(w); // the defaults: with USB port (the newer loggers, the owner's choice), temperature & humidity
     await vi.waitFor(() => expect(useSession().connected.value).toBe(true));
     expect(useSession().profile.value).toMatchObject({ line: 'xml', channels: { humidity: true } });
     await useShell().refreshStatus();
@@ -101,7 +101,7 @@ describe('App frame', () => {
 
   it('the Demo dialog picks the family and sensors, and keeps the choice', async () => {
     const { w } = await mountApp('/overview');
-    await startDemo(w, 'Modbus line(USB docking station)', 'Temperature only');
+    await startDemo(w, 'With docking station(older loggers)', 'Temperature only');
     await vi.waitFor(() => expect(useSession().connected.value).toBe(true));
     expect(useSession().profile.value).toMatchObject({ line: 'modbus', channels: { humidity: false } });
     expect(useSession().features.value?.startMode).toBe(true);
@@ -111,7 +111,7 @@ describe('App frame', () => {
 
   it('the XML-line demo with humidity has a humidity channel and display MIN / MAX', async () => {
     const { w } = await mountApp('/overview');
-    await startDemo(w, 'XML line(newer loggers)', 'Temperature & humidity');
+    await startDemo(w, 'With USB port(newer loggers)', 'Temperature & humidity');
     await vi.waitFor(() => expect(useSession().connected.value).toBe(true));
     expect(useSession().profile.value).toMatchObject({ line: 'xml', channels: { humidity: true } });
     const live = await useSession().session.readLive();

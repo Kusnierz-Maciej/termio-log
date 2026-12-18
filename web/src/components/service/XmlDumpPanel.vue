@@ -91,23 +91,23 @@ async function dump() {
   const version = __APP_VERSION__?.version ?? 'dev';
   const taken = new Date();
   const json = dumpJson({ tool: `termiolog ${version} (web)`, taken, device: device.value, replies: replies.value });
-  if (await saveFile(`termiolog-dump-${fileStamp()}.json`, json, 'application/json', 'XML logger dump (JSON)'))
+  if (await saveFile(`termiolog-dump-${fileStamp()}.json`, json, 'application/json', 'Logger dump (JSON)'))
     toast('Dump saved.', 'success');
 }
 </script>
 
 <template>
-  <Panel title="XML logger dump">
+  <Panel title="Logger dump (with USB port)">
     <template #help>
       <ul class="ps-3 mb-0">
-        <li>For the newer loggers with the FT260 USB bridge (USB 0403:6030). The app's support for them is built from the vendor's documents and not yet checked on one: this file is what checks it.</li>
+        <li>For loggers with their own USB port (USB 0403:6030, XML protocol). One TERMIOPLUS has been tested: from any other model this file shows us what differs.</li>
         <li>Sends only the commands that read: {{ DumpAllowed.join(' ') }}. Nothing on the logger changes.</li>
         <li>The file holds every reply as it came and as text: send it to us.</li>
         <li>In Demo it reads made-up sample files instead.</li>
       </ul>
     </template>
     <p class="small text-body-secondary">
-      Reads everything a newer (XML) logger lets us read into a file, changing nothing.
+      Reads everything a logger with USB port lets us read into a file, changing nothing.
       {{ profile?.line === 'xml' ? (demo ? 'Demo: reads the demo logger.' : 'Reads the connected logger.') : demo ? 'Demo: reads the sample files.' : 'Pick the logger (it shows as an FTDI device) when asked.' }}
     </p>
     <BusyButton variant="outline-primary" :action="dump"><i class="bi bi-filetype-json"></i> Read and save…</BusyButton>

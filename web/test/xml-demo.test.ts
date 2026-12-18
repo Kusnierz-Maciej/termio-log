@@ -96,7 +96,7 @@ describe('XML demo', () => {
     const { session } = useSession();
     await session.useDemo('xml');
     expect(await session.runRaw(async (t) => t.isOpen, undefined, 'xml')).toBe(true);
-    await expect(session.runLinkTest(1)).rejects.toThrow(/XML logger/);
+    await expect(session.runLinkTest(1)).rejects.toThrow(/logger with USB port/);
   });
 
   it('a start adds a third recording, timed from the logger clock', async () => {

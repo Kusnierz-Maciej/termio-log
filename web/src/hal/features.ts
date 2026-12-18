@@ -100,6 +100,14 @@ export interface AlarmModeFeature {
   /** Refused while recording (RefusedError). A null humidity mode keeps it. */
   set(modes: AlarmModes): Promise<void>;
 }
+/**
+ * Whether the logger's LED blinks on an alarm (XML: config/device/led_mode). A new logger has it
+ * off. It needs an alarm mode that raises alarms to show anything.
+ */
+export interface AlarmLedFeature {
+  read(): Promise<boolean>;
+  set(blink: boolean): Promise<void>;
+}
 /** The display's MIN / MAX values (XML: status/sensorN/value/min, max). */
 export interface DisplayMinMaxFeature {
   read(): Promise<MinMaxValues>;
@@ -138,6 +146,7 @@ export interface LoggerFeatures {
   readonly captureEstimate: CaptureEstimateFeature | null;
   readonly offsetCalibration: OffsetCalibrationFeature | null;
   readonly alarmMode: AlarmModeFeature | null;
+  readonly alarmLed: AlarmLedFeature | null;
   readonly displayMinMax: DisplayMinMaxFeature | null;
   readonly erase: EraseFeature | null;
   readonly lowBattery: LowBatteryFeature | null;
@@ -154,6 +163,7 @@ export const FeatureNames = [
   'captureEstimate',
   'offsetCalibration',
   'alarmMode',
+  'alarmLed',
   'displayMinMax',
   'erase',
   'lowBattery',

@@ -293,6 +293,8 @@ public sealed class XmlLoggerDevice : ILoggerDevice
     public IMemoryFullFeature? MemoryFull => _tree?[P.LogMode] is null ? null : field ??= new MemoryFullFeature(this);
     /// <summary><c>config/sensorN/alarm/mode</c>; null when the tree has none.</summary>
     public IAlarmModeFeature? AlarmMode => _tree?[P.Alarm(0, "mode")] is null ? null : field ??= new AlarmModeFeature(this);
+    /// <summary><c>config/device/led_mode</c>; null when the tree has none.</summary>
+    public IAlarmLedFeature? AlarmLed => _tree?[P.LedMode] is null ? null : field ??= new AlarmLedFeature(this);
     public IPartialDownloadFeature? PartialDownload => null;
     public ICaptureEstimateFeature? CaptureEstimate { get; }
     public IOffsetCalibrationFeature? OffsetCalibration => null;
@@ -368,6 +370,14 @@ public sealed class XmlLoggerDevice : ILoggerDevice
             if (d.Profile.HasHumidity && modes.Humidity is { } h && Mode(1) is { } now && now != h) changes.Add((P.Alarm(1, "mode"), (int)h));
             if (changes.Count > 0) await d.ChangeAsync(changes, ct).ConfigureAwait(false);
         }
+    }
+
+    private sealed class AlarmLedFeature(XmlLoggerDevice d) : IAlarmLedFeature
+    {
+        public Task<bool> ReadAsync(CancellationToken ct = default) =>
+            Task.FromResult(Need(d.Tree.Enum(P.LedMode), P.LedMode).Value != 0);
+
+        public Task SetAsync(bool blink, CancellationToken ct = default) => d.ChangeAsync(P.LedMode, blink ? 1 : 0, ct);
     }
 
     private sealed class DisplayMinMaxFeature(XmlLoggerDevice d) : IDisplayMinMaxFeature

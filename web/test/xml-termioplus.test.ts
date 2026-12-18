@@ -72,6 +72,17 @@ describe('XML device on a real TERMIOPLUS’s files', () => {
     expect((await device.readLive()).alarms).toEqual({ tempAboveMax: true, tempBelowMin: false, humAboveMax: false, humBelowMin: true });
   });
 
+  it('the alarm LED is written and read back', async () => {
+    const { device, mock } = await connected();
+    expect(await device.alarmLed!.read()).toBe(false); // as delivered
+    mock.treeChanges.length = 0;
+    await device.alarmLed!.set(true);
+    expect(mock.treeChanges).toHaveLength(1);
+    expect(await device.alarmLed!.read()).toBe(true);
+    await device.alarmLed!.set(false);
+    expect(await device.alarmLed!.read()).toBe(false);
+  });
+
   it('memory full and alarm mode are written and read back', async () => {
     const { device, mock } = await connected();
     expect(await device.memoryFull!.read()).toBe(MemoryFullPolicy.Overwrite);
