@@ -108,15 +108,15 @@ one at a time. termio-log reads regs 35–36 together and 37 singly, so it is no
 
 | Reg | Seen | Status | Meaning |
 |---|---|---|---|
-| 36 (Hi byte) | `0x0A00` → `0x0100` while recording | ✅ | **Seconds to the next saved sample** (2026-12-05, 10-s interval): counts down 10 → 1, reloads to the interval, and the write index goes up by one in that second. Holds its last value when not recording. With reg 35 it is one 32-bit value, seconds << 8, as the interval (TERMIO 15, 2026-12-18, 5-min interval: `0001 2C00` = 300, then down through `0000 FD00` = 253). `Reg.SampleCountdown` (web) |
+| 35–36 | `0x0A00` → `0x0100` in reg 36 while recording | ✅ | **Seconds to the next saved sample** (2026-12-05, 10-s interval): counts down 10 → 1, reloads to the interval, and the write index goes up by one in that second. Holds its last value when not recording. One 32-bit value, seconds << 8, as the interval (TERMIO 15, 2026-12-18, 5-min interval: `0001 2C00` = 300, then down through `0000 FD00` = 253). `Reg.SampleCountdown` (web) |
 | 37 (Hi byte) | `0x1E00` → `0x0100`, once a second | ✅ | **Seconds to the next measurement** when not recording (2026-12-05): counts down 30 → 1, reloads to 30, and regs 15–16 change in that second. Same at a 1-s and a 2-min interval; no register sets the 30. **While recording at up to 30 s it stops** (the logger measures only when it saves a sample); **at 31 s or more it counts 15 → 1**: a measurement every 15 s, between samples too (TERMIO 15, 2026-12-18: stopped at 15, 16, 20 and 30 s, running at 31, 35, 45, 59, 60 and 300 s). `Reg.MeasureCountdown` (web) |
-| 42, 43 | `0x0166` → `0x016B` → `0x0169` | ❓ | Always equal; follow the temperature (+5 counts for +0.3 °C): probably the raw sensor/ADC value. While recording they change at every saved sample |
+| 42, 43 | `0x0166` → `0x016B` → `0x0169` | ❓ | Always equal; follow the temperature (+5 counts for +0.3 °C): probably the raw sensor/ADC value. They change at a measurement, also between saved samples (2026-12-18) |
 | 45 | `0x0030` → `0x0020` | ❓ | Changed at a measurement and then held (2026-12-05); constant on 2026-12-04 |
 | 46 | `0x0900` → `0x0880` → … → `0x0830` | ❓ | Fell steadily as the logger cooled from a hand: probably a temperature in another encoding |
 | 50 | `0x0033`, constant | ❓ | Same value as reg 24 |
 | 55 | `0x0037`, constant | ❓ | Packed BCD 3.7; maybe the battery voltage (a fresh 3.6 V lithium cell reads ~3.7 V). Watch for it falling over weeks |
 | 30, 31, 40, 47, 49, 51 | change between reads | ❓ | Do not follow the temperature; counters or timers |
-| 29, 32–35, 38, 39, 41, 44, 48, 52–54, 56 | constant | ❓ | Unknown |
+| 29, 32–34, 38, 39, 41, 44, 48, 52–54, 56 | constant | ❓ | Unknown |
 
 **The display's MIN/MAX cannot be read over USB.** Confirmed on the TERMIOPLUS too (2026-12-09): its
 min/max of 22.6 / 23.2 °C and 48.2 / 56.6 %RH were in no readable register, in any of the encodings

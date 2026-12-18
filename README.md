@@ -2,7 +2,7 @@
 
 Read and set up a **Termoprodukt "Logger"** USB temperature datalogger from a Mac, PC or Linux
 computer, in your browser, with nothing to install. The manufacturer's own software
-(TempLogger) runs only on Windows; TermioLog does the same jobs anywhere.
+(TempLogger, LogSoft) runs only on Windows; TermioLog does the same jobs anywhere.
 
 ## [**→ Open TermioLog**](https://termio-log.kusnierz.pl)  
 [→ No Device? -> Demo Mode](https://termio-log.kusnierz.pl/?demo)
@@ -15,20 +15,19 @@ USB port).
 > [!NOTE]
 > **Tested on macOS with four loggers:** a **TERMIO 15** (temperature) and a **TERMIOPLUS**
 > (TERMIO+ on the unit; temperature and humidity), both **with docking station**, and a newer
-> **TERMIOPLUS** and **Termio-2** (temperature, two decimals), both **with USB port**. Other models and Windows or Linux computers should work but
-> nobody has tried them yet. Use it at your own risk, and note your logger's settings before you
-> change them. Have a different model? See [Other loggers](#other-loggers).
+> **TERMIOPLUS** and **Termio-2** (temperature, two decimals), both **with USB port**. Other models
+> and Windows or Linux computers should work but nobody has tried them yet. Use it at your own
+> risk, and note your logger's settings before you change them. Have a different model? See [Other loggers](#other-loggers).
 
 ## What you can do
 
 - **See the temperature now** (and humidity on TERMIOPLUS), with a chart that grows as the
-  logger measures, and the alarm thresholds (min/max).
+  logger measures (also while you use the other pages), and the alarm thresholds (min/max).
 - **Start and stop recordings**: start now, at a set time, or with the logger's button (with USB
-  port also stop at a set time); choose
-  how often it saves a sample and what happens when its memory is full. It tells you how long a
+  port also stop at a set time); choose how often it saves a sample and what happens when its memory is full. It tells you how long a
   recording can run.
-- **Download the recorded samples** (all, or only a time range), look at them on a chart, zoom in, add notes, trim the start
-  and end, and **save as CSV** for Excel or other tools (presets for Excel with a decimal comma
+- **Download the recorded samples** (all, or only a time range), look at them on a
+  chart, zoom in, add notes, trim the start and end, and **save as CSV** for Excel or other tools (presets for Excel with a decimal comma
   or point). Open saved CSV files again later, with or without the logger.
 - **Set the logger up**: its name, clock (from your computer), alarm thresholds, and save a
   backup of its settings. On a logger with USB port also: when the thresholds raise an alarm,
@@ -94,8 +93,9 @@ Linux that does the same as the page. Download it from
 - **TERMIO** (e.g. Termio-1, -2, -15, -31) measures temperature only. **Tested:** TERMIO 15 with
   docking station and Termio-2 with USB port.
 - **TERMIOPLUS** (TERMIO+ on the unit) measures temperature and relative humidity. **Tested:** one
-  with docking station and one with USB port. On loggers with USB port, a full memory
-  and the low-battery sign are still to be tested.
+  with docking station and one with USB port.
+
+On loggers with USB port, a full memory and the low-battery sign are still to be tested.
 
 Have a Termoprodukt logger that does not work, or a model nobody has tried? Please
 [open an issue](https://github.com/Kusnierz-Maciej/termio-log/issues) with the model and what you

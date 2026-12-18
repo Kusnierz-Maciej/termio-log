@@ -1,11 +1,15 @@
 # Development
 
 TermioLog has two apps over one protocol: the .NET 10 command-line tool (`src/`) and the web app
-(`web/`). Protocol notes are in [protocol.md](protocol.md) and [register-map.md](register-map.md);
-the plan and status in [roadmap.md](roadmap.md).
+(`web/`). How the code is laid out: [overview.md](overview.md); the plan and status:
+[roadmap.md](roadmap.md); what still needs a real logger: [hardware-checks.md](hardware-checks.md).
 
-The logger: USB VID `0x7878`, PID `0x7000`, product string `Logger`, manufacturer
-`Termoprodukt`. It speaks Modbus RTU over raw HID and needs no driver.
+There are two kinds of logger, told apart by USB ID; neither needs a driver:
+
+| In the docs and the app | In the code | USB | Protocol |
+|---|---|---|---|
+| with docking station | Modbus line | `7878:7000`, product `Logger` | Modbus RTU over raw HID: [protocol.md](protocol.md) |
+| with USB port | XML line | `0403:6030`, product `FT260` | XML files over XMODEM: [xml-protocol.md](xml-protocol.md) |
 
 ## Command-line tool (.NET)
 
@@ -30,7 +34,8 @@ Use `-r osx-x64` for Intel Macs.
 
 The web app is Vue 3 (Composition API, `<script setup>`) with BootstrapVueNext, Chart.js and
 Vite, built into a single `dist/index.html`. Its HAL is a port of the C# one; both test suites
-read the same protocol vectors from `testdata/protocol-vectors.json`.
+read the same files from `testdata/`: the Modbus vectors (`protocol-vectors.json`), made-up XML files
+and the files of the two real loggers with USB port.
 
 ```sh
 cd web
@@ -56,7 +61,7 @@ Styling is stock Bootstrap and BootstrapVueNext with no custom CSS, so library u
 page looking right; use the components' props and Bootstrap's utility classes for spacing.
 
 Tests use Vitest; component and page tests mount with `@vue/test-utils` on happy-dom and drive
-the Demo logger. happy-dom has no canvas, so those tests stand in for `charts.ts`.
+the Demo loggers. happy-dom has no canvas, so those tests stand in for `charts.ts`.
 
 TypeScript stays on 6.x for now: `vue-tsc` (which checks the `.vue` files) does not run on
 TypeScript 7 yet. Move to 7 once Vue's language tools support it.

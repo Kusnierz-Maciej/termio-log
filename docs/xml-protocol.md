@@ -1,12 +1,12 @@
-# XML loggers (TERMIO-1 line) — protocol
+# XML loggers (with USB port) — protocol
 
 Everything known about the **second** Termoprodukt logger line: the loggers driven by **LogSoft**,
 which talk single-letter commands and XML files over XMODEM through an FTDI FT260 USB bridge.
-This file is the basis for the second HAL (`hal-split.md`). **Checked on two units**, a TERMIOPLUS
+In the app they are the loggers "with USB port". **Checked on two units**, a TERMIOPLUS
 (serial 1301126) and a Termio-2 (131226), both firmware 1.4.2, 2026-12-18: "Seen on a TERMIOPLUS" and
 "Seen on a Termio-2" below and the lines marked ✅; their files are in `testdata/xml-termioplus-1301126/`
-and `testdata/xml-termio-2-131226/`. Other models are not checked. The Modbus line we support
-(TERMIO 15, TERMIOPLUS) is in `protocol.md` and `register-map.md`.
+and `testdata/xml-termio-2-131226/`. Other models are not checked. The Modbus line
+("with docking station") is in `protocol.md` and `register-map.md`.
 
 Sources:
 
@@ -129,10 +129,10 @@ The XML loggers do not share one set of limits (`devices.md`):
 | Memory | 32,000 | 32,000 | 32,000 | 32,000 | 16,000 samples (32,000 readings) |
 | Power | Li-ion (ECO) / ½AA (manual) | same | ½AA | ½AA | ½AA / Li-ion |
 
-How the device states these is unknown ❓: the tree's `min` / `max` / `step` properties (e.g. on
-`logduration` and the alarm limits) and `free_records` may carry them; the model itself may be
-in `devinfo` (LogSoft never reads a model name). Until a dump shows it, the HAL needs a per-model
-fallback table, and the model must be identified first.
+On our two units the device states them itself, and the app reads them: the interval `step`, the alarm
+limits' `min` / `max` props, `reccnt` × `recsize` for the memory, the converters' `precision`, the sensors
+present. The model text does not help (`TPlogA1` on both). How often it measures is stated nowhere; on
+both units it equals the interval step, and the app assumes that where the step is over 1 s.
 
 ## 1. Transport: FTDI FT260 (USB HID ↔ UART)
 
@@ -167,7 +167,7 @@ documents):
   binary blocks as flow control, so the mode must be set to 4 (none).
 - Read-back: feature report `0xE0` (§ 4.6.1) gives `flow, baud[4], data bits, parity, stop
   bits, breaking`. The transports read it after the setup (`UartSettings`, `uartSetupConfirmed`)
-  and do not refuse a mismatch: it is for the dump to show ❓.
+  and do not refuse a mismatch: it is for the dump to show. Our units read back as set ✅.
 - Get `0xA1` = system status (§ 4.4.2): byte 1 the DCNF pins, byte 2 the clock, byte 6 the UART
   mode.
 - Data (§ 4.6.2, § 4.6.3): `[ID, length, data…]`, a report at most 64 bytes with its ID. Output
@@ -177,19 +177,15 @@ documents):
   `0xE0` and `0xE2` (DCD / RI status) are feature reports, read only when asked.
 - Interfaces (§ 1.2.1, DCNF1 / DCNF0): `00` and `11` give two HID interfaces, I²C first, UART
   second; `01` I²C only; `10` UART only. Our transports pick the interface whose report
-  descriptor has the `0xFE` output report ❓.
-- WebHID: `0403:6030` is not on Chrome's HID blocklist as far as known ❓; the page's filter
-  would list both `7878:7000` and `0403:6030`.
+  descriptor has the `0xFE` output report ✅ (our units have just that one).
+- WebHID: Chrome opens `0403:6030` ✅; the page's picker lists it and `7878:7000`.
 
 ### In the browser
 
-Expected to work, not tested ❓:
-
-- **FT260 (`0403:6030`) → WebHID**, the same API the web app uses today. The FT260 is a plain HID
-  device, needs no driver, and is not known to be on Chrome's HID blocklist. The UART is set up
+- **FT260 (`0403:6030`) → WebHID** ✅ works in Chrome on macOS, no driver needed. The UART is set up
   with `sendFeatureReport` (report `0xA1`), data goes out with `sendReport(0xFE, [len, …])` and
-  comes in as `inputreport` events with IDs `0xF0`–`0xFE`. The picker filter gets a second entry.
-- **FT232 reader (older XML loggers, FTDI description `"Logger"`) → Web Serial**, not WebHID: it
+  comes in as `inputreport` events with IDs `0xF0`–`0xFE`.
+- **FT232 reader (older XML loggers, FTDI description `"Logger"`) → Web Serial**, not built ❓, not WebHID: it
   is a serial port (macOS and Windows load FTDI's serial driver automatically), opened with
   `navigator.serial.requestPort` at 57600 8N1. Web Serial is in the same browsers as WebHID
   (Chrome, Edge, Opera, Brave on desktop), not in Firefox or Safari. WebUSB would not work, the
@@ -198,7 +194,7 @@ Expected to work, not tested ❓:
   133-byte XMODEM block must go out without a pause, so queue all reports of a block at once, as
   the Modbus transport already does (`protocol.md`, "No pause inside a request"). FT260 reports
   carry up to 60 bytes, so a block is three reports.
-- The CLI uses HidSharp for the FT260 and `System.IO.Ports` for an FT232 reader.
+- The CLI uses HidSharp for the FT260; an FT232 reader (not built) would need `System.IO.Ports`.
 
 ## 2. Command layer
 
@@ -286,7 +282,7 @@ parsers, `Hal/Xml/XmlFiles.cs`, `web/src/hal/xml-files.ts`):
   children). Booleans are written `t` / `f`; a datetime's parts in the order year … sec, a
   duration's msecs, secs, mins, hours, days.
 - `cmd` entries have **child elements** `name`, `call`, `type` (LogSoft `cCommand`); for the
-  converters' `<i>` the form (child elements or attributes) is unknown ❓, our parser takes both.
+  converters' `<i>` a Termio-2 uses `<prop name="…">` ✅; our parser also takes child elements and attributes.
 - Recorded data (`Logi.GetLogs`): per sample the temperature value, then the humidity value when
   bit 1 of `sensors` is set; sample n at start + duration × (n − 1); `duration` may carry
   milliseconds.
@@ -351,9 +347,9 @@ LogSoft stop: it first writes `config/logger/start_triggers/devon = f`, then sen
 
 ### Errors (`X`) and status report (`x`)
 
-Plain-text XML right after `O`: `<errors><module name type="enum|flags">…</module></errors>`, a
+Plain-text XML (`X` without an `O` ✅): `<errors><module name type="enum|flags">…</module></errors>`, a
 module listed only when it has an error 📄. `x` (status report) appears only in the 2026 note and
-LogSoft; its content is unknown ❓.
+LogSoft; our units do not have it (`E`) ✅.
 
 ## 5. Session
 
@@ -374,7 +370,7 @@ through the same USB link. Auto-baud: send `U` (`0x55`) until it answers `A` (Lo
 "read changed values". termio-log must never send anything while the logger might be in the
 bootloader, and never send `U`.
 
-## 7. Safety rules for the first hardware session
+## 7. Safety rules for a unit not seen before
 
 Read-only first, like the Modbus dump-before-write routine:
 
@@ -385,32 +381,26 @@ Read-only first, like the Modbus dump-before-write routine:
 2. Then single writes with a read-back: `s` for the name, the clock, one threshold.
 3. Only then `R`, `S`, `A`, `B`.
 4. **Never** in tests: `D`, `e` (`DELETE`), `v` (service mode), `F` (debug test file), `U`, `?`,
-   `r`, anything while the button is held at power-on. The one exception is the planned erase
-   check (`hardware-checks.md` § 3), after a dump and a download; only the client's erase sends
-   `D` / `e`.
+   `r`, anything while the button is held at power-on. The one exception is the app's own
+   erase, after a dump and a download; only it sends `D` / `e`.
 
 ## Unknowns
 
-Answered for the TERMIOPLUS above: the FT260 setup, the real files, the enum values, the clock, the
-alarm state, the interval step, how often the live value changes. Open for the other models:
+On our two units:
 
-- FT260 setup without `libft260.dll`: feature report codes and layout (AN_394), which HID
-  interface carries the UART, which input report IDs the device uses, whether WebHID opens it.
-- Real `c`, `a`, `d`, `x`, `X` and `f` replies: the full tree, enum values, `logmode`,
-  `alarm/mode`, `led_mode`, `always_on`, the unit of `free_records` / `reccnt`.
-- Whether the device still uses the shortened XMODEM timeouts and `C`-only start of 2012, or the
-  "planned" ones (start with `NAK`, 0.5 s).
-- What `x` returns; what `v` (service mode) enables and how to leave it.
+- A full memory, and what Circular does to the recordings; the low-battery flag and `B`; the power-on
+  trigger (`hardware-checks.md` § 3).
+- `always_on`, `valtype`, and why LogSoft writes `devon = f` before `S`.
+- What `v` (service mode) enables and how to leave it.
 - Calibration `x0` / `x1`: offset and gain, or two reference points?
-- Device clock: is it written as `status/device/time` with `s`, and is it local time?
-- Whether `d` contains the alarm state (what the display's ↑/↓ arrows correspond to).
-- Download progress: `f` sends one file of unknown length; the total could be estimated from
-  `reccnt` / `free_records` ❓.
-- TERMIOPLUS-E: same protocol? Humidity as `sensor1`?
-- How to tell the model (TERMIO-1 / 2 / 15 / 31 / PLUS) and its limits from the device: a
-  `devinfo` value, the `c` configuration, or the tree's `min` / `max` / `step` properties.
+
+Other models and firmware:
+
+- Whether they give the same tree, limits and replies (TERMIO-1, -15, -31, TERMIOPLUS-E), what `x` returns
+  where it exists, and whether `D` (firmware below 1.42) works as LogSoft has it.
+- How to tell the model: our TERMIOPLUS and Termio-2 both say `TPlogA1`.
 - Which hardware revisions of TERMIO-15 / TERMIOPLUS are XML and which Modbus.
-- How often the TERMIO-1's live value changes (2 × per second by its manual).
+- How often they measure (the TERMIO-1 2 × per second by its manual).
 - The "external USB reader" of the older XML loggers: FT232 (`"Logger"` description, D2XX) or
   FT260? LogSoft supports both. An FT232 reader is a serial port, not HID, so WebHID cannot open
   it (Web Serial could).

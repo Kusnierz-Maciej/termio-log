@@ -1,7 +1,8 @@
-# HAL split: Modbus and XML loggers — plan
+# HAL split: Modbus and XML loggers
 
-The agreed plan (Option A, decisions below), not implemented yet. Goal: support the XML line
-(TERMIO-1, `xml-protocol.md`) beside the Modbus line (TERMIO 15, TERMIOPLUS, `protocol.md`)
+**Status: built** (Option A, December 2026) and checked on a TERMIO 15, a TERMIOPLUS and a Termio-2. This
+is the plan and its reasons, with "as built" notes; the layout in short: `overview.md`. Goal: support
+the XML line (`xml-protocol.md`) beside the Modbus line (TERMIO 15, TERMIOPLUS, `protocol.md`)
 without breaking either, in both the CLI (C#, `src/TermioLog.Hal`) and the web app (TS,
 `web/src/hal`). The two codebases keep mirroring each other, as today.
 
@@ -16,7 +17,7 @@ without breaking either, in both the CLI (C#, `src/TermioLog.Hal`) and the web a
 | Clock, name, interval, thresholds | registers | tree values |
 | Start | start mode: button **or** computer **or** scheduled | triggers: button **and/or** clock **and/or** power-on; plus stop triggers and stop time |
 | Start / stop now | start: reg 82 (only in "computer" mode); stop: rewrite the start mode (regs 80 / 81) | `R` / `S` |
-| Memory full | wrap-around flag (reg 83) | `config/logger/logmode` ❓ |
+| Memory full | wrap-around flag (reg 83) | `config/logger/logmode` |
 | Alarm reset | rewrite reg 0 high byte (not a vendor feature) | `A` |
 | Low-battery flag | battery % only; flag clear unknown | `lobatt_detected`, cleared with `B` |
 | Erase | none (start a new recording) | `D` / `e DELETE` |
@@ -114,10 +115,12 @@ serve both calls from that, or `DownloadAsync` can come first and fill the list.
 |---|---|---|---|---|
 | `StartMode` — button / computer / scheduled | ✅ | — | `SetStartAsync`, `LoggingConfig.StartMode` | start mode select |
 | `Triggers` — start and stop triggers, start / stop time | — | ✅ | — | trigger checkboxes, start / stop time |
-| `MemoryFull` — stop / overwrite | ✅ | ❓ (`logmode`) | `SetMemoryFullPolicyAsync` | stop / overwrite when full |
+| `MemoryFull` — stop / overwrite | ✅ | ✅ (`logmode`) | `SetMemoryFullPolicyAsync` | stop / overwrite when full |
 | `PartialDownload` — from sample N, resume | ✅ | — | `range` argument in web `download()` | "download from sample N" |
 | `CaptureEstimate` — memory fill, end time | ✅ (capacity constant) | ✅ (`free_records`) | `EstimateCapture` | memory fill and end estimate |
 | `OffsetCalibration` — offset per channel | ✅ | — | `Read/Set/UnsetCalibrationAsync` | Service page calibration |
+| `AlarmMode` — when the thresholds raise an alarm (added 2026-12-18) | — | ✅ | — | Live → Alarm thresholds |
+| `AlarmFlash` — flash on an alarm (added 2026-12-18) | — | ✅ | — | "Flash on alarm" on Live and Device |
 | `DisplayMinMax` — the display's MIN / MAX | — | ✅ | — | MIN / MAX on the Live page |
 | `Erase` — erase all data | — | ✅ | — | "erase data" (confirmation, refused while recording) |
 | `LowBattery` — flag, clear | — | ✅ | — | low-battery warning and "clear" |
@@ -136,16 +139,15 @@ As built (Phase 1, `Devices/Features.cs`, `LoggerDevice.Features.cs`; TS `hal/fe
   times as in the full download (new in C#; the web app had it). `CaptureEstimate`: the pure
   estimate. `OffsetCalibration`: read / set / unset.
 - `RawAccess` has one kind per line: Modbus `IRegisterAccess` (TS `kind: 'registers'`),
-  **read-only**; the XML tree access joins it in Phase 2. C#: `device.RawAccess is IRegisterAccess r`.
-- The XML-line features are null on Modbus. Their members, from `xml-protocol.md` and not yet
-  checked on hardware: `Triggers` read / set a `TriggerSetting` (start triggers button / clock /
+  **read-only**; XML `ITreeAccess` (`kind: 'tree'`). C#: `device.RawAccess is IRegisterAccess r`.
+- The XML-line features are null on Modbus. Their members: `Triggers` read / set a `TriggerSetting` (start triggers button / clock /
   power-on, stop triggers button / clock, start and stop time; a clock trigger needs its time),
   `DisplayMinMax` reads `MinMaxValues`, `Erase` (`EraseAsync`, TS `run()`, refused while
   recording), `LowBattery` reads and clears the flag.
 - **XML device** (Phase 4): `XmlLoggerDevice` over the command client and the info tree,
   `XmlProfile` (the profile from the tree, the tree paths); TS `hal/xml-device.ts`. `RawAccess`
-  on XML is `ITreeAccess` (TS `kind: 'tree'`, read the whole tree). `Erase` and `MemoryFull` stay null on it until checked
-  on hardware; the fake keeps `Erase` for the UI.
+  on XML is `ITreeAccess` (TS `kind: 'tree'`, read the whole tree). `Erase`, `MemoryFull`,
+  `AlarmMode` and `AlarmFlash` were added once checked on the loggers.
 - **Device-level fake** (decision 6): `FakeLoggerDevice` (TS `hal/fake-device.ts`), shape
   `ModbusLike` or `XmlLike`, holds settings, recording state and samples, time moved by
   `AdvanceTo`. TS has a common interface for it, `CommonLoggerDevice` (`hal/device.ts`), which
@@ -230,12 +232,12 @@ interface DeviceProfile {   // web/src/hal/models.ts; C#: Model/DeviceProfile.cs
   resolution: { temperature: number; humidity: number | null };  // 0.1 (Modbus) vs 0.01 / 0.001 (XML)
   interval: { minSeconds: number; maxSeconds: number };          // Modbus 1 … 2^24 − 1
   thresholds: { temperature: ValueRange; humidity: ValueRange | null };
-  nameMaxBytes: number;                                          // 44 on Modbus, ? on XML
+  nameMaxBytes: number;                                          // 44 on Modbus, 31 on XML
   battery: 'percent' | 'lowFlag';
   liveRefreshSeconds: number;                                    // how often the live value changes:
-                                                                 // Modbus 30 when idle; XML 0.5 (TERMIO-1),
-                                                                 // Termio-2 30 (its interval step)
-  maxSamples: number;                                            // Modbus: DeviceCapacity; XML: free_records ❓
+                                                                 // Modbus 30 when idle; XML its interval step
+                                                                 // (TERMIOPLUS 15, Termio-2 30)
+  maxSamples: number;                                            // Modbus: DeviceCapacity; XML: reccnt × recsize
   multipleRecordings: boolean;                                   // XML true: a start adds a recording with its own
                                                                  // start and interval; Modbus false: a start replaces
                                                                  // the one, timed from the current settings
@@ -255,9 +257,10 @@ TERMIOPLUS: humidity, 16,000 samples; `xml-protocol.md`), and the same model nam
 or XML (`devices.md`). So the profile is built at connect time:
 
 1. **From the device** where it says so: Modbus reg 17 (humidity, capacity); XML tree properties
-   (`min` / `max` / `step`), `free_records`, the sensors present ❓ (to be confirmed by a dump).
+   (`min` / `max` / `step`), `reccnt` × `recsize`, the converters' `precision`, the sensors present.
 2. **From a per-model table** for the rest (`devices.md`), keyed by what the device reports
-   (Modbus device type; XML model ❓).
+   (Modbus device type). Not needed on XML so far, and not possible by model: a TERMIOPLUS and a
+   Termio-2 report the same one.
 3. **From a safe default** when the model is unknown: the widest limits of its line, with the
    model shown as unknown, as `DeviceCapacity` does today for unknown device types.
 

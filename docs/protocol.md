@@ -1,6 +1,7 @@
 # TermioLog HAL — Wire Protocol
 
-This is the exact, verified protocol the Logger uses. It was confirmed by a live round-trip
+This is the exact, verified protocol of the loggers **with docking station** (the Modbus line); those with
+USB port are in `xml-protocol.md`. It was confirmed by a live round-trip
 from macOS (hidapi) on 2026-12-04 and cross-checked against the reference app source at
 `~/Downloads/TempLogger` (`KomunikacjaModbus.cs`, `cModbusSender.cs`, `cModbusCrc16.cs`).
 
@@ -40,15 +41,14 @@ private byte PortReadByte() {
 
 > Why the earlier dumped app (`LogSoft.exe`) did **not** work: it speaks the other protocol,
 > single-letter commands + XML over XMODEM through an FTDI FT260 (`0403:6030`) or FT232 bridge.
-> Both protocols are current, and the same model names appear with both: the TERMIO-1 uses the
-> XML one, our TERMIO 15 and TERMIOPLUS the Modbus one, while today's TERMIO-15 / TERMIOPLUS
-> may be XML (see `xml-protocol.md`, `devices.md` "Vendor software", and `hal-split.md` for
-> supporting both). The name "LogSoft" also covers an older Modbus program (v0.46). This device
+> Both protocols are current, and the same model names appear with both: our Termio-2 and newer
+> TERMIOPLUS use the XML one, our TERMIO 15 and older TERMIOPLUS the Modbus one (see `xml-protocol.md`, `devices.md` "Vendor software", and `hal-split.md` for
+> how both are supported). The name "LogSoft" also covers an older Modbus program (v0.46). This device
 > is Modbus-over-HID. Do not reuse anything from the XML LogSoft (96, 10.1) for it.
 >
 > Termoprodukt's documents (2026-12-15) describe only that XML line. Their note that the TERMIO
 > and TERMIOPLUS use it too **does not match the units we tested:** the TERMIO 15 and the
-> TERMIOPLUS enumerate as VID `0x7878` / PID `0x7000` (`"Logger"`), take 2-byte `[0x00, byte]`
+> older TERMIOPLUS enumerate as VID `0x7878` / PID `0x7000` (`"Logger"`), take 2-byte `[0x00, byte]`
 > reports, ignore FT260 feature reports, and answer Modbus with valid CRCs, as the vendor's own
 > TempLogger app expects. There is no vendor document for the Modbus line; this file and
 > `register-map.md` are the only description of it.

@@ -1,5 +1,8 @@
 # Checks waiting for hardware
 
+**Open after v1.0.0, in the owner's order:** a full memory on the TERMIOPLUS with USB port (about 3 days),
+low battery, Windows; the TERMIOPLUS with docking station (§ 1) when it is on the desk.
+
 Everything built or assumed without a logger at hand, to check when one is on the desk. Work
 that needs no hardware goes on meanwhile; add a line here whenever code rests on something not
 seen on a real unit, and tick it (with the date and what was seen) when checked. Details live in
@@ -16,11 +19,12 @@ unchanged. Units: TERMIO 15 `000033651903` (`0x0310`, temperature) and TERMIOPLU
 (`0x0210`, humidity). The ticks below are for the TERMIO 15 (2026-12-17); the TERMIOPLUS
 (humidity columns, humidity thresholds) is still to do.
 
-**Recheck before v0.14.0, TERMIO 15, 2026-12-18 (macOS, dock; trimmed release build and web production
+**Recheck before v1.0.0, TERMIO 15, 2026-12-18 (macOS, dock; trimmed release build and web production
 build, a Termio-2 plugged in too):** CLI reads as v0.13.1 and the CSV of 326 samples byte-identical;
 name, interval, thresholds, memory full, clock, start / stop, thresholds refused while recording.
 Web: every page, thresholds, interval and replace warnings, a recording at 10 s, download, CSV in
-tenths, link test 10/10. Settings restored.
+tenths, link test 10/10. Settings restored. Later that day: the countdown registers while recording at
+10 s to 5 min (`protocol.md`).
 
 Read-only first:
 
@@ -102,16 +106,15 @@ Then writes (dump first, restore after):
 - [ ] TERMIOPLUS capacity 16,000 (from the manual, not measured).
 - [ ] Calibration offsets (regs 300 / 301) had no visible effect on the TERMIOPLUS: when does
       the firmware apply them?
-- [ ] Interval shorter than the 30 s sampling period: does every sample change with a fast
-      temperature change? (`roadmap.md`, Known unknowns.)
+- [x] Interval shorter than the 30 s sampling period: the TERMIO 15 measures for every saved sample at 30 s
+      or less, every 15 s above (2026-12-18, `protocol.md`). The TERMIOPLUS not checked.
 - [ ] Windows: the trimmed `termiolog.exe` from a release zip on the real logger.
 
-## 3. XML line (Phase 3, Termio-2 and the new TERMIOPLUS)
+## 3. XML line (Termio-2 and TERMIOPLUS with USB port)
 
 **TERMIOPLUS 1301126, 2026-12-18 (macOS, CLI and scripts over the C# HAL): the protocol works.** What
 was seen is in `xml-protocol.md`, "Seen on a TERMIOPLUS"; the files are in
-`testdata/xml-termioplus-1301126/`. Done there, so the items below are open **only
-where marked**: USB ID and UART, dump, all parsers, command layer, retries, clock / name / interval /
+`testdata/xml-termioplus-1301126/`. Done there: USB ID and UART, dump, all parsers, command layer, retries, clock / name / interval /
 thresholds / `logmode` / alarm mode with read-back, `R` / `S` / `A`, clock start, `f` with two
 recordings, refusals while recording, erase. Settings restored afterwards (the clock was set; the
 stored start and stop times are from the clock test, 2026-12-18 15:55, their triggers off).
@@ -144,9 +147,14 @@ Still open on the TERMIOPLUS:
       is needed; `B` with the low-battery flag set.
 - [ ] Cross-check of a setting in LogSoft.
 
-The read-only session is in `roadmap.md`, Phase 3, under the safety rules of `xml-protocol.md`
-§ 7. Never send `D`, `e`, `v`, `F`, `U`, `?`, `r`. Assumptions made by code written before that
-session (add one line per assumption as Phase 2 goes on):
+For a unit not seen before: the safety rules of `xml-protocol.md` § 7. Never send `D`, `e`, `v`, `F`, `U`,
+`?`, `r` by hand.
+
+### Assumptions made before the first session
+
+Written before a real logger was seen. The two units answered most of them (`xml-protocol.md`, "Seen
+on a TERMIOPLUS" and "Seen on a Termio-2"; what is left for them is in the list above). Kept, unticked,
+as the list to go through with **another model, firmware or Windows**.
 
 - [x] **Erase (delete data), first thing after the read-only dumps** (the owner's wish,
       2026-12-17). The vendor's LogSoft has it ("Kasuj" in the files panel, `MainForm`):

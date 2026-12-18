@@ -1,5 +1,8 @@
 # Diagnostics dump
 
+This is the dump for loggers **with docking station** and unknown devices. Loggers with USB port have their
+own: Service → Logger dump, or `termiolog dump` (`cli.md`; format: `xml-protocol.md` § 7).
+
 **Service → Diagnostics → Save diagnostics data** saves everything the logger lets us read to a
 JSON file. It is for a logger we do not support, or one that misbehaves: the owner sends us the
 file, and we can see the raw data without having the device.

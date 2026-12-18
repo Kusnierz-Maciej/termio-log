@@ -2,12 +2,13 @@
 
 Date: 2026-12-18. Read this first, then `docs/roadmap.md` ("XML line and HAL
 split"). What waits for a logger on the desk: `docs/hardware-checks.md`.
+How the code is laid out: `docs/overview.md`.
 
 ## Where we stopped (2026-12-18)
 
-**First session with a real XML logger** (TERMIOPLUS 1301126, micro-USB into the dock). The CLI
-and the web app (Chrome) work on it: read, settings, recording, download, erase. Facts: `xml-protocol.md`, "Seen on a
-TERMIOPLUS". Dumps in the owner's `~/Desktop/termio-dumps/xml-1301126/`. Memory erased (it arrived
+**The XML line is merged and released as v1.0.0.** The CLI and the web app (Chrome) work on a
+TERMIOPLUS (1301126) and a Termio-2 (131226): read, settings, recording, download, erase. Facts: `xml-protocol.md`, "Seen on a
+TERMIOPLUS" and "Seen on a Termio-2". Dumps in the owner's `~/Desktop/termio-dumps/xml-1301126/`. Memory erased (it arrived
 empty), settings restored.
 
 What the unit changed in the code (C# and TS):
@@ -34,12 +35,10 @@ What the unit changed in the code (C# and TS):
 - From the Termio-2: converters as props; **decimals from the profile** (`TemperatureDecimals`, 1 or 2),
   in the readings, the Data page, the CSV and the thresholds; a file keeps the decimals it was saved with.
 
-**Next session, in order:**
-1. The rest of `hardware-checks.md` § 3, "Still open".
-2. Termio-2 (131226): done (CLI, web, buttons, flash), except a full memory.
-3. TERMIOPLUS (Modbus, humidity) regression checks, § 1 / § 2, when it is on the desk.
-4. Release (v0.14.0 proposed): branch reviewed, README and docs updated, TERMIO 15 rechecked on it.
-   Then the full-memory test on the TERMIOPLUS (about 3 days at 15 s).
+**Next, in the owner's order:**
+1. Full memory on the TERMIOPLUS 1301126: put aside for about 3 days at 15 s.
+2. Low battery, Windows (`hardware-checks.md` § 3).
+3. TERMIOPLUS with docking station: regression checks, § 1 / § 2, when it is on the desk.
 
 Dev Chrome over CDP (used today for the web checks; the scratchpad may be gone): launch Chrome
 with `--remote-debugging-port=9333 --user-data-dir=<scratch>/chrome-profile`, drive the
@@ -50,31 +49,32 @@ picks the device in the WebHID dialog once, later loads reconnect on their own.
 
 termio-log drives Termoprodukt temperature / humidity loggers without the vendor's Windows-only
 software: a .NET 10 CLI (`termiolog`) and a web app in `web/` (Vue 3 + TypeScript over WebHID,
-https://termio-log.kusnierz.pl). Latest release **v0.13.1** (from `main`). Both share one HAL design
+https://termio-log.kusnierz.pl). Latest release **v1.0.0** (from `main`). Both share one HAL design
 (C# in `src/TermioLog.Hal`, TS port in `web/src/hal`) and the protocol vectors in
 `testdata/protocol-vectors.json`.
 
 **Termoprodukt ships two protocols**, and the same model names appear with both:
 
-| | Modbus line (supported) | XML line (on `xml-logger`, works on a TERMIOPLUS) |
+| | Modbus line ("with docking station") | XML line ("with USB port") |
 |---|---|---|
 | USB | `7878:7000` "Logger", custom HID, 1 byte per report; on our units an **external reader** (round plug → mini-USB) | FTDI FT260 `0403:6030` (HID ↔ UART 57600 8N1), or an older FT232 reader (serial) |
 | Protocol | Modbus RTU, registers | one-letter commands, XML files over XMODEM-CRC |
 | Vendor app | TempLogger 1.2 (2026), LogSoft v0.46 (older) | LogSoft 96 / 10.1 |
 | Docs | `protocol.md`, `register-map.md` | `xml-protocol.md` |
 
-The plan to support both is `hal-split.md` (agreed): a common `ILoggerDevice`, recordings
+How both are supported (`hal-split.md`): a common `ILoggerDevice`, recordings
 (Modbus = one, reconstructed), a per-device `DeviceProfile` and optional feature objects that
 the UI shows or hides. Device facts and the vendor's software list: `devices.md`.
 
 ## Where things are
 
-- `main`: released code (v0.13.1).
-- `xml-logger` (pushed, **not merged**; was `feat/xml-logger-docs`): the XML protocol docs, the HAL split plan, the
-  vendor software and product survey, this handoff and the roadmap, **and the Phase 1 work so
-  far** (the owner chose to continue on this branch, not a branch per phase).
+- `main`: released code (v1.0.0), with the XML line merged from `xml-logger`.
+- Real loggers' files: `testdata/xml-termioplus-1301126/`, `testdata/xml-termio-2-131226/`.
 
-## Progress (2026-12-16)
+## History of the XML work (2026-12-15 to 12-17, before the first real logger)
+
+Each entry says what was true when it was written. Where it differs from "Where we stopped" above, the
+entry is out of date.
 
 Phase 1, done (C# and TS together, all tests green: `dotnet test` 212, web 318, typecheck clean):
 
@@ -444,11 +444,6 @@ Known gaps to keep in mind:
   start mode that only Modbus has; the Recording form and `recording-form.ts` build on it. Fine
   for now; if the XML device needs more (e.g. the running recording's start for "since"), give
   the summary a field of its own rather than a stand-in.
-- **XML feature members** are defined from `xml-protocol.md` and implemented only by the fake:
-  check them against the real tree in Phase 3 (whether triggers can change while recording,
-  whether a start clears the arrows, LogSoft's stop writing `devon = f` before `S`, whether the
-  low flag comes back while the battery stays low). `LowBattery.ReadAsync` and
-  `LiveReading.Battery` carry the same flag; keep one for the UI.
 - **From the `LiveReading` step:** nothing outside the tests calls `ReadStateWordAsync` /
   `readStateWord()` yet, and in C# it needs a cast to `LoggerDevice` (it is not on
   `ILoggerDevice`). Decide with the Service page whether it moves under `RawAccess`
@@ -479,9 +474,6 @@ Known gaps to keep in mind:
     mock, so a `triggers set` does not carry over to the next command (as for `--mock`).
   - The XML demo has a link now (the XML mock): the dump reads it, the link test hides, and
     the diagnostics dump is refused as on an FT260 (Modbus only).
-  - The Data page downloads all recordings into one sample list; its info (`intervalSeconds`
-    from the current setting) describes only the logger's setting. The download UI step (one
-    chart per recording) fixes this.
   - The fake is **stricter** than the Modbus device: it refuses a name over
     `Profile.NameMaxBytes` and an interval outside the profile (the Modbus HAL truncates the
     name and does not check the interval). The UI step should check both by profile, so the
@@ -489,13 +481,7 @@ Known gaps to keep in mind:
   - The fake's own Modbus members (`SetStartAsync`, `SetMemoryFullPolicyAsync`, calibration)
     still throw on the XML-like shape (C# `NotSupportedException`, TS `Error`); they are no longer
     on the common interface, so only tests reach them.
-  - `DeviceInfo` is Modbus-shaped (`DeviceType`, `FirmwareVersion`, `HardwareRevision`,
-    `Model` from the device type): the XML-like fake reports type 0, so `Model` is "0000".
-    Decide what the Device page and the CLI `info` show for an XML logger.
-  - `XmlLikeProfile` values (name 32 bytes, interval up to 24 h, capacity 16000 / 32000,
-    humidity resolution 0.1) are guesses: replace them from the first dump.
-- **From the CLI step:** `info` on an XML logger still shows the Modbus-shaped `Model` ("0000")
-  and `Revision` ("0:0"); decide with the `DeviceInfo` reshape. `capacity` on a logger with
+- **From the CLI step:** `capacity` on a logger with
   triggers says "unknown (no scheduled start)" even with a clock start trigger (the estimate
   counts only from a start-mode start time). `interval set` on Modbus still does not warn
   that stored samples get the new interval's times (the web page asks); `triggers set` takes the
@@ -505,17 +491,12 @@ Known gaps to keep in mind:
   its own `ModbusClient` (Modbus-only tool), not `RawAccess`.
 
 - **From the XML-only UI step:**
-  - The triggers editor is locked while recording, like the rest of the form; whether an XML
-    logger takes trigger changes while recording is unknown (Phase 3). There is no "Cancel
+  - The triggers editor is locked while recording, like the rest of the form. There is no "Cancel
     scheduled start" for a pending clock start trigger: untick Clock on the Recording page.
   - "Future" for a clock time is this computer's time, as for the Modbus scheduled start, not the
     logger's clock.
   - On the XML-like shape the Overview and Recording page show no "since …" while recording (no
     start-mode start time); the running recording's start is in `listRecordings`.
-  - The Live page reads `displayMinMax` on every refresh (one more call a second); on the XML
-    line `d` returns both with the live reading, so the XML device can serve both from one read.
-  - Values show at 0.1 (`temp()` / `hum()` in `format.ts`) though the XML-like profile has 0.01 °C:
-    format by the profile's resolution with the XML device (Phase 4).
   - The erase confirmation gives the stored sample count, not the number of recordings
     (`listRecordings` may need the whole `f` download on XML). "Download first" on the Data page
     only loads the samples into the page: they still need Save CSV.
@@ -529,8 +510,6 @@ Known gaps to keep in mind:
     its own start, its recording's interval (from `listRecordings`) and name.
   - A file per recording is one `saveFile` each: where the browser has a Save dialog it asks once
     per file; cancelling one stops the rest ("Saved 1 of 2 files…").
-  - The tabs and the save toggle are checked in tests (happy-dom), not yet in a browser; the
-    toolbar may wrap on narrow screens with the toggle.
 
 ## Hardware
 
@@ -539,8 +518,8 @@ Known gaps to keep in mind:
 | TERMIO 15, serial `000033651903`, made 2019 | Modbus, type `0x0310`, rev 1:30 | Temperature only. External reader |
 | TERMIOPLUS, serial `000050052005`, made 2020 | Modbus, type `0x0210`, rev 1:30 | Temperature + humidity. External reader |
 | Reader alone | — | Transparent bridge: no reply without a logger; 2-byte HID feature report reads `00 00`, never written (`protocol.md`) |
-| **Termio-2** (ordered 2026-12-15) | XML ✅ | Shop: 0.01 °C, from 1 min, sampling every 30 s. **Ours (131226, seen 2026-12-18) is XML** and measures every 30 s, not 2 × per second |
-| **TERMIOPLUS, current production** (ordered 2026-12-15) | **unknown** | Its USB ID tells which protocol today's TERMIOPLUS uses: `7878:7000` Modbus, `0403:6030` XML |
+| **Termio-2**, serial 131226 | XML ✅ | Temperature, 0.01 °C. Measures and records in steps of 30 s. No LED: the screen flashes |
+| **TERMIOPLUS, current production**, serial 1301126 | XML ✅ | Temperature + humidity, 0.1. Measures and records in steps of 15 s |
 
 On Apple Silicon, connect through a USB hub or dock (`protocol.md`, Modbus reader loses bytes
 when plugged in directly). The FT260 (XML line) works without one (2026-12-18).
@@ -566,36 +545,10 @@ when plugged in directly). The FT260 (XML line) works without one (2026-12-18).
   and say so.
 - Web UI: stock Bootstrap and library CSS, no custom CSS.
 - Hardware: **dump before write**; read-only first on any new unit. On XML loggers never send
-  `D`, `e`, `v`, `F`, `U`, `?`, `r` (`xml-protocol.md`, safety rules), except the planned erase
-  test after a dump and a download (`hardware-checks.md` § 3). Only one program can hold a
+  `D`, `e`, `v`, `F`, `U`, `?`, `r` (`xml-protocol.md`, safety rules), except through the
+  app's own erase, after a dump and a download. Only one program can hold a
   logger at a time (CLI, web app or vendor app).
 - CSV only (no PDF); no host-clock dependency in device logic.
-
-## Next steps
-
-Follow `roadmap.md`, "XML line and HAL split". In short:
-
-1. **Phase 1 — HAL split on Modbus only, no behaviour change** (in progress): recordings ✅,
-   CSV column ✅, `DeviceProfile` ✅, optional feature objects ✅, `LiveReading` ✅, Modbus mock
-   reg 0 and recording ✅, device-level fake ✅, web pages on the common interface ✅, XML-only UI
-   (web) ✅, CLI by features and profile ✅, demo dialog ✅, Modbus-only members off the common
-   interface ✅, download UI with save options (web and CLI) ✅. Left: the hardware checks on
-   both Modbus units, kept with every other check that needs a unit in `hardware-checks.md`
-   (the owner's choice, 2026-12-16: go on with what needs no hardware, check later). Phase 2
-   goes on meanwhile. The roadmap checkboxes are the list. C# and
-   TS together; all existing tests keep passing (a changed test = a deliberate contract change, named in the commit).
-2. **Phase 2 — XML groundwork without hardware** ✅ (2026-12-17): FT260 transport, XMODEM-CRC
-   client, XML tree and data parsers, the read-only dump (`termiolog dump`, Service → XML
-   logger dump); unit tests on synthetic vectors. Every assumption waits in
-   `hardware-checks.md` § 3.
-3. **Phase 3 — first session with the new loggers**: identify both by USB ID, read-only dumps,
-   live refresh rate test, save everything to `testdata/`, fill the unknowns in
-   `xml-protocol.md`.
-4. **Phase 4 — `XmlLoggerDevice`**, factory by USB ID, UI. Started on the synthetic files
-   (C# and TS devices ✅, line by USB ID in the CLI and the web app ✅, the demo and
-   `--mock-xml` on the XML device ✅, the Live page's polling by the profile ✅, erase as
-   LogSoft ✅); docs and release after Phase 3. Everything rechecked against
-   the Phase 3 dumps.
 
 ## Commands
 

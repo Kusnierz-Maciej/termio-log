@@ -48,7 +48,7 @@ protocols.
 | `setup_TempLogger_1.2.0.0.zip` (v1.2, 26.01.2026) | "Termio, Termio+" | Modbus, `7878:7000` | The app our register map comes from; released this year, so the Modbus line is still maintained |
 | `logsoftv46.zip` (LogSoft v0.46) | "Termio i Termioplus (z zewnętrznym czytnikiem, funkcją aktywacji)" | Modbus over HID | Native (not .NET) app: `HID.DLL`, a `ModbusProtocol` function, logger activation, classes named like TempLogger's (`CLoggerName`, `CVersionFirmware`, `CActivationDate`). The older Modbus program |
 
-**Our two units connect through an external reader**: a USB adapter with a round connector on
+**Our two Modbus units connect through an external reader**: a USB adapter with a round connector on
 the logger side and mini-USB on the computer side, not a USB port in the logger. So the
 `7878:7000` "Logger" HID device is the **reader**; the logger behind it talks to the reader over
 its own link. The XML line had external readers too (LogSoft 10.1 manual: "czytnik USB" with an
@@ -80,7 +80,7 @@ it: the protocols are not compatible and the result is untested).
 | Display | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) | temperature, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) | temperature and humidity, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery | temperature and humidity, HOLD/MIN/MAX, ↑/↓ alarm arrows, WAIT/LOG, low battery, backlight (about 9 s) |
 | Alarm signal | ↑/↓ arrows + flashing red LED | arrows + flashing LED | arrows + flashing LED | arrows + flashing LED | arrows |
 | Size, weight | 45 × 100 × 19 mm, 85 g | 60 × 120 × 20 mm, 85 g, magnet on the back | 60 × 120 × 20 mm, 85 g, magnet on the back | 45 × 100 × 19 mm, 85 g | 60 × 120 × 20 mm, 85 g |
-| Protocol, USB ID | our unit (2019): Modbus `7878:7000` (verified); current production: LogSoft linked, so possibly XML | XML, FT260 `0403:6030` (LogSoft; not seen on hardware) | XML, FT260 `0403:6030` (our unit 131226, verified) | our unit (2020): Modbus `7878:7000` (verified); our unit 1301126: XML, `0403:6030` (verified) | probably XML |
+| Protocol, USB ID | our unit (2019): Modbus `7878:7000` (verified); current production: LogSoft linked, so possibly XML | XML, FT260 `0403:6030` (from LogSoft; we have not seen one) | XML, FT260 `0403:6030` (our unit 131226, verified) | our unit (2020): Modbus `7878:7000` (verified); our unit 1301126: XML, `0403:6030` (verified) | probably XML |
 | Device type (reg 17) | `0x0310` (this unit, verified) | unknown | unknown | `0x0210` (verified 2026-12-09; high byte `0x02` = humidity, as in the vendor app) | `0x02xx` assumed |
 | Alarm arrows in reg 0 | bits 9 / 10 | unknown | unknown | temperature bits 9 / 10, humidity its own bits 11 / 12 (verified) | assumed as TERMIOPLUS |
 
@@ -103,7 +103,8 @@ as delivered. Details: `xml-protocol.md`, "Seen on a TERMIOPLUS".
 measures and logs in steps of 30 s, gives hundredths, and has no LED: its whole screen flashes on an alarm.
 
 On the TERMIOPLUS, after you change the battery, the low-battery icon must be cleared in
-LogSoft. We do not know which register does this.
+LogSoft. With USB port the command `B` does it (`termiolog battery clear`, not tried with a weak
+battery yet); with docking station we do not know which register does.
 
 ### TERMIO 1 / 2 probes
 
@@ -126,24 +127,24 @@ LogSoft. We do not know which register does this.
 
 ## Envelope across all models
 
-The limits that cover every model above, compared with what termio-log uses today:
+The limits that cover every model above, compared with what termio-log uses for the
+Modbus line. On the XML line the limits, capacity and decimals come from the logger itself
+(`xml-protocol.md`).
 
 | Quantity | Across all models | termio-log today | Where |
 |---|---|---|---|
 | Temperature | −100 … 300 °C (probes only reach 270 °C) | readings: anything the codec carries (±399.9), no clamping; thresholds: −100 … 300 °C (the vendor app's edit box allows only −99 … 200 °C) | `Codec.DecodeTempHum`; `ThresholdLimits` (`Models.cs`, `web/src/hal/models.ts`) |
 | Humidity | 0 … 100 %RH | 0 … 100 %RH | `ThresholdLimits` (`Models.cs`, `web/src/hal/models.ts`) |
-| Resolution over the protocol | 0.1 (the codec carries one decimal and goes up to ±399.9). The 0.01 °C in the manuals is not what the logger sends, and the TERMIO 15 display shows one decimal too; it matches the XML loggers (TERMIO 1 / 2), which send thousandths (`xml-protocol.md`) | 1 decimal everywhere | `Codec.DecodeTempHum`, `toFixed(1)` in web |
+| Resolution over the protocol | 0.1 (the codec carries one decimal and goes up to ±399.9). The 0.01 °C in the manuals is not what the logger sends, and the TERMIO 15 display shows one decimal too; it matches the XML loggers (TERMIO 1 / 2), which send thousandths (`xml-protocol.md`) | 1 decimal; 2 on an XML logger that reports `precision` 2 (Termio-2) | `Codec.DecodeTempHum`; `TemperatureDecimals` (`DeviceProfile.cs`, `web/src/format.ts`) |
 | Fastest interval | 1 s (TERMIO 1); the manuals give < 1 min / < 15 s for the others, but shorter intervals work (see Notes) | 1 s … 2²⁴−1 s (about 194 days) | `web/src/app/recording-form.ts`, `SetIntervalAsync` |
 | Memory | 32,000 temperature samples; humidity models store a temperature + humidity pair per sample, so 16,000 | 32,000 for temperature-only, 16,000 for humidity models | `DeviceCapacity` |
 | Calibration offset | not in the manuals (service feature) | ±10, 0.1 steps | `Codec.CorrectionMin/Max` |
 
 ## Notes
 
-- **The interval can be shorter than the "sampling period".** On the TERMIO 15 the 30 s is the
-  default refresh of the current-value register (regs 15–16) when not recording. During a
-  recording it refreshes more often. A 13 s interval recorded fine on the TERMIO 15
-  (2026-12-05). How fast it refreshes while recording, and whether every sample at 1–5 s is a
-  fresh reading, still needs a test with a fast-changing temperature (see `roadmap.md`).
+- **The interval can be shorter than the "sampling period".** The 30 s is how often the TERMIO 15
+  measures when not recording. While recording it measures for every saved sample at an interval of
+  30 s or less, and every 15 s at a longer one (`protocol.md`, seen 2026-12-18).
 - **Vendor app and readings above 200 °C** (checked in the decompiled app, 2026-12-06): live
   readings and downloaded samples go through `Gl.Decode_TempHum` with no limit, so anything up
   to ±399.9 is shown and saved as is. The −99 … 200 °C limit is only the threshold edit box
@@ -157,4 +158,4 @@ The limits that cover every model above, compared with what termio-log uses toda
 - **Two protocols, overlapping names:** our TERMIO 15 and TERMIOPLUS with docking station speak Modbus
   (`protocol.md`). Our TERMIOPLUS 1301126, TERMIO 1 / 2 / 31 and probably TERMIOPLUS-E are the XML line driven by
   LogSoft (`xml-protocol.md`), where registers 17 and 22 do not apply. The current TERMIO-15 and
-  TERMIOPLUS may be either (see "Vendor software"). Supporting both: `hal-split.md`.
+  TERMIOPLUS may be either (see "Vendor software"). How both are supported: `hal-split.md`.

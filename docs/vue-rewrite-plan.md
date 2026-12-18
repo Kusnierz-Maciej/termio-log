@@ -1,5 +1,8 @@
 # Vue rewrite plan (branch `vue-rewrite`)
 
+> **Historical:** done, merged and released in v0.12.0 (2026-12-09). The web app's layout today:
+> `development.md`.
+
 An experiment: rewrite the web app's UI layer in Vue 3 (Composition API, `<script setup>`), with
 reusable components. `main` stays the release branch; this branch merges back only at full parity.
 

@@ -1,7 +1,8 @@
 # Synthetic XML-line files
 
 **Not from a logger.** Written by hand from `docs/xml-protocol.md` and LogSoft's parsing code,
-to test the XML file parsers before the first real dump (Phase 3). `expected.json` holds what
+to test the XML file parsers before the first real dump. They also drive the demo with USB port and
+`--mock-xml`. `expected.json` holds what
 both ports read from them: C# `XmlFilesTests`, web `test/xml-files.test.ts`.
 
 | File | Command | Root |

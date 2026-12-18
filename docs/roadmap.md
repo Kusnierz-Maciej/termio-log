@@ -115,7 +115,7 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
 - [x] TypeScript port of the HAL over WebHID (shared protocol vectors in `testdata/`); Demo mode
       on a simulated logger. Pages: Overview, Live, Recording, Data, Device, Service. Verified on
       hardware (2026-12-05): all pages, download, settings writes, calibration, link test.
-- [x] Live follows the logger's own measurements (countdown regs 36/37): a point per measurement,
+- [x] Live follows the logger's own measurements (countdown regs 35–37): a point per measurement,
       Next update countdown. Data: download dialog, overview chart, trim, notes, CSV (plain by
       default; Excel presets and custom formats; reads them back).
 - [x] Recording asks before changing the interval while samples are stored (the logger keeps no
@@ -167,12 +167,12 @@ Living status + plan. See `design-proposal.md` for the full architecture rationa
       `no`. Verified on hardware (2026-12-06). CSV files write `# Revision: 1:30` (after v0.4.1;
       older `# Firmware: 286` files still read).
 
-## XML line and HAL split (plan, 2026-12-15)
+## XML line and HAL split (planned 2026-12-15, released in v1.0.0)
 
 Second protocol (XML over XMODEM, FTDI FT260, `xml-protocol.md`) beside the Modbus one, behind
-one HAL (`hal-split.md`). Hardware ordered 2026-12-15, both XML and checked 2026-12-18: a Termio-2 and a current-production
-TERMIOPLUS (protocol unknown). Each phase in C# (`src/TermioLog.Hal`, CLI) and TS (`web/src/hal`,
-web app) together, on its own branch.
+one HAL (`hal-split.md`). Checked 2026-12-18 on a Termio-2 and a current-production
+TERMIOPLUS, both XML. Each phase in C# (`src/TermioLog.Hal`, CLI) and TS (`web/src/hal`, web app)
+together.
 
 ### Phase 1 — HAL split, Modbus only, no behaviour change (no new hardware needed)
 - [x] `Recording` record; `Sample` gets the recording number; Modbus returns one recording with
@@ -209,8 +209,8 @@ web app) together, on its own branch.
 - [x] Download UI: after download, one chart per recording with trimming and a tag; save toggle
       single / multi file (`hal-split.md`, decisions). Web: a tab per recording on the Data page;
       CLI: `download --per-recording`, `--recording-column`.
-- [ ] All existing tests pass; contract changes named in the commits. Verify on both Modbus units
-      (the list: `hardware-checks.md`, section 1; Phase 2 goes on meanwhile).
+- [x] All existing tests pass; contract changes named in the commits. Verified on the TERMIO 15.
+- [ ] The same check on the TERMIOPLUS with docking station (`hardware-checks.md`, section 1).
 
 ### Phase 2 — XML groundwork without hardware
 - [x] Byte transport interface shared by both lines: `IByteTransport` / `ByteTransport` (renamed
@@ -218,7 +218,7 @@ web app) together, on its own branch.
 - [x] `Ft260Transport` (HidSharp) and `WebFt260Transport` (WebHID), framing in `Ft260` /
       `ft260.ts`, after FTDI AN_394: UART setup by feature report `0xA1` with a `0xE0`
       read-back, output `0xFE` `[len, data]`, input `0xF0`–`0xFE`; the UART interface picked
-      by its `0xFE` report. Used by the dump only; not wired into the factory yet (Phase 4).
+      by its `0xFE` report.
 - [x] `XmodemCommandClient`: command → `O`/`E`/`P`, XMODEM-CRC receive and send (CRC-16/XMODEM,
       128-byte blocks, byte filter as LogSoft), plain-text replies for `X` / `x`. With a byte-level
       `XmlMockTransport` (fault switches); forbidden letters refused in the client.
@@ -234,35 +234,30 @@ web app) together, on its own branch.
 - [x] TERMIOPLUS 1301126 (2026-12-18): `0403:6030`, works behind a dock; dumps, live rate (15 s), tree
       limits, single writes, `R` / `S` / `A`, erase: `xml-protocol.md`, "Seen on a TERMIOPLUS".
 - [x] Termio-2 131226 (2026-12-18): the same; live rate 30 s, hundredths: "Seen on a Termio-2".
-- [ ] New TERMIOPLUS: if `7878:7000` → `termiolog test`, diagnostics dump, compare device type,
-      revision and registers with our 2020 unit. If `0403:6030` → XML dump as below.
-- [x] Termio-2: FT260 UART setup from WebHID and HidSharp; dumps of `c`, `a`, `d`, `x`, `X`, `f`;
-      save to `testdata/`.
-- [ ] **Live refresh rate**: poll `d` every 0.5 s for 2 min while warming the probe by hand; log
-      the time of every change of `status/sensor0/value/aktual` and compare with the display. Is it
-      2 × per second (owner), or 30 s (shop)? Same check while recording, as was done for Modbus
-      (`protocol.md`, "The live reading changes only when the logger measures").
-- [ ] Find the model and limits in the tree (`devinfo`, `min` / `max` / `step` props); fill the
-      per-model table; update `xml-protocol.md` and `devices.md` (✅ for verified).
-- [ ] Then single writes with read-back (`s`: name, clock, one threshold), then `R` / `S` / `A`.
+- [x] Dumps of both saved in `testdata/`; limits read from the tree; single writes with read-back,
+      then `R` / `S` / `A` and erase; `xml-protocol.md` and `devices.md` updated.
+- [ ] Full memory, low battery, power-on trigger, Windows (`hardware-checks.md`, section 3).
 
 ### Phase 4 — XML device in the apps
 - [x] C# `XmlLoggerDevice` and `XmlProfile` against the synthetic files (mock in live mode);
       rechecked against the TERMIOPLUS's files (2026-12-18).
 - [x] TS `XmlLoggerDevice` (`hal/xml-device.ts`), same tests.
-- [x] Line by USB ID: CLI `LoggerUsb.Detect` (both attached = refused), FT260 → XML device;
+- [x] Line by USB ID: CLI `LoggerUsb.Detect` (both attached: `--device` chooses), FT260 → XML device;
       web picker with both filters (an FT260's UART interface), session builds the XML device.
       The Modbus tools (link test, diagnostics) refused on an FT260; the dump borrows the
-      session's link. Not run on hardware.
+      session's link.
 - [x] XML demo and `--mock-xml` on the XML device: the XML mock simulates the logger (clock,
       live values and MIN / MAX, recording into the data file at the interval, memory full,
       reccnt / free_records); the device-level fake stays in page tests only.
-- [x] Live page polls at the profile's live refresh rate: just after each measurement the
-      Modbus countdown gives, every 0.5 s on XML or a rate chosen under "Read every"; the
+- [x] Live reads just after each measurement: from the countdown registers (Modbus) or the logger's clock
+      and interval step (XML); a logger with a step of 1 s or less, or none, at a rate chosen under
+      "Read every" (1 s … 1 min). It goes on collecting while another page is shown. The
       status strip stays at 1 s, the page's clocks tick every second.
 - [x] Erase, low-battery clear, display MIN / MAX, start / stop triggers, memory full and alarm mode in the UI.
 - [x] The web app on the real logger in Chrome (TERMIOPLUS, 2026-12-18).
-- [ ] Docs (`cli.md`, README, `devices.md`), release.
+- [x] From the two loggers: alarm mode, Flash on alarm, two decimals where the logger reports them,
+      `--device` with both kinds plugged in.
+- [x] Docs, release **v1.0.0**.
 
 ### Later / undecided
 - [ ] FT232 external reader (older XML loggers): Web Serial in the browser, `System.IO.Ports` in
@@ -271,7 +266,7 @@ web app) together, on its own branch.
 
 ## Known unknowns (need real hardware / vendor)
 - **Erase**: no Modbus firmware command exists; "remove data" = fresh run / overwrite only. (The
-  XML line has one, `D` / `e DELETE`, built as LogSoft and not checked on a unit yet.)
+  XML line has one, `e DELETE`, checked on both units.)
 - **Device-type → capacity** for other models — `DeviceCapacity` knows only `0x0310` = 32000
   (this unit, confirmed by the owner); humidity models (`0x02xx`, the TERMIOPLUS reads `0x0210`)
   get 16000 from the TERMIOPLUS manual (not measured: filling it takes days); other unknown
@@ -283,15 +278,10 @@ web app) together, on its own branch.
   replug (TERMIOPLUS, 2026-12-09). When, if ever, the firmware applies them is unknown; the
   Service page may need to say so.
 
-- **Interval shorter than the sampling period** (`devices.md`): short intervals record on the
-  TERMIO 15. Its manual gives 30 s sampling, which is the live-value refresh when not recording;
-  during a recording it refreshes more often, but how often is unknown. Test with a fast-changing temperature (e.g. move
-  the logger between a warm and a cold place) and a 1–5 s interval: does every sample change, or
-  do runs of identical values show the 30 s refresh? Only then decide on a hint in the UI.
+- **Interval shorter than the sampling period**: answered for the TERMIO 15 (2026-12-18): at an interval of
+  30 s or less it measures for every saved sample (`protocol.md`).
 - **Other models' device types** (TERMIO 1 / 2, TERMIOPLUS-E; the TERMIOPLUS is `0x0210`): needed before limits
   per model (ranges, capacity, fastest interval) replace the one envelope in `devices.md`.
-
-- **XML logger line**: see "XML line and HAL split" below.
 
 ## Explicitly out of scope (now)
 - PDF export (CSV only), firmware update, a desktop GUI (the web app covers it).

@@ -14,7 +14,7 @@ self-contained `termiolog` binary, so you don't need .NET installed. (Up to v0.3
 also had `termiolog-tui`, an interactive terminal app; the web app replaces it.)
 
 ```sh
-tar xzf termiolog-v0.3.0-osx-arm64.tar.gz
+tar xzf termiolog-v1.0.0-osx-arm64.tar.gz
 xattr -d com.apple.quarantine termiolog   # macOS: only after a browser download
 ./termiolog info
 ```
@@ -71,18 +71,17 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 
 Global options: `--device Logger` (docking station) or `--device FT260` (USB port)
 chooses the logger when both kinds are connected (a single one is found by itself),
-`--mock` uses a simulated temperature-only device, so you can try the tool without a logger, and
-`--mock-humidity` a simulated temperature + humidity one (TERMIOPLUS), and `--mock-xml` a
-simulated logger with USB port: the XML device over an in-memory XML logger on made-up files
-(triggers, low-battery flag, display MIN / MAX, several recordings; no `test`, which is Modbus)
-(none is shown in `--help`).
+`--mock` uses a simulated temperature-only logger with docking station, so you can try the tool
+without a logger, `--mock-humidity` a simulated temperature + humidity one (TERMIOPLUS), and
+`--mock-xml` a simulated logger with USB port (triggers, low-battery flag, display MIN / MAX,
+several recordings; no `test`). The three `--mock` options are not shown in `--help`.
 Add `--help` to any command for its options.
 
-Humidity loggers (TERMIOPLUS, called TERMIO+ on the unit) work as well, tried on one on
-2026-12-09: `info` says `Humidity yes`, `live` shows humidity with its alarm range,
+Humidity loggers (TERMIOPLUS, called TERMIO+ on the unit) work as well, tried with docking station
+(2026-12-09) and with USB port (2026-12-18): `info` says `Humidity yes`, `live` shows humidity with its alarm range,
 `thresholds set --hum-min/--hum-max` and `calibrate save --hum` set its thresholds and
-correction, `capacity` counts 16,000 samples (from the manual), and `download` adds a
-Humidity column. The calibration offsets may have no effect: they are written and read back
+correction, `capacity` counts 16,000 samples (from the manual; 16,002 with USB port, as it reports), and `download` adds a
+Humidity column. Calibration is for loggers with docking station only, and the offsets may have no effect: they are written and read back
 correctly, but on the TERMIOPLUS tried even +10 changed neither the readings nor the display.
 Humidity has its own alarm arrows: `alarms get` then names the quantity, e.g.
 `humidity ↑ above max (latched)`. On a temperature-only logger the humidity options are refused.
@@ -98,10 +97,10 @@ the logger's limits (name length in bytes, shortest and longest interval) before
 
 On loggers with docking station a new recording replaces the samples stored on the logger. There is no
 separate erase: the firmware has no command for it, so starting a new recording is how old data
-goes away. Loggers with USB port keep each recording and can erase them (`erase`).
-`start --now`, `log start` and `start --at` therefore ask first when there are stored samples
-(download them before you say yes). Add `--yes` (`-y`) to skip the question, e.g. in scripts:
-without a terminal to ask on, these commands refuse rather than guess.
+goes away. `start --now`, `log start` and `start --at` therefore ask first when there are stored
+samples (download them before you say yes). Add `--yes` (`-y`) to skip the question, e.g. in scripts:
+without a terminal to ask on, these commands refuse rather than guess. Loggers with USB port keep
+each recording and can erase them (`erase`), so a start asks nothing.
 
 Output uses colours, tables, a progress bar for `download` and a live view for `live --watch`.
 When the output goes to a file or another program it is plain text.

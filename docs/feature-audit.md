@@ -1,5 +1,8 @@
 # Reference App Feature Audit
 
+> **Historical** (December 2026, before the HAL was written), and only about loggers with docking station.
+> What was built: `roadmap.md`.
+
 This audits every feature exposed by the working Windows reference app
 (`~/Downloads/TempLogger`, "ThermoLogger") against the originally requested feature list, so
 the HAL + a future UI don't silently drop capabilities the hardware already supports.
@@ -15,9 +18,9 @@ The app has four tabs: **Pomiary** (Measurements), **Rejestracja** (Registration
 | Set device name                | ✅ | Measurements tab → name field → write regs 256–277 (UTF-8) |
 | Set device time                | ✅ | Measurements tab → clock → write regs 1–4 |
 | Set recording start/end time   | ◑ | **Start** time: regs 5–8 + start-mode 2 ("scheduled"). **End** time is *not* a register — recording ends when memory fills or logging is stopped. "End time" must be derived (start + interval×count) or implemented as stop-at-time in host software. |
-| Set recording to start on button | ✅ | Registration tab → "Przyciskiem na loggerze" = start mode **2** (regs 80/81) |
+| Set recording to start on button | ✅ | Registration tab → "Przyciskiem na loggerze" = start mode **0** (regs 80/81) |
 | Start recording now            | ✅ | "Start" button → logging reg 82 = 1 (with start mode 0 = from computer) |
-| End recording now              | ✅ | "Stop" button → logging reg 82 = 0 |
+| End recording now              | ✅ | "Stop" button → logging reg 82 = 0 (this misses recordings started by the button; termio-log rewrites the start mode, `register-map.md`) |
 | Set recording interval         | ✅ | Registration tab → write-frequency → regs 9–10 (`sec = u32>>8`) |
 | Get data from device           | ✅ | Logs tab → "Rozpocznij odczyt od nowa" → readIndex=1, stream reg 144; "Wznów odczyt" resumes |
 | Remove data from device        | ❌ | **No erase command exists.** Data is overwritten by a new run / wrap-around. See register-map "Erasing data". |
