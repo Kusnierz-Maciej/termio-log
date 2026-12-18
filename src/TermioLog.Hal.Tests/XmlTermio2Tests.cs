@@ -64,4 +64,18 @@ public class XmlTermio2Tests
         Assert.Contains(",23.18", await Csv(2));
         Assert.Contains(",23.2", await Csv(1));
     }
+
+    [Theory]
+    [InlineData("1.4.2", 0x012A, "# Revision: 1.4.2")] // as the logger writes it
+    [InlineData(null, 286, "# Revision: 1:30")] // with docking station: reg 22
+    public async Task Csv_info_lines_give_the_firmware_as_the_logger_writes_it(string? text, int version, string line)
+    {
+        var at = new DateTime(2026, 12, 18, 16, 0, 0);
+        var meta = new ExportMetadata("T", "1", (ushort)version, at, TimeSpan.FromSeconds(30), false, FirmwareText: text);
+        using var stream = new MemoryStream();
+        await new CsvSampleExporter(CsvFormat.WithInfoLines).ExportAsync(meta, [new Sample(1, 1, at, 21.4f, null)], stream);
+        Assert.Contains(line, System.Text.Encoding.UTF8.GetString(stream.ToArray()));
+        stream.Position = 0;
+        Assert.Equal(text, (await CsvSampleReader.ReadAsync(stream)).Metadata.FirmwareText);
+    }
 }

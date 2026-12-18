@@ -45,6 +45,7 @@ export function liveSamples(temps: readonly Point[], hums: readonly Point[], inf
       loggerName: info?.name ?? '',
       serialNumber: info?.serialNumber ?? '',
       firmwareVersion: info?.firmwareVersion ?? 0,
+      ...(info?.firmwareText ? { firmwareText: info.firmwareText } : {}),
       start: samples[0].timestamp,
       intervalSeconds: step,
       hasHumidity,

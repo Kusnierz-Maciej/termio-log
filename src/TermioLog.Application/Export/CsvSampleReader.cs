@@ -22,6 +22,7 @@ public static class CsvSampleReader
         using var reader = new StreamReader(source, leaveOpen: true);
         string name = "", serial = "";
         ushort firmware = 0;
+        string? firmwareText = null;
         DateTime? start = null;
         var interval = TimeSpan.Zero;
         bool? hasHumidity = null;
@@ -43,7 +44,10 @@ public static class CsvSampleReader
                 {
                     case "Logger": name = value; break;
                     case "Serial": serial = value; break;
-                    case "Revision": HardwareRevision.TryParse(value, out firmware); break;
+                    case "Revision":
+                        // "1:30" is Modbus; anything else is the logger's own text ("1.4.2").
+                        if (!HardwareRevision.TryParse(value, out firmware) && value.Length > 0) firmwareText = value;
+                        break;
                     // Files written before v0.4.2: reg 22 as a plain number (286 = "1:30").
                     case "Firmware": ushort.TryParse(value, CultureInfo.InvariantCulture, out firmware); break;
                     case "Start":
@@ -78,7 +82,7 @@ public static class CsvSampleReader
         if (hasHumidity is null)
             throw new FormatException("No column header (Index,Timestamp,Temperature...): not a TermioLog CSV file.");
         var meta = new ExportMetadata(name, serial, firmware, start ?? (samples.Count > 0 ? samples[0].Timestamp : null),
-            interval, hasHumidity.Value);
+            interval, hasHumidity.Value, FirmwareText: firmwareText);
         return new Result(meta, samples);
     }
 

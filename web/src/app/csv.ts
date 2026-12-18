@@ -22,6 +22,8 @@ export interface ExportMetadata {
   loggerName: string;
   serialNumber: string;
   firmwareVersion: number;
+  /** The firmware as the logger writes it (XML: "1.4.2"); without it, firmwareVersion as "1:30". */
+  firmwareText?: string | null;
   /** Naive device time of the first sample. */
   start: Date | null;
   intervalSeconds: number;
@@ -118,7 +120,7 @@ export function writeCsv(
   const lines: string[] = [];
   if (format.infoLines) {
     if (meta.measurement) lines.push(`# Measurement: ${meta.measurement.replace(/[\r\n]+/g, ' ')}`);
-    lines.push(`# Logger: ${meta.loggerName}`, `# Serial: ${meta.serialNumber}`, `# Revision: ${formatRevision(meta.firmwareVersion)}`);
+    lines.push(`# Logger: ${meta.loggerName}`, `# Serial: ${meta.serialNumber}`, `# Revision: ${meta.firmwareText || formatRevision(meta.firmwareVersion)}`);
     if (meta.start) lines.push(`# Start: ${time(meta.start)}`);
     lines.push(`# Interval: ${formatTimeSpan(meta.intervalSeconds)}`);
   }
@@ -173,6 +175,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
   let measurement = '';
   let serial = '';
   let firmware = 0;
+  let firmwareText = '';
   let start: Date | null = null;
   let interval = 0;
   let hasHumidity: boolean | null = null;
@@ -197,7 +200,12 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       if (key === 'Logger') name = value;
       else if (key === 'Measurement') measurement = value;
       else if (key === 'Serial') serial = value;
-      else if (key === 'Revision') firmware = parseRevision(value) ?? 0;
+      else if (key === 'Revision') {
+        // "1:30" is Modbus; anything else is the logger's own text ("1.4.2").
+        const revision = parseRevision(value);
+        firmware = revision ?? 0;
+        firmwareText = revision === null ? value : '';
+      }
       // Files written before v0.4.2: reg 22 as a plain number (286 = "1:30").
       else if (key === 'Firmware') firmware = Number.parseInt(value, 10) || 0;
       else if (key === 'Start') start = parseNaive(value);
@@ -246,6 +254,7 @@ export function readCsv(text: string): { meta: ExportMetadata; samples: Sample[]
       loggerName: name,
       serialNumber: serial,
       firmwareVersion: firmware,
+      ...(firmwareText ? { firmwareText } : {}),
       start: start ?? samples[0]?.timestamp ?? null,
       // Without info lines: the spacing of the first two samples.
       intervalSeconds: interval || (samples.length > 1 ? Math.round((samples[1].timestamp.getTime() - samples[0].timestamp.getTime()) / 1000) : 0),

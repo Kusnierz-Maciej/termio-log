@@ -370,6 +370,15 @@ describe('XML-like demo', () => {
     ]);
   });
 
+  it('a download keeps the firmware as the logger writes it, for the info lines', async () => {
+    const w = await open('/data', (w) => expect(button(w, 'Download from logger')?.attributes('disabled')).toBeUndefined(), 'temp');
+    await useShell().demo('xml'); // the XML device on the XML mock: firmware text 1.42
+    await flushPromises();
+    await button(w, 'Download from logger')!.trigger('click');
+    await vi.waitFor(() => expect(useShell().lastSamples.value).not.toBeNull(), { timeout: 10000 });
+    expect(useShell().lastSamples.value!.meta.firmwareText).toBe('1.42');
+  });
+
   it('Data on the Modbus demo: one recording, no tabs and no save choice', async () => {
     const w = await open('/data', (w) => expect(button(w, 'Download from logger')?.attributes('disabled')).toBeUndefined(), 'temp');
     await button(w, 'Download from logger')!.trigger('click');

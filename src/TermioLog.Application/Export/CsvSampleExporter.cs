@@ -48,7 +48,7 @@ public sealed class CsvSampleExporter(CsvFormat? format = null) : ISampleExporte
         {
             await writer.WriteLineAsync($"# Logger: {metadata.LoggerName}").ConfigureAwait(false);
             await writer.WriteLineAsync($"# Serial: {metadata.SerialNumber}").ConfigureAwait(false);
-            await writer.WriteLineAsync($"# Revision: {HardwareRevision.Format(metadata.FirmwareVersion)}").ConfigureAwait(false);
+            await writer.WriteLineAsync($"# Revision: {metadata.FirmwareText ?? HardwareRevision.Format(metadata.FirmwareVersion)}").ConfigureAwait(false);
             if (metadata.Start is { } start)
                 await writer.WriteLineAsync($"# Start: {Time(start)}").ConfigureAwait(false);
             await writer.WriteLineAsync($"# Interval: {metadata.Interval}").ConfigureAwait(false);

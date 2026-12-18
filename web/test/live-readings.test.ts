@@ -29,6 +29,11 @@ describe('hand-off to Data', () => {
     expect(liveSamples([], [], info, true)).toBeNull();
   });
 
+  it('the firmware text goes along, for the info lines', () => {
+    const l = liveSamples([{ x: 0, y: 4 }], [], { ...info, firmwareText: '1.4.2' }, false)!;
+    expect(l.meta.firmwareText).toBe('1.4.2');
+  });
+
   it('samples numbered from 1, humidity paired by position, the average step as the interval', () => {
     const temps = [0, 30_000, 90_000].map((x, i) => ({ x, y: 4 + i }));
     const hums = [0, 30_000, 90_000].map((x, i) => ({ x, y: 50 + i }));

@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readCsv, writeCsv } from '../src/app/csv';
+import { DefaultCsvFormat, readCsv, writeCsv } from '../src/app/csv';
 import { stepField, thresholdFields, tidyField } from '../src/app/live-readings';
 import { temperatureDecimals } from '../src/format';
 import { XmlLoggerDevice } from '../src/hal/xml-device';
@@ -60,6 +60,22 @@ describe('Termio-2 (real files)', () => {
     expect(back.meta.temperatureDecimals).toBe(2);
     expect(writeCsv(back.meta, back.samples)).toBe(text);
     expect(writeCsv(meta, samples)).toContain(',23.2'); // a logger of tenths
+  });
+
+  it('CSV info lines give the firmware as the logger writes it, also after opening the file', () => {
+    const at = new Date(Date.UTC(2026, 11, 18, 16, 0, 0));
+    const meta = { loggerName: 'T', serialNumber: '1', firmwareVersion: 0x012a, start: at, intervalSeconds: 30, hasHumidity: false };
+    const samples = [{ recording: 1, index: 1, timestamp: at, temperature: 21.4, humidity: null }];
+    const format = { ...DefaultCsvFormat, infoLines: true };
+    const text = writeCsv({ ...meta, firmwareText: '1.4.2' }, samples, new Map(), format);
+    expect(text).toContain('# Revision: 1.4.2');
+    const back = readCsv(text);
+    expect(writeCsv(back.meta, back.samples, new Map(), format)).toBe(text);
+    // With docking station as before: reg 22 as "1:30".
+    const modbus = writeCsv({ ...meta, firmwareVersion: 286 }, samples, new Map(), format);
+    expect(modbus).toContain('# Revision: 1:30');
+    expect(readCsv(modbus).meta).toMatchObject({ firmwareVersion: 286 });
+    expect(readCsv(modbus).meta.firmwareText).toBeUndefined();
   });
 
   it('thresholds take hundredths, and − / + still step by 0.1', () => {

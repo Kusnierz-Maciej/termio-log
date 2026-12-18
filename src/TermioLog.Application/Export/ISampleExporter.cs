@@ -27,4 +27,5 @@ public readonly record struct ExportMetadata(
     DateTime? Start,
     TimeSpan Interval,
     bool HasHumidity,
-    int TemperatureDecimals = 1);
+    int TemperatureDecimals = 1,
+    string? FirmwareText = null); // as the logger writes it (XML: 1.4.2); null on Modbus

@@ -125,6 +125,7 @@ async function download(range?: SampleRange): Promise<LoadedSamples | null> {
           loggerName: info.name,
           serialNumber: info.serialNumber,
           firmwareVersion: info.firmwareVersion,
+          ...(info.firmwareText ? { firmwareText: info.firmwareText } : {}),
           start: samples[0]?.timestamp ?? null,
           intervalSeconds,
           hasHumidity: info.hasHumidity,
