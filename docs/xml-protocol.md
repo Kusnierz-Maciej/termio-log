@@ -87,8 +87,12 @@ Where this differs from the rest of the file, this is right for firmware 1.4.2.
   the oldest records go, one at a time as each is needed, here one whole recording each. The others
   keep their start and samples, the running one too (2,853 samples, times right), and `f` lists
   from the oldest one left. `free_records` stays 0.
-- Not seen: what happens to a recording of several records when its first one goes, a full memory with
-  `Single run`, the low-battery flag, the power-on trigger.
+- **Full memory with `Single run`** (2026-12-19: 125 recordings of one sample, then a long one at 15 s): it
+  stops by itself when the last record is full. The state is then 7 (Problem: Full), `free_records` 0
+  and the last recording's `evStop` `EOM`. Nothing was lost: all 125, and the long one with
+  252 samples (two records of 126), times right.
+- Not seen: what happens to a recording of several records when its first one goes, the low-battery
+  flag, the power-on trigger.
 
 ## Seen on a Termio-2 (serial 131226, 2026-12-18)
 
@@ -394,7 +398,7 @@ Read-only first, like the Modbus dump-before-write routine:
 
 On our two units:
 
-- A full memory with Single run, and Circular reaching into a recording of several records; the low-battery flag and `B`; the power-on
+- Circular reaching into a recording of several records; the low-battery flag and `B`; the power-on
   trigger (`hardware-checks.md` § 3).
 - `always_on`, `valtype`, and why LogSoft writes `devon = f` before `S`.
 - What `v` (service mode) enables and how to leave it.

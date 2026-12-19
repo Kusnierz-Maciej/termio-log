@@ -97,9 +97,10 @@ Linux that does the same as the page. Download it from
 
 **When memory is full** you can choose to stop, or to go on recording. Going on, a logger with USB port drops
 its oldest samples, but one with docking station **erases everything and starts again** (seen on a
-TERMIO 15), so choose *Stop recording* there if you need the data.
+TERMIO 15), so choose *Stop recording* there if you need the data. Stopping was tested on one logger of each kind: both
+stopped by themselves and kept every sample.
 
-Still to be tested: stopping at a full memory, and the low-battery sign on loggers with USB port.
+Still to be tested: the low-battery sign on loggers with USB port.
 
 Have a Termoprodukt logger that does not work, or a model nobody has tried? Please
 [open an issue](https://github.com/Kusnierz-Maciej/termio-log/issues) with the model and what you

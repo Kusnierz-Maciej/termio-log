@@ -1,6 +1,6 @@
 # Checks waiting for hardware
 
-**Open after v1.0.0, in the owner's order:** a full memory with *Stop* on both kinds, low battery, Windows; the TERMIOPLUS with docking station (§ 1) when it is on the desk.
+**Open after v1.0.0, in the owner's order:** low battery, Windows; the TERMIOPLUS with docking station (§ 1) when it is on the desk.
 
 Everything built or assumed without a logger at hand, to check when one is on the desk. Work
 that needs no hardware goes on meanwhile; add a line here whenever code rests on something not
@@ -126,8 +126,9 @@ alarm limits, mode and flash, start, stop, two recordings downloaded, CSV in hun
 a recording started and stopped by holding them (LOG, then WAIT). Open on it: a full memory.
 
 **Full memory on the TERMIO 15 (docking station), 2026-12-19: Overwrite starts over from empty**, so about
-9 hours were lost (`register-map.md`, "Full memory with wrap-around on"). Open with docking station: *Stop* at a
-full memory (at 32,000 or at 32,705 samples?), and Overwrite on the TERMIOPLUS …5005.
+9 hours were lost (`register-map.md`, "Full memory with wrap-around on"). **Stop stops by itself**
+(same day), at 32,703 samples with nothing lost. Open with docking station: a full memory on the
+TERMIOPLUS …5005.
 
 Still open on the TERMIOPLUS:
 
@@ -147,8 +148,10 @@ Still open on the TERMIOPLUS:
       See "Seen on a TERMIOPLUS" in `xml-protocol.md`.
 - [x] **One file per recording** (Termio-2, 2026-12-18, CLI and web): two recordings, each file with its own
       start and interval. Chrome's own save window was not part of it.
-- [ ] Full memory, Single run: stops (`EOM`, state 7?). And Circular when a recording of several
-      records loses its first one: its start time and sample count.
+- [x] **Full memory, Single run** (CLI, 2026-12-19): stops by itself (`EOM`, state 7), nothing lost.
+      See "Seen on a TERMIOPLUS" in `xml-protocol.md`.
+- [ ] Full memory, Circular, when a recording of several records loses its first one: its start time
+      and sample count.
 - [x] **Clock start and stop** (CLI, 2026-12-18): starts and stops by itself at the set times.
 - [ ] **To be tested: low battery**: the flag and the display's sign with a weak battery, and that `B` clears them.
 - [ ] Power-on trigger, whether LogSoft's `devon = f` before `S`

@@ -301,14 +301,20 @@ Seen on the TERMIO 15 (2026-12-19, 1 s interval from 22:27:53): after 32,705 s i
 recording**. Regs 5–8 moved to 07:32:58, the write index counted from 1 again, and a read past it
 (reg 144, up to index 32,800) got no answer. So everything before is lost, not only the oldest samples.
 The new times are right (two warm-ups at known times). The memory held about 32,705 samples, a
-little over the stated 32,000. The TERMIOPLUS with docking station is assumed to do the same. Not
-seen: what a full memory does with wrap-around off.
+little over the stated 32,000. The TERMIOPLUS with docking station is assumed to do the same.
 
 **No known way to the lost samples.** The vendor app has none: it reads samples 1 to the write index,
 like us, and calls the setting "record from the beginning". Tried on the same unit (2026-12-19):
 the write index (regs 11–12) can be written, but reg 144 ignores it. With 5,000 written it still gave
 samples up to 11,810, the real end; with 32,705 it gave none past it. So the logger keeps the end of
 the data itself. Whether it erases the old samples or only hides them is not known. The index was put back.
+
+### Full memory with wrap-around off
+
+Seen on the TERMIO 15 (2026-12-19, 1 s interval from 11:19:02): it stopped by itself with **32,703
+samples**, again a little over 32,000. Regs 5–8 kept the start, the write index stayed at 32,703,
+and the status no longer said recording. All samples were there, from the first. The app counts with the
+stated 32,000, so a recording goes on a little longer than it says.
 
 ### Erasing data — no such command
 

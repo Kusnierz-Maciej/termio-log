@@ -40,9 +40,8 @@ What the unit changed in the code (C# and TS):
   in the readings, the Data page, the CSV and the thresholds; a file keeps the decimals it was saved with.
 
 **Next, in the owner's order:**
-1. Full memory with *Stop* (Overwrite was tested on 2026-12-19: `hardware-checks.md`).
-2. Low battery, Windows (`hardware-checks.md` § 3).
-3. TERMIOPLUS with docking station: regression checks, § 1 / § 2, when it is on the desk.
+1. Low battery, Windows (`hardware-checks.md` § 3). A full memory is tested, Overwrite and Stop (2026-12-19).
+2. TERMIOPLUS with docking station: regression checks, § 1 / § 2, when it is on the desk.
 
 Dev Chrome over CDP (used today for the web checks; the scratchpad may be gone): launch Chrome
 with `--remote-debugging-port=9333 --user-data-dir=<scratch>/chrome-profile`, drive the
@@ -53,7 +52,7 @@ picks the device in the WebHID dialog once, later loads reconnect on their own.
 
 termio-log drives Termoprodukt temperature / humidity loggers without the vendor's Windows-only
 software: a .NET 10 CLI (`termiolog`) and a web app in `web/` (Vue 3 + TypeScript over WebHID,
-https://termio-log.kusnierz.pl). Latest release **v1.0.1** (from `main`). Both share one HAL design
+https://termio-log.kusnierz.pl). Latest release **v1.0.2** (from `main`). Both share one HAL design
 (C# in `src/TermioLog.Hal`, TS port in `web/src/hal`) and the protocol vectors in
 `testdata/protocol-vectors.json`.
 
@@ -72,7 +71,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Where things are
 
-- `main`: released code (v1.0.1), with the XML line merged from `xml-logger`.
+- `main`: released code (v1.0.2), with the XML line merged from `xml-logger`.
 - Real loggers' files: `testdata/xml-termioplus-1301126/`, `testdata/xml-termio-2-131226/`.
 
 ## History of the XML work (2026-12-15 to 12-17, before the first real logger)
