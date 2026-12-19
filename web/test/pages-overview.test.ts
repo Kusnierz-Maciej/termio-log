@@ -4,6 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, type Router } from 'vue-router';
 import { readLoggingConfig } from '../src/hal/settings';
+import { naiveNow, parseNaive } from '../src/hal/time';
 import App from '../src/App.vue';
 import { activeDialog, dialogClosed } from '../src/composables/notify';
 import { resetSessionForTests, useSession } from '../src/composables/session';
@@ -76,6 +77,9 @@ describe('Overview', () => {
       await answer('OK');
       await vi.waitFor(() => expect(button(w, 'Stop')).toBeDefined());
       expect(row(w, 'Recording')).toBe('Recording, every 00:01:00');
+      // When it erases everything: 16,000 minutes from the start, by the logger's clock.
+      const around = /^erases everything and starts again around (\S+ \S+)$/.exec(row(w, 'Memory full'))?.[1];
+      expect(Math.abs(parseNaive(around!.replace(' ', 'T'))!.getTime() - naiveNow().getTime() - 16000 * 60_000)).toBeLessThan(3 * 60_000);
 
       await button(w, 'Stop')!.trigger('click');
       await vi.waitFor(() => expect(button(w, 'Start now')).toBeDefined(), { timeout: 5000 });

@@ -93,7 +93,12 @@ const ends = computed(() => {
   const d = data.value;
   if (!d?.estimate) return '–';
   const e = d.estimate;
-  if (isContinuous(e)) return profile.value && overwriteStartsOver(profile.value) ? 'erases everything and starts again' : 'overwrites the oldest samples';
+  if (isContinuous(e)) {
+    if (!profile.value || !overwriteStartsOver(profile.value)) return 'overwrites the oldest samples';
+    // The deadline for a download: the logger's clock plus the time the free memory lasts.
+    const around = d.config.isLogging ? new Date(d.clock.getTime() + e.remainingSamples * e.intervalSeconds * 1000) : null;
+    return `erases everything and starts again${around ? ` around ${formatDateTime(around, false)}` : ''}`;
+  }
   if (d.config.isLogging && e.estimatedEnd) return `stops around ${formatDateTime(e.estimatedEnd, false)}`;
   return `stops after ${formatDuration(e.fullDurationSeconds)} of recording`;
 });

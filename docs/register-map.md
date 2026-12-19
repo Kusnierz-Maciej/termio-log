@@ -304,11 +304,17 @@ The new times are right (two warm-ups at known times). The memory held about 32,
 little over the stated 32,000. The TERMIOPLUS with docking station is assumed to do the same. Not
 seen: what a full memory does with wrap-around off.
 
+**No known way to the lost samples.** The vendor app has none: it reads samples 1 to the write index,
+like us, and calls the setting "record from the beginning". Tried on the same unit (2026-12-19):
+the write index (regs 11–12) can be written, but reg 144 ignores it. With 5,000 written it still gave
+samples up to 11,810, the real end; with 32,705 it gave none past it. So the logger keeps the end of
+the data itself. Whether it erases the old samples or only hides them is not known. The index was put back.
+
 ### Erasing data — no such command
 
 The vendor app has no erase/clear/format command, no button or register write for it. The write
-index resets when a new recording starts, or at a full memory with wrap-around on (below). To "remove data", start a new recording. A true erase would need a firmware command the
-vendor app does not use: treat it as unsupported and do not guess a destructive write.
+index resets when a new recording starts, or at a full memory with wrap-around on (above).
+To "remove data", start a new recording. A true erase would need a firmware command the vendor app does not use: treat it as unsupported and do not guess a destructive write.
 
 ## Worked example: block 1 dump
 

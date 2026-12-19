@@ -30,7 +30,8 @@ What the unit changed in the code (C# and TS):
   the logger measures every 15 s and reg 37 counts to it; up to 30 s it measures only for each sample
   (regs 35–36, 32-bit). Before, over 255 s there was no countdown and up to 255 s only samples showed.
 - **Overwrite at a full memory** differs (`DeviceProfile.OverwriteStartsOver`): with docking station everything
-  is erased, so the app calls it "Start over" there; with USB port only the oldest records go.
+  is erased, so the app calls it "Start over" there; with USB port only the oldest records go. While
+  recording, the Overview says when it will happen (the logger's clock + free samples × interval).
 - A read the logger refuses (`E`) is asked again (`RefusedRetries`); writes are not.
 - "Read every" (no countdown: the logger gives an interval step of 1 s or less, or none) offers 1, 2, 5,
   10, 15, 30 s and 1 min, 1 s by default (the owner's list); the unconfirmed 0.5 s "Logger's rate" is gone.
