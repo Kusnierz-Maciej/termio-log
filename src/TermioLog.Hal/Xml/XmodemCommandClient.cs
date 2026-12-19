@@ -44,7 +44,7 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
             throw new ArgumentException($"'{command}' does not send a file.", nameof(command));
         for (int attempt = 0; ; attempt++)
         {
-            Command(command, ct);
+            ReadCommand(command, ct);
             try
             {
                 return Receive(progress, ct);
@@ -175,6 +175,27 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
     // ---- command layer ----------------------------------------------------------------------
 
     /// <summary>
+    /// The command of a read. Now and then the logger refuses one (<c>E</c>) and takes it a moment
+    /// later: ask again, up to <see cref="XmodemOptions.RefusedRetries"/> times. Only for reads:
+    /// a refused write or erase is never repeated.
+    /// </summary>
+    private void ReadCommand(char command, CancellationToken ct)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Command(command, ct);
+                return;
+            }
+            catch (XmlCommandRefusedException) when (attempt < _opt.RefusedRetries)
+            {
+                if (ct.WaitHandle.WaitOne(_opt.RefusedRetryDelay)) ct.ThrowIfCancellationRequested();
+            }
+        }
+    }
+
+    /// <summary>
     /// Send the letter and wait for <c>O</c>. <c>P</c> keeps waiting (up to
     /// <see cref="XmodemOptions.BusyTimeout"/>); no reply sends the letter again (up to
     /// <see cref="XmodemOptions.CommandRetries"/> times, as LogSoft); <c>E</c> is a refusal.
@@ -200,7 +221,7 @@ public sealed class XmodemCommandClient(IByteTransport transport, XmodemOptions?
                 if (b < 0) break; // no reply: send the letter again
                 if (b == 'O') return false;
                 if (b == '<' && textReply) return true;
-                if (b == 'E') throw new XmlProtocolException($"The logger refused '{command}' (E).");
+                if (b == 'E') throw new XmlCommandRefusedException($"The logger refused '{command}' (E).");
                 if (b == 'P')
                 {
                     if (DateTime.UtcNow - busySince > _opt.BusyTimeout)
@@ -381,6 +402,12 @@ public sealed class XmodemOptions
     /// <summary>Times a whole transfer the logger cancelled is done again (seen about once in 100 reads, xml-protocol.md § 3).</summary>
     public int TransferRetries { get; init; } = 3;
 
+    /// <summary>Times a refused read (<c>E</c>) is asked again (seen twice in about half an hour of steady reading on a TERMIOPLUS).</summary>
+    public int RefusedRetries { get; init; } = 3;
+
+    /// <summary>Wait before asking again after a refusal.</summary>
+    public TimeSpan RefusedRetryDelay { get; init; } = TimeSpan.FromMilliseconds(400);
+
     /// <summary>Wait for the logger's <c>C</c> before sending a file (it repeats it for about 4 s).</summary>
     public TimeSpan SendStartTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
@@ -392,6 +419,9 @@ public sealed class XmodemOptions
 }
 
 public class XmlProtocolException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>The logger answered a command with <c>E</c>.</summary>
+public sealed class XmlCommandRefusedException(string message) : XmlProtocolException(message);
 
 /// <summary>The logger gave a transfer up (<c>CAN</c>): its timing, or a file it does not take.</summary>
 public sealed class XmlTransferCancelledException(string message) : XmlProtocolException(message);

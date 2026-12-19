@@ -7,7 +7,7 @@ internal static class WrapCommand
 {
     public static Command Create()
     {
-        var policy = new Argument<MemoryFullPolicy>("policy") { Description = "Overwrite | Stop (when memory is full)." };
+        var policy = new Argument<MemoryFullPolicy>("policy") { Description = "Stop | Overwrite (when memory is full). Overwrite: a logger with USB port drops its oldest samples; one with docking station erases everything and starts again." };
         var cmd = new Command("wrap", "Set the memory-full policy.") { policy };
         cmd.SetAction((parse, ct) => DeviceCommand.Run(parse, ct, async device =>
         {
@@ -15,6 +15,8 @@ internal static class WrapCommand
             var p = parse.GetValue(policy);
             await memoryFull.SetAsync(p, ct);
             Ui.Success($"Memory-full policy set to {p}.");
+            if (p == MemoryFullPolicy.Overwrite && device.Profile.OverwriteStartsOver)
+                Ui.Warn("When full, this logger erases everything and starts again. To keep the data, use Stop.");
         }));
         return cmd;
     }

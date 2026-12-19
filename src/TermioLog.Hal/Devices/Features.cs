@@ -16,7 +16,7 @@ public interface IStartModeFeature
     Task SetAsync(StartMode mode, DateTime? scheduledStart = null, CancellationToken ct = default);
 }
 
-/// <summary>What happens when the memory is full: stop or overwrite the oldest (Modbus; XML <c>logmode</c>).</summary>
+/// <summary>What happens when the memory is full: stop or overwrite (Modbus; XML <c>logmode</c>).</summary>
 public interface IMemoryFullFeature
 {
     Task<MemoryFullPolicy> ReadAsync(CancellationToken ct = default);

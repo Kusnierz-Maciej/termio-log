@@ -61,6 +61,11 @@ export class XmlProtocolError extends Error {
   override name = 'XmlProtocolError';
 }
 
+/** The logger answered a command with E. */
+export class XmlCommandRefusedError extends XmlProtocolError {
+  override name = 'XmlCommandRefusedError';
+}
+
 /** The logger gave a transfer up (CAN): its timing, or a file it does not take. */
 export class XmlTransferCancelledError extends XmlProtocolError {
   override name = 'XmlTransferCancelledError';
@@ -86,6 +91,10 @@ export interface XmodemOptions {
   blockRetries: number;
   /** Times a whole transfer the logger cancelled is done again (seen about once in 100 reads). */
   transferRetries: number;
+  /** Times a refused read (E) is asked again (seen twice in about half an hour of steady reading on a TERMIOPLUS). */
+  refusedRetries: number;
+  /** Wait before asking again after a refusal. */
+  refusedRetryDelayMs: number;
   /** Wait for the logger's C before sending a file (it repeats it for about 4 s). */
   sendStartTimeoutMs: number;
   /** Wait for the ACK of a sent block (LogSoft: 2 s). */
@@ -104,6 +113,8 @@ export const DefaultXmodemOptions: XmodemOptions = {
   startRetries: 40,
   blockRetries: 10,
   transferRetries: 3,
+  refusedRetries: 3,
+  refusedRetryDelayMs: 400,
   sendStartTimeoutMs: 5000,
   sendAckTimeoutMs: 2000,
   textSilenceMs: 300,
@@ -129,7 +140,7 @@ export class XmodemCommandClient {
   async readFile(command: string, onBlock?: (blocks: number) => void, signal?: AbortSignal): Promise<Uint8Array> {
     if (!FileCommands.has(command)) throw new RangeError(`'${command}' does not send a file.`);
     for (let attempt = 0; ; attempt++) {
-      await this.command(command, signal);
+      await this.readCommand(command, signal);
       try {
         return await this.receive(onBlock, signal);
       } catch (e) {
@@ -227,6 +238,22 @@ export class XmodemCommandClient {
   // ---- command layer ----------------------------------------------------------------------
 
   /**
+   * The command of a read. Now and then the logger refuses one (E) and takes it a moment later: ask
+   * again, up to refusedRetries times. Only for reads: a refused write or erase is never repeated.
+   */
+  private async readCommand(command: string, signal?: AbortSignal): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await this.command(command, signal);
+        return;
+      } catch (e) {
+        if (!(e instanceof XmlCommandRefusedError) || attempt >= this.opt.refusedRetries) throw e;
+        await new Promise((r) => setTimeout(r, this.opt.refusedRetryDelayMs));
+      }
+    }
+  }
+
+  /**
    * Send the letter and wait for O. P keeps waiting; no reply sends the letter again; E is a refusal.
    * True when, with textReply, the text itself began (its < is taken).
    */
@@ -244,7 +271,7 @@ export class XmodemCommandClient {
         if (b < 0) break; // no reply: send the letter again
         if (b === ascii('O')) return false;
         if (b === ascii('<') && textReply) return true;
-        if (b === ascii('E')) throw new XmlProtocolError(`The logger refused '${command}' (E).`);
+        if (b === ascii('E')) throw new XmlCommandRefusedError(`The logger refused '${command}' (E).`);
         if (b === ascii('P')) {
           if (Date.now() - busySince > this.opt.busyTimeoutMs)
             throw new XmlProtocolError(`The logger stayed busy (P) on '${command}' for over ${Math.round(this.opt.busyTimeoutMs / 1000)} s.`);

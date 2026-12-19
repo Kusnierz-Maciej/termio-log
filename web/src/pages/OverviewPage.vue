@@ -19,7 +19,7 @@ import { usePage } from '../composables/page';
 import { useSession } from '../composables/session';
 import { startText, stopText } from '../app/triggers';
 import { modeText } from '../format';
-import { type CaptureEstimate, isContinuous, type LoggingConfig, StartMode, type TriggerSetting } from '../hal/models';
+import { type CaptureEstimate, isContinuous, type LoggingConfig, overwriteStartsOver, StartMode, type TriggerSetting } from '../hal/models';
 import { readLoggingConfig } from '../hal/settings';
 import { formatDateTime, formatDuration, formatTimeSpan, naiveNow } from '../hal/time';
 
@@ -93,7 +93,7 @@ const ends = computed(() => {
   const d = data.value;
   if (!d?.estimate) return '–';
   const e = d.estimate;
-  if (isContinuous(e)) return 'overwrites the oldest samples';
+  if (isContinuous(e)) return profile.value && overwriteStartsOver(profile.value) ? 'erases everything and starts again' : 'overwrites the oldest samples';
   if (d.config.isLogging && e.estimatedEnd) return `stops around ${formatDateTime(e.estimatedEnd, false)}`;
   return `stops after ${formatDuration(e.fullDurationSeconds)} of recording`;
 });

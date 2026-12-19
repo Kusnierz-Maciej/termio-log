@@ -39,7 +39,7 @@ These are worth carrying into the HAL because the hardware already supports them
 - **Logger state / status** word (reg 0) and connection status display.
 
 **Registration behaviour**
-- **Wrap-around policy** (reg 83): overwrite-oldest vs. stop-when-full. Important operational choice.
+- **Wrap-around policy** (reg 83): start over from empty vs. stop-when-full. Important operational choice.
 - **Stored-sample count** (write index, regs 11–12) — fill level / "how many samples".
 - **Stop registration from computer** (explicit stop button, reg 82 = 0).
 

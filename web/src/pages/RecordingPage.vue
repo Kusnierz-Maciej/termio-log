@@ -32,7 +32,7 @@ import { useLoggerActions } from '../composables/actions';
 import { usePage } from '../composables/page';
 import { useSession } from '../composables/session';
 import { storedText } from '../format';
-import { type LoggingConfig, MemoryFullPolicy, StartMode, type TriggerSetting } from '../hal/models';
+import { type LoggingConfig, MemoryFullPolicy, StartMode, type TriggerSetting, overwriteStartsOver } from '../hal/models';
 import { MaxIntervalSeconds } from '../hal/codec';
 import { readLoggingConfig } from '../hal/settings';
 import { formatDateTime, formatDuration, formatTimeSpan, naiveNow, parseNaive, toInputValue } from '../hal/time';
@@ -40,6 +40,8 @@ import { formatDateTime, formatDuration, formatTimeSpan, naiveNow, parseNaive, t
 const { session, profile, features } = useSession();
 const limits = computed<IntervalLimits>(() => profile.value?.interval ?? { minSeconds: 1, maxSeconds: MaxIntervalSeconds });
 /** A start adds a recording rather than replacing the stored one. */
+/** Overwrite erases everything at a full memory (docking station), not only the oldest samples. */
+const startsOver = computed(() => !!profile.value && overwriteStartsOver(profile.value));
 const keepsRecordings = computed(() => profile.value?.multipleRecordings ?? false);
 const actions = useLoggerActions();
 
@@ -75,7 +77,7 @@ const estimateForm = computed<RecordingForm>(() => {
   const t = triggers.value;
   return t ? { ...form.value, mode: t.start.clock ? StartMode.Scheduled : StartMode.FromComputer, at: t.startAt } : form.value;
 });
-const estimate = computed(() => estimateLines(estimateForm.value, maxSamples.value, now.value, limits.value));
+const estimate = computed(() => estimateLines(estimateForm.value, maxSamples.value, now.value, limits.value, startsOver.value));
 const untilStart = computed(() => startsIn(parseNaive(at.value), now.value));
 const untilTriggerStart = computed(() => (triggers.value ? startsIn(parseNaive(triggers.value.startAt), now.value) : null));
 const untilTriggerStop = computed(() => (triggers.value ? startsIn(parseNaive(triggers.value.stopAt), now.value) : null));
@@ -85,10 +87,10 @@ const modeOptions = [
   { value: StartMode.FromComputer, text: 'From computer' },
   { value: StartMode.Scheduled, text: 'Scheduled' },
 ];
-const fullOptions = [
+const fullOptions = computed(() => [
   { value: MemoryFullPolicy.Stop, text: 'Stop recording' },
-  { value: MemoryFullPolicy.Overwrite, text: 'Overwrite oldest' },
-];
+  { value: MemoryFullPolicy.Overwrite, text: startsOver.value ? 'Start over' : 'Overwrite oldest' },
+]);
 const presets = [
   { value: '', text: 'Common…' },
   ...[10, 30, 60, 300, 600, 900, 1800, 3600].map((s) => ({ value: String(s), text: s < 60 ? `${s} s` : s < 3600 ? `${s / 60} min` : '1 h' })),
@@ -324,6 +326,7 @@ const since = computed(() => {
     <div v-if="features?.memoryFull" class="mb-3">
       <div class="form-label">When memory is full</div>
       <BFormRadioGroup v-model="memoryFull" :options="fullOptions" buttons button-variant="outline-primary" :disabled="locked" />
+      <BFormText v-if="startsOver">Start over: when full, it erases everything and starts again.</BFormText>
     </div>
 
     <BAlert :model-value="true" :variant="estimate ? 'secondary' : 'danger'" class="mb-2">

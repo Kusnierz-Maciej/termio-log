@@ -95,7 +95,11 @@ Linux that does the same as the page. Download it from
 - **TERMIOPLUS** (TERMIO+ on the unit) measures temperature and relative humidity. **Tested:** one
   with docking station and one with USB port.
 
-On loggers with USB port, a full memory and the low-battery sign are still to be tested.
+**When memory is full** you can choose to stop, or to go on recording. Going on, a logger with USB port drops
+its oldest samples, but one with docking station **erases everything and starts again** (seen on a
+TERMIO 15), so choose *Stop recording* there if you need the data.
+
+Still to be tested: stopping at a full memory, and the low-battery sign on loggers with USB port.
 
 Have a Termoprodukt logger that does not work, or a model nobody has tried? Please
 [open an issue](https://github.com/Kusnierz-Maciej/termio-log/issues) with the model and what you

@@ -49,7 +49,7 @@ describe('Recording', () => {
   it('the form shows the logger settings, with nothing to apply', async () => {
     const w = await openRecording();
     expect(radio(w, 'Scheduled').checked).toBe(true);
-    expect(radio(w, 'Overwrite oldest').checked).toBe(true);
+    expect(radio(w, 'Start over').checked).toBe(true);
     expect(minutes(w).element.value).toBe('1');
     expect(button(w, 'Apply').attributes('disabled')).toBeDefined();
     expect(badge(w)).toBe(false);
@@ -57,7 +57,8 @@ describe('Recording', () => {
     expect(lines()[0]).toBe('16,000 samples × 00:01:00 = 11 d 2 h');
     expect(lines()[1]).toMatch(/^Starts \d{4}-\d\d-\d\d \d\d:\d\d$/);
     expect(lines()[2]).toMatch(/^Memory full around /);
-    expect(lines()[3]).toBe('Then it overwrites the oldest samples');
+    expect(lines()[3]).toBe('Then it starts over from empty');
+    expect(w.text()).toContain('when full, it erases everything and starts again');
     // Modbus has no erase: a new recording replaces the samples.
     expect(w.findAll('button').some((b) => b.text().includes('Erase memory'))).toBe(false);
   });

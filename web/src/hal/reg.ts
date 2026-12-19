@@ -32,7 +32,7 @@ export const Reg = {
   StartModeBit0: 80,
   StartModeBit1: 81,
   Logging: 82, // 1 = start now, 0 = stop now
-  WrapAround: 83, // 1 = overwrite oldest, 0 = stop when full
+  WrapAround: 83, // 1 = start over from empty, 0 = stop when full
 
   // Log data stream
   LogStream: 144,

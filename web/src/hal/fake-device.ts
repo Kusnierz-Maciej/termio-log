@@ -3,7 +3,7 @@
 // XML logger exists. It holds the settings, the recording state and the samples itself. Like the
 // MockTransport, time moves only when asked (advanceTo), and the Modbus-like shape follows the mock's
 // recording rules (start now / button / scheduled, sample n at start + interval × (n − 1), memory full
-// stops or overwrites). The XML-like rules follow docs/xml-protocol.md and are not seen on hardware.
+// stops or starts over). The XML-like rules follow docs/xml-protocol.md and are not seen on hardware.
 // rawAccess is null in both shapes: there are no registers or tree to show.
 
 import type { CommonLoggerDevice } from './device';
@@ -61,8 +61,6 @@ interface Stored {
   startedBy: RecordingEvent;
   stoppedBy: RecordingEvent;
   values: Value[];
-  /** Dropped by wrap-around (Modbus-like). */
-  overwritten: number;
 }
 
 const startedByMode: Record<StartMode, RecordingEvent> = {
@@ -213,7 +211,6 @@ export class FakeLoggerDevice implements CommonLoggerDevice {
       startedBy,
       stoppedBy,
       values: values.map(([t, h]) => [t, this.hasHumidity ? h : null]),
-      overwritten: 0,
     };
     if (!this.isXml) {
       this.recordings = [];
@@ -414,7 +411,7 @@ export class FakeLoggerDevice implements CommonLoggerDevice {
       this.recordings = [];
       this.startTime = start;
     }
-    this.running = { start, intervalSeconds: this.intervalSeconds, startedBy: by, stoppedBy: 'stillRecording', values: [], overwritten: 0 };
+    this.running = { start, intervalSeconds: this.intervalSeconds, startedBy: by, stoppedBy: 'stillRecording', values: [] };
     this.recordings.push(this.running);
     this.alarms = noAlarms;
     this.recordDue(this.clock);
@@ -427,14 +424,14 @@ export class FakeLoggerDevice implements CommonLoggerDevice {
   }
 
   /**
-   * The samples due up to `time`. When the memory is full: Modbus-like, stop or overwrite the oldest
-   * (by the memory-full setting, as the mock); XML-like, stop.
+   * The samples due up to `time`. When the memory is full: Modbus-like, stop or start over from
+   * empty (by the memory-full setting, as the mock); XML-like, stop.
    */
   private recordDue(time: Date) {
     const r = this.running;
     if (!r || time < r.start || r.intervalSeconds <= 0) return;
-    const due = Math.floor((time.getTime() - r.start.getTime()) / (r.intervalSeconds * 1000)) + 1;
-    let recorded = r.values.length + r.overwritten;
+    let due = Math.floor((time.getTime() - r.start.getTime()) / (r.intervalSeconds * 1000)) + 1;
+    const recorded = r.values.length;
     if (due <= recorded) return;
     const capacity = this.profile.maxSamples;
     const at = (n: number) => this.measureAt(addSeconds(r.start, r.intervalSeconds * n));
@@ -444,18 +441,14 @@ export class FakeLoggerDevice implements CommonLoggerDevice {
       if (this.storedCount >= capacity) this.end('memoryFull');
       return;
     }
-    if (due - recorded > capacity) {
-      // More than a memory's worth: only the last `capacity` samples survive.
-      r.overwritten += r.values.length + (due - recorded - capacity);
+    if (due > capacity) {
+      // Full: everything is dropped, and the next sample is number 1 of a new run.
+      const runs = Math.floor((due - 1) / capacity);
+      r.start = this.startTime = addSeconds(r.start, r.intervalSeconds * runs * capacity);
       r.values = [];
-      recorded = due - capacity;
+      due -= runs * capacity;
     }
-    for (let n = recorded; n < due; n++) r.values.push(at(n));
-    const excess = r.values.length - capacity;
-    if (excess > 0) {
-      r.values.splice(0, excess);
-      r.overwritten += excess;
-    }
+    for (let n = r.values.length; n < due; n++) r.values.push(at(n));
   }
 
   private measureAt(time: Date): Value {

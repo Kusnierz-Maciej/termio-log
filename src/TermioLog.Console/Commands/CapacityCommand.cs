@@ -21,7 +21,9 @@ internal static class CapacityCommand
                 ("Remaining", Ui.V(est.RemainingSamples)),
                 ("Full duration", Ui.V(est.FullDuration)),
                 est.IsContinuous
-                    ? ("End", "continuous (overwrites oldest)")
+                    ? ("End", device.Profile.OverwriteStartsOver
+                        ? "continuous (when full, erases everything and starts again)"
+                        : "continuous (overwrites oldest)")
                     : ("Estimated end", Ui.V(est.EstimatedEnd is { } e ? e.ToString("yyyy-MM-dd HH:mm:ss") : "unknown (no scheduled start)")));
         }));
         return cmd;

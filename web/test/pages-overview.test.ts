@@ -48,7 +48,7 @@ describe('Overview', () => {
     expect(row(w, 'Recording')).toBe('Stopped');
     expect(row(w, 'Start mode')).toMatch(/^Scheduled at \d{4}-\d\d-\d\d \d\d:\d\d:\d\d \(in the past\)$/);
     expect(row(w, 'Stored')).toBe('1,440 of 16,000 samples (9.0 %)');
-    expect(row(w, 'Memory full')).toBe('overwrites the oldest samples');
+    expect(row(w, 'Memory full')).toBe('erases everything and starts again');
     expect(row(w, 'Battery')).toBe('100 %');
     expect(button(w, 'Start now')).toBeDefined();
     expect(button(w, 'Stop')).toBeUndefined();

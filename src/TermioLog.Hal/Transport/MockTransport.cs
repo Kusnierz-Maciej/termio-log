@@ -68,13 +68,12 @@ public sealed class MockTransport : IByteTransport
     /// </summary>
     public Func<DateTime, (ushort W0, ushort W1)>? Measure { get; set; }
 
-    private long _overwritten;   // samples of this recording dropped by wrap-around
-
     /// <summary>
     /// Let the logger's time run to <paramref name="time"/> (regs 1–4). In start mode 2 a recording
     /// starts when the clock passes the set start time (regs 5–8). While recording, sample n is
     /// measured at start time + interval × (n − 1), as the download reconstructs it; when the
-    /// memory is full, the oldest is overwritten (wrap bit set) or the recording stops.
+    /// memory is full, the recording stops or, with the wrap bit set, starts over from empty with a
+    /// new start time (seen on a TERMIO 15, 2026-12-19).
     /// </summary>
     public void AdvanceTo(DateTime time)
     {
@@ -194,7 +193,6 @@ public sealed class MockTransport : IByteTransport
     {
         _registers[Reg.State] = (ushort)((_registers[Reg.State] & 0x00FF) | Reg.StateLogging);
         LogRecords.Clear();
-        _overwritten = 0;
         SyncWriteIndexToRecords();
         if (fromClock) Array.Copy(_registers, Reg.Clock, _registers, Reg.StartTime, 4);
     }
@@ -208,23 +206,18 @@ public sealed class MockTransport : IByteTransport
         int capacity = Capacity ?? DeviceCapacity.MaxSamplesFor(_registers[Reg.DeviceType]);
         bool wrap = (state & 0x0008) != 0;
 
-        long recorded = LogRecords.Count + _overwritten;
         long due = (time - start).Ticks / interval.Ticks + 1;
         if (!wrap) due = Math.Min(due, capacity);
-        else if (due - recorded > capacity)
+        else if (due > capacity)
         {
-            // More than a memory's worth: only the last `capacity` samples survive.
-            _overwritten += LogRecords.Count + (due - recorded - capacity);
+            // Full: everything is dropped, and the next sample is number 1 of a new run.
+            long runs = (due - 1) / capacity;
+            start += interval * (runs * capacity);
+            Load(Reg.StartTime, Codec.EncodeDateTime(start));
             LogRecords.Clear();
-            recorded = due - capacity;
+            due -= runs * capacity;
         }
-        for (long n = recorded; n < due; n++) LogRecords.Add(MeasureAt(start + interval * n));
-        if (LogRecords.Count > capacity)
-        {
-            int excess = LogRecords.Count - capacity;
-            LogRecords.RemoveRange(0, excess);
-            _overwritten += excess;
-        }
+        for (long n = LogRecords.Count; n < due; n++) LogRecords.Add(MeasureAt(start + interval * n));
         if (!wrap && LogRecords.Count >= capacity)
             _registers[Reg.State] = (ushort)(state & ~Reg.StateLogging);
         SyncWriteIndexToRecords();

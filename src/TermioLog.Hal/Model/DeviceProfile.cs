@@ -62,6 +62,13 @@ public sealed record DeviceProfile(
     /// </summary>
     public int SamplesPerRecord { get; init; } = 1;
 
+    /// <summary>
+    /// What <see cref="MemoryFullPolicy.Overwrite"/> does at a full memory. True (Modbus, one recording;
+    /// seen on a TERMIO 15): everything is lost and the recording starts over from empty. False (XML;
+    /// seen on a TERMIOPLUS): the oldest records go, one at a time.
+    /// </summary>
+    public bool OverwriteStartsOver => !MultipleRecordings;
+
     /// <summary>The decimals a temperature is shown and saved with: 1, or 2 on a logger that gives hundredths (Termio-2).</summary>
     public int TemperatureDecimals => Math.Clamp((int)Math.Round(-Math.Log10(TemperatureResolution)), 1, 3);
 

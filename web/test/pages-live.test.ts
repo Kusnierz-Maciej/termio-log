@@ -218,6 +218,8 @@ describe('Live', () => {
     const options = w.get('select[aria-label="Common intervals"]').findAll('option').map((o) => o.text());
     expect(options.slice(0, 3)).toEqual(['Common…', '30 s', '1 min']); // steps of 15 s: no 10 s
     expect(w.text()).not.toContain('a full memory also stops'); // it overwrites
+    expect(w.text()).toContain('Overwrite oldest'); // with USB port: only the oldest go
+    expect(w.text()).not.toContain('Start over');
   });
 
   it('thresholds: leaving with edits asks; Leave drops them', async () => {

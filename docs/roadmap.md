@@ -236,7 +236,8 @@ together.
 - [x] Termio-2 131226 (2026-12-18): the same; live rate 30 s, hundredths: "Seen on a Termio-2".
 - [x] Dumps of both saved in `testdata/`; limits read from the tree; single writes with read-back,
       then `R` / `S` / `A` and erase; `xml-protocol.md` and `devices.md` updated.
-- [ ] Full memory, low battery, power-on trigger, Windows (`hardware-checks.md`, section 3).
+- [x] Full memory with Overwrite, on both lines (2026-12-19).
+- [ ] Full memory with Stop, low battery, power-on trigger, Windows (`hardware-checks.md`, section 3).
 
 ### Phase 4 — XML device in the apps
 - [x] C# `XmlLoggerDevice` and `XmlProfile` against the synthetic files (mock in live mode);

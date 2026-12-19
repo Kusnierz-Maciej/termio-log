@@ -32,7 +32,7 @@ export interface StartModeFeature {
   set(mode: StartMode, scheduledStart?: Date | null): Promise<void>;
 }
 
-/** What happens when the memory is full: stop or overwrite the oldest (Modbus). */
+/** What happens when the memory is full: stop or overwrite (see overwriteStartsOver). */
 export interface MemoryFullFeature {
   read(): Promise<MemoryFullPolicy>;
   set(policy: MemoryFullPolicy): Promise<void>;

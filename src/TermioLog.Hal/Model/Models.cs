@@ -20,7 +20,7 @@ public enum MemoryFullPolicy
 {
     /// <summary>Stop logging when full.</summary>
     Stop = 0,
-    /// <summary>Overwrite the oldest samples and keep logging.</summary>
+    /// <summary>Keep logging: drop the oldest records, or start over from empty (<see cref="DeviceProfile.OverwriteStartsOver"/>).</summary>
     Overwrite = 1,
 }
 
@@ -226,7 +226,7 @@ public readonly record struct CaptureEstimate(
     DateTime? EstimatedEnd,
     MemoryFullPolicy MemoryFull)
 {
-    /// <summary>True when the run never ends because it overwrites the oldest samples.</summary>
+    /// <summary>True when the run never ends because it overwrites.</summary>
     public bool IsContinuous => MemoryFull == MemoryFullPolicy.Overwrite;
 
     /// <summary>

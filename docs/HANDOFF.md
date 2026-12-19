@@ -29,6 +29,9 @@ What the unit changed in the code (C# and TS):
 - Live's countdown while recording (Modbus), read on the TERMIO 15 (2026-12-18): above a 30-s interval
   the logger measures every 15 s and reg 37 counts to it; up to 30 s it measures only for each sample
   (regs 35–36, 32-bit). Before, over 255 s there was no countdown and up to 255 s only samples showed.
+- **Overwrite at a full memory** differs (`DeviceProfile.OverwriteStartsOver`): with docking station everything
+  is erased, so the app calls it "Start over" there; with USB port only the oldest records go.
+- A read the logger refuses (`E`) is asked again (`RefusedRetries`); writes are not.
 - "Read every" (no countdown: the logger gives an interval step of 1 s or less, or none) offers 1, 2, 5,
   10, 15, 30 s and 1 min, 1 s by default (the owner's list); the unconfirmed 0.5 s "Logger's rate" is gone.
 - CLI with both kinds plugged in: `--device Logger` or `--device FT260` chooses (`LoggerUsb.Choose`).
@@ -36,7 +39,7 @@ What the unit changed in the code (C# and TS):
   in the readings, the Data page, the CSV and the thresholds; a file keeps the decimals it was saved with.
 
 **Next, in the owner's order:**
-1. Full memory on the TERMIOPLUS 1301126: put aside for about 3 days at 15 s.
+1. Full memory with *Stop* (Overwrite was tested on 2026-12-19: `hardware-checks.md`).
 2. Low battery, Windows (`hardware-checks.md` § 3).
 3. TERMIOPLUS with docking station: regression checks, § 1 / § 2, when it is on the desk.
 
@@ -49,7 +52,7 @@ picks the device in the WebHID dialog once, later loads reconnect on their own.
 
 termio-log drives Termoprodukt temperature / humidity loggers without the vendor's Windows-only
 software: a .NET 10 CLI (`termiolog`) and a web app in `web/` (Vue 3 + TypeScript over WebHID,
-https://termio-log.kusnierz.pl). Latest release **v1.0.0** (from `main`). Both share one HAL design
+https://termio-log.kusnierz.pl). Latest release **v1.0.1** (from `main`). Both share one HAL design
 (C# in `src/TermioLog.Hal`, TS port in `web/src/hal`) and the protocol vectors in
 `testdata/protocol-vectors.json`.
 
@@ -68,7 +71,7 @@ the UI shows or hides. Device facts and the vendor's software list: `devices.md`
 
 ## Where things are
 
-- `main`: released code (v1.0.0), with the XML line merged from `xml-logger`.
+- `main`: released code (v1.0.1), with the XML line merged from `xml-logger`.
 - Real loggers' files: `testdata/xml-termioplus-1301126/`, `testdata/xml-termio-2-131226/`.
 
 ## History of the XML work (2026-12-15 to 12-17, before the first real logger)
@@ -459,11 +462,9 @@ Known gaps to keep in mind:
   changes nothing; 82 = 1 in scheduled mode is ignored (the docs only say mode 0 ignores it); a
   start now copies the clock to regs 5–8 and sample 1 is taken at the start time (implied by the
   vendor's timestamp rule); the button only starts, in mode 0 (no stop, no long / short press);
-  a passed scheduled time does not start again. **Wrap-around is a real unknown**: the mock drops
-  the oldest and leaves the write index at the capacity and regs 5–8 unchanged, so the HAL's
-  reconstructed times are then off by the overwritten count. What the logger does with the
-  write index and start time after a wrap is not known: check on hardware (16000 samples at 1 s
-  is about 4.5 h on the TERMIOPLUS) before the download UI shows times for a wrapped recording.
+  a passed scheduled time does not start again. **Wrap-around is known** since
+  2026-12-19 (TERMIO 15): a full memory starts over from empty with a new start time, and the mock
+  and the Modbus-like fake do the same (`register-map.md`).
   Tests that still set reg 0 by hand do so on purpose: arrows, vendor reg 0 values to decode,
   the wrap bit read-back and "recording" in the threshold / calibration / alarm-reset guards
   (`LoggerDeviceRoundTripTests`, `CalibrationThresholdTests`, `FeatureTests` memory full,

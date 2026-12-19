@@ -25,19 +25,18 @@ public enum FakeShape
 /// the settings, the recording state and the samples itself. Like <see cref="Transport.MockTransport"/>,
 /// time moves only when asked (<see cref="AdvanceTo"/>), and the Modbus-like shape follows the
 /// mock's recording rules (start now / button / scheduled, sample n at start + interval × (n − 1),
-/// memory full stops or overwrites). The XML-like rules follow docs/xml-protocol.md and are not
+/// memory full stops or starts over). The XML-like rules follow docs/xml-protocol.md and are not
 /// seen on hardware. Raw access is null in both shapes: there are no registers or tree to show.
 /// </summary>
 public sealed class FakeLoggerDevice : ILoggerDevice
 {
     private sealed class Stored
     {
-        public required DateTime Start;
+        public required DateTime Start { get; set; }
         public required TimeSpan Interval;
         public required RecordingEvent StartedBy;
         public RecordingEvent StoppedBy = RecordingEvent.StillRecording;
         public readonly List<(float Temp, float? Hum)> Values = [];
-        public long Overwritten;   // dropped by wrap-around (Modbus-like)
     }
 
     private readonly List<Stored> _recordings = [];
@@ -411,13 +410,13 @@ public sealed class FakeLoggerDevice : ILoggerDevice
 
     /// <summary>
     /// The samples due up to <paramref name="time"/>. When the memory is full: Modbus-like, stop or
-    /// overwrite the oldest (by the memory-full setting, as the mock); XML-like, stop.
+    /// start over from empty (by the memory-full setting, as the mock); XML-like, stop.
     /// </summary>
     private void RecordDue(DateTime time)
     {
         if (_running is not { } r || time < r.Start || r.Interval <= TimeSpan.Zero) return;
         long due = (time - r.Start).Ticks / r.Interval.Ticks + 1;
-        long recorded = r.Values.Count + r.Overwritten;
+        long recorded = r.Values.Count;
         if (due <= recorded) return;
         int capacity = Profile.MaxSamples;
         if (IsXml || _memoryFull == MemoryFullPolicy.Stop)
@@ -427,20 +426,15 @@ public sealed class FakeLoggerDevice : ILoggerDevice
             if (StoredCount >= capacity) End(RecordingEvent.MemoryFull);
             return;
         }
-        if (due - recorded > capacity)
+        if (due > capacity)
         {
-            // More than a memory's worth: only the last `capacity` samples survive.
-            r.Overwritten += r.Values.Count + (due - recorded - capacity);
+            // Full: everything is dropped, and the next sample is number 1 of a new run.
+            long runs = (due - 1) / capacity;
+            r.Start = _startTime = r.Start + r.Interval * (runs * capacity);
             r.Values.Clear();
-            recorded = due - capacity;
+            due -= runs * capacity;
         }
-        for (long n = recorded; n < due; n++) r.Values.Add(MeasureAt(r.Start + r.Interval * n));
-        int excess = r.Values.Count - capacity;
-        if (excess > 0)
-        {
-            r.Values.RemoveRange(0, excess);
-            r.Overwritten += excess;
-        }
+        for (long n = r.Values.Count; n < due; n++) r.Values.Add(MeasureAt(r.Start + r.Interval * n));
     }
 
     private (float Temp, float? Hum) MeasureAt(DateTime time)

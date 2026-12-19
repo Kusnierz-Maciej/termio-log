@@ -89,8 +89,8 @@ export const isStartEdited = (f: RecordingForm, c: LoggingConfig | null) =>
 
 /** The capacity estimate for the form, one short line each: capacity, the start (Scheduled),
  * when memory is full (from the start, else "if started now"), and what happens then; null when
- * the interval is not valid. */
-export function estimateLines(f: RecordingForm, maxSamples: number, now: Date = naiveNow(), limits?: IntervalLimits): string[] | null {
+ * the interval is not valid. startsOver: the logger's overwriteStartsOver. */
+export function estimateLines(f: RecordingForm, maxSamples: number, now: Date = naiveNow(), limits?: IntervalLimits, startsOver = false): string[] | null {
   const seconds = joinInterval(f.interval, limits);
   if (!seconds) return null;
   const full = seconds * maxSamples;
@@ -100,7 +100,7 @@ export function estimateLines(f: RecordingForm, maxSamples: number, now: Date = 
     `${maxSamples.toLocaleString('en')} samples × ${formatTimeSpan(seconds)} = ${formatDuration(full)}`,
     ...(at ? [`Starts ${formatDateTime(at, false)}`] : []),
     at ? `Memory full around ${fullAt}` : `Memory full around ${fullAt}, if started now`,
-    f.memoryFull === MemoryFullPolicy.Overwrite ? 'Then it overwrites the oldest samples' : 'Then recording stops',
+    f.memoryFull !== MemoryFullPolicy.Overwrite ? 'Then recording stops' : startsOver ? 'Then it starts over from empty' : 'Then it overwrites the oldest samples',
   ];
 }
 

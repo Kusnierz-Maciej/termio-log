@@ -174,8 +174,8 @@ describe('fake device: Modbus-like recording (as the Modbus mock)', () => {
 
   it.each([
     [MemoryFullPolicy.Stop, false, [0, 1, 2]],
-    [MemoryFullPolicy.Overwrite, true, [7, 8, 9]],
-  ])('memory full (policy %s) stops or overwrites', async (policy, stillLogging, kept) => {
+    [MemoryFullPolicy.Overwrite, true, [9]],
+  ])('memory full (policy %s) stops or starts over', async (policy, stillLogging, kept) => {
     const d = new FakeLoggerDevice('modbusLike', { profile: { ...modbusProfile(0x0310, false), maxSamples: 3 } });
     await d.connect();
     await d.setClock(T0);
@@ -185,6 +185,7 @@ describe('fake device: Modbus-like recording (as the Modbus mock)', () => {
     d.advanceTo(at(9));
     expect((await d.readLive()).isLogging).toBe(stillLogging);
     expect((await download(d)).map((s) => s.temperature)).toEqual(kept);
+    expect((await download(d))[0].timestamp).toEqual(at(kept[0]));
   });
 
   it('alarm reset and thresholds are refused while recording', async () => {

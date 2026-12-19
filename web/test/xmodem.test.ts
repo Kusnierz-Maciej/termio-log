@@ -78,6 +78,22 @@ describe('XMODEM-CRC and the XML command layer', () => {
     await expect(client.readFile('f')).rejects.toThrow(XmlProtocolError);
   });
 
+  it('a read refused for a moment is asked again', async () => {
+    const { mock, client } = open();
+    mock.refuseCommands = 2;
+    expect(payloadText(await client.readFile('a'))).toBe(flat(tree));
+    expect(mock.commands).toEqual(['a', 'a', 'a']);
+  });
+
+  it('a refused write, start or erase is not repeated', async () => {
+    const { mock, client } = open();
+    for (const act of [() => client.sendTreeChange('<a/>'), () => client.run('R'), () => client.runConfirmed('A'), () => client.erase(false)]) {
+      mock.refuseCommands = 1;
+      await expect(act()).rejects.toThrow(/refused/);
+    }
+    expect(mock.commands).toEqual(['s', 'R', 'A', 'e']);
+  });
+
   // By the general commands; only erase() sends D / e.
   it.each([...Forbidden])('the forbidden command %s is never sent', async (c) => {
     const { mock, client } = open();

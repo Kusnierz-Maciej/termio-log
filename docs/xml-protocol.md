@@ -81,8 +81,14 @@ Where this differs from the rest of the file, this is right for firmware 1.4.2.
 - **Times**: month 1–12 (LogSoft is right), local time as written. Data big-endian (LogSoft is right).
 - **Erase** `e DELETE`: 37 ms, then `f` is `<files/>` and every record free.
 - **Speed**: `d` 0.45 s, `a` 1.2 s, `c` 0.3 s.
-- Not seen: a full memory and what Circular does to the recordings, the low-battery flag, the power-on
-  trigger.
+- **Now and then a read is refused** (`E` to `d`, twice in about half an hour of steady reading): asked again 0.4 s later it
+  works, so the client does that for `c` `a` `d` `f`, never for a write, start or erase.
+- **Full memory with `Circular`** (2026-12-19: 111 recordings of one sample, then a long one at 15 s):
+  the oldest records go, one at a time as each is needed, here one whole recording each. The others
+  keep their start and samples, the running one too (2,853 samples, times right), and `f` lists
+  from the oldest one left. `free_records` stays 0.
+- Not seen: what happens to a recording of several records when its first one goes, a full memory with
+  `Single run`, the low-battery flag, the power-on trigger.
 
 ## Seen on a Termio-2 (serial 131226, 2026-12-18)
 
@@ -203,7 +209,7 @@ The host sends **one ASCII character** (a command). The device answers with one 
 | Reply | Meaning |
 |---|---|
 | `O` | Accepted |
-| `E` | Error |
+| `E` | Error; a read now and then gets it and works a moment later ✅ |
 | `P` | Still working; repeated a few times a second until `O` or `E`. No reply for 1 s = error 📄 |
 
 What happens after `O` depends on the command (💾 `Komunikacja.XModem_Protocol`):
@@ -298,7 +304,7 @@ Paths LogSoft uses 💾 (the full tree is unknown ❓):
 | `config/device/name` | Logger name |
 | `config/device/led_mode`, `config/device/always_on` | flash (LED or screen) on an alarm ✅, always on |
 | `config/logger/logduration` | Logging interval (`timeduration`) |
-| `config/logger/logmode` | When full: 0 stop (`Single run`), 1 overwrite (`Circular`) ✅ |
+| `config/logger/logmode` | When full: 0 stop (`Single run`), 1 overwrite the oldest records (`Circular`) ✅ |
 | `config/logger/start_time`, `stop_time` | Scheduled start / stop (`datetime`) |
 | `config/logger/start_triggers/btn`, `rtc`, `devon` | Start by button, at `start_time`, at power-on |
 | `config/logger/stop_triggers/btn`, `rtc` | Stop by button, at `stop_time` |
@@ -388,7 +394,7 @@ Read-only first, like the Modbus dump-before-write routine:
 
 On our two units:
 
-- A full memory, and what Circular does to the recordings; the low-battery flag and `B`; the power-on
+- A full memory with Single run, and Circular reaching into a recording of several records; the low-battery flag and `B`; the power-on
   trigger (`hardware-checks.md` § 3).
 - `always_on`, `valtype`, and why LogSoft writes `devon = f` before `S`.
 - What `v` (service mode) enables and how to leave it.

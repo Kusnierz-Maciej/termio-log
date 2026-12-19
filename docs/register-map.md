@@ -137,7 +137,7 @@ in reg 0's Lo byte.
 | 80 | Start mode bit 0 | `mode & 1` | ✅ | Start mode is written as two single writes. A write to 80 or 81 also **ends a running recording**, however it started, even when it writes the mode already set (TERMIO 15, 2026-12-17) |
 | 81 | Start mode bit 1 | `mode & 2` | ✅ | |
 | 82 | Recording on/off | `1` = start now, `0` = stop now | ✅ | Start works only in start mode 1; in mode 0 the logger ignores it. `log start` switches to mode 1 first. `0` stops only in mode 1: a recording started by the button runs on (TERMIO 15, 2026-12-17), so the app stops by rewriting the start mode |
-| 83 | Wrap-around | `1` = overwrite oldest when full ("Rejestruj od początku"), `0` = stop when full ("Zakończ logowanie") | ✅ | |
+| 83 | Wrap-around | `1` = start over from empty when full ("Rejestruj od początku", record from the beginning; see below), `0` = stop when full ("Zakończ logowanie") | ✅ | |
 
 Start modes (reg 0 bits 0–1, `CParStartLog`), from the vendor UI labels:
 
@@ -295,11 +295,19 @@ Samples hold only the readings. Since the logger keeps no copy of the interval o
 recording was made with, changing either after recording makes the computed times wrong (in the
 vendor app too, which only locks these settings while recording).
 
+### Full memory with wrap-around on
+
+Seen on the TERMIO 15 (2026-12-19, 1 s interval from 22:27:53): after 32,705 s it began a **new
+recording**. Regs 5–8 moved to 07:32:58, the write index counted from 1 again, and a read past it
+(reg 144, up to index 32,800) got no answer. So everything before is lost, not only the oldest samples.
+The new times are right (two warm-ups at known times). The memory held about 32,705 samples, a
+little over the stated 32,000. The TERMIOPLUS with docking station is assumed to do the same. Not
+seen: what a full memory does with wrap-around off.
+
 ### Erasing data — no such command
 
 The vendor app has no erase/clear/format command, no button or register write for it. The write
-index resets when a new recording starts, and old data is overwritten as the wrap-around setting
-says. To "remove data", start a new recording. A true erase would need a firmware command the
+index resets when a new recording starts, or at a full memory with wrap-around on (below). To "remove data", start a new recording. A true erase would need a firmware command the
 vendor app does not use: treat it as unsupported and do not guess a destructive write.
 
 ## Worked example: block 1 dump

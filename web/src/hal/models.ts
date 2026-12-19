@@ -16,6 +16,7 @@ export enum StartMode {
 /** What happens when memory fills. */
 export enum MemoryFullPolicy {
   Stop = 0,
+  /** Keep logging: drop the oldest records, or start over from empty (overwriteStartsOver). */
   Overwrite = 1,
 }
 
@@ -213,6 +214,13 @@ export interface DeviceProfile {
    */
   multipleRecordings: boolean;
 }
+
+/**
+ * What MemoryFullPolicy.Overwrite does at a full memory. True (Modbus, one recording; seen on a
+ * TERMIO 15): everything is lost and the recording starts over from empty. False (XML; seen on a
+ * TERMIOPLUS): the oldest records go, one at a time.
+ */
+export const overwriteStartsOver = (p: DeviceProfile) => !p.multipleRecordings;
 
 /** Estimated capture window, from the profile's capacity × interval. */
 export interface CaptureEstimate {

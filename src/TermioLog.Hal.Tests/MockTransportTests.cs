@@ -210,7 +210,7 @@ public class MockTransportTests
     }
 
     [Fact]
-    public async Task Full_memory_overwrites_the_oldest_when_wrap_is_on()
+    public async Task Full_memory_starts_over_from_empty_when_wrap_is_on()
     {
         var (device, mock) = await Recorder();
         mock.Capacity = 5;
@@ -220,11 +220,14 @@ public class MockTransportTests
         mock.AdvanceTo(T0 + Minute * 9);
         Assert.True((await device.ReadLiveAsync()).IsLogging);
         Assert.Equal(5, await device.ReadStoredSampleCountAsync());
-        Assert.Equal([0.5f, 0.6f, 0.7f, 0.8f, 0.9f], mock.LogRecords.Select(r => Codec.DecodeTempHum(r.W0 >> 1)));
+        mock.AdvanceTo(T0 + Minute * 11); // as the TERMIO 15 (2026-12-19): sample 11 is number 1 again
+        var samples = await Download(device);
+        Assert.Equal([1.0f, 1.1f], samples.Select(s => s.Temperature));
+        Assert.Equal([T0 + Minute * 10, T0 + Minute * 11], samples.Select(s => s.Timestamp));
     }
 
     [Fact]
-    public async Task Wrap_over_more_than_a_memory_keeps_only_the_last_samples()
+    public async Task Wrap_over_several_memories_keeps_only_the_last_run()
     {
         var (device, mock) = await Recorder();
         mock.Capacity = 3;
@@ -232,7 +235,9 @@ public class MockTransportTests
         await device.StartLoggingNowAsync();
         mock.AdvanceTo(T0 + Minute * 1);
         mock.AdvanceTo(T0 + Minute * 9);
-        Assert.Equal([0.7f, 0.8f, 0.9f], mock.LogRecords.Select(r => Codec.DecodeTempHum(r.W0 >> 1)));
+        var samples = await Download(device);
+        Assert.Equal([0.9f], samples.Select(s => s.Temperature));
+        Assert.Equal(T0 + Minute * 9, samples[0].Timestamp);
     }
 
     [Fact]

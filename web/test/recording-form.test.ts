@@ -101,6 +101,7 @@ describe('estimate', () => {
       'Then recording stops',
     ]);
     expect(estimateLines(f({ memoryFull: MemoryFullPolicy.Overwrite }), 16000, now)?.at(-1)).toBe('Then it overwrites the oldest samples');
+    expect(estimateLines(f({ memoryFull: MemoryFullPolicy.Overwrite }), 16000, now, undefined, true)?.at(-1)).toBe('Then it starts over from empty');
     expect(estimateLines(f({ mode: StartMode.Scheduled, at: '2026-12-10T08:00:00' }), 16000, now)).toEqual([
       '16,000 samples × 00:01:00 = 11 d 2 h',
       'Starts 2026-12-10 08:00',

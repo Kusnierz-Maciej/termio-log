@@ -87,6 +87,9 @@ public sealed class XmlMockTransport : IByteTransport
     /// <summary>Command letters to ignore (no reply), as if lost on the way.</summary>
     public int IgnoreCommands { get; set; }
 
+    /// <summary>Command letters to refuse (<c>E</c>), as the real logger now and then does.</summary>
+    public int RefuseCommands { get; set; }
+
     /// <summary>Send this block (1-based) with a wrong CRC the first time.</summary>
     public int CorruptBlock { get; set; }
 
@@ -185,6 +188,12 @@ public sealed class XmlMockTransport : IByteTransport
     private void TakeCommand(char c)
     {
         Commands.Add(c);
+        if (RefuseCommands > 0)
+        {
+            RefuseCommands--;
+            Reply((byte)'E');
+            return;
+        }
         if (IgnoreCommands > 0)
         {
             IgnoreCommands--;

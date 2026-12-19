@@ -40,8 +40,6 @@ export class MockTransport implements ByteTransport {
    * reading (regs 15–16; temperature-only models store the second word as 0).
    */
   measure: ((time: Date) => [number, number]) | null = null;
-  /** Samples of this recording dropped by wrap-around. */
-  private overwritten = 0;
 
   constructor(registerCount = 1024) {
     this.registers = new Uint16Array(registerCount);
@@ -59,7 +57,8 @@ export class MockTransport implements ByteTransport {
    * Let the logger's time run to `time` (regs 1–4, a naive date). In start mode 2 a recording
    * starts when the clock passes the set start time (regs 5–8). While recording, sample n is
    * measured at start time + interval × (n − 1), as the download reconstructs it; when the memory
-   * is full, the oldest is overwritten (wrap bit set) or the recording stops.
+   * is full, the recording stops or, with the wrap bit set, starts over from empty with a new start
+   * time (seen on a TERMIO 15, 2026-12-19).
    */
   advanceTo(time: Date) {
     const before = this.tryDate(Reg.Clock);
@@ -191,7 +190,6 @@ export class MockTransport implements ByteTransport {
     const r = this.registers;
     r[Reg.State] = (r[Reg.State] & 0x00ff) | Reg.StateLogging;
     this.logRecords.length = 0;
-    this.overwritten = 0;
     this.syncWriteIndexToRecords();
     if (fromClock) r.copyWithin(Reg.StartTime, Reg.Clock, Reg.Clock + 4);
   }
@@ -199,24 +197,25 @@ export class MockTransport implements ByteTransport {
   private recordDueSamples(time: Date) {
     const r = this.registers;
     const state = r[Reg.State];
-    const start = this.tryDate(Reg.StartTime);
+    let start = this.tryDate(Reg.StartTime);
     if (!(state & Reg.StateLogging) || !start || time < start) return;
     const intervalMs = C.decodeInterval([r[Reg.Interval], r[Reg.Interval + 1]]) * 1000;
     if (intervalMs <= 0) return;
     const capacity = this.capacity ?? maxSamplesFor(r[Reg.DeviceType]);
     const wrap = (state & 0x0008) !== 0;
 
-    let recorded = this.logRecords.length + this.overwritten;
     let due = Math.floor((time.getTime() - start.getTime()) / intervalMs) + 1;
     if (!wrap) due = Math.min(due, capacity);
-    else if (due - recorded > capacity) {
-      // More than a memory's worth: only the last `capacity` samples survive.
-      this.overwritten += this.logRecords.length + (due - recorded - capacity);
+    else if (due > capacity) {
+      // Full: everything is dropped, and the next sample is number 1 of a new run.
+      const runs = Math.floor((due - 1) / capacity);
+      start = new Date(start.getTime() + intervalMs * runs * capacity);
+      this.load(Reg.StartTime, ...C.encodeDateTime(start));
       this.logRecords.length = 0;
-      recorded = due - capacity;
+      due -= runs * capacity;
     }
-    for (let n = recorded; n < due; n++) this.logRecords.push(this.measureAt(new Date(start.getTime() + intervalMs * n)));
-    if (this.logRecords.length > capacity) this.overwritten += this.logRecords.splice(0, this.logRecords.length - capacity).length;
+    const first = start.getTime();
+    for (let n = this.logRecords.length; n < due; n++) this.logRecords.push(this.measureAt(new Date(first + intervalMs * n)));
     if (!wrap && this.logRecords.length >= capacity) r[Reg.State] = state & ~Reg.StateLogging;
     this.syncWriteIndexToRecords();
   }

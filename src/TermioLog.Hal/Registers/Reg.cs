@@ -33,7 +33,7 @@ public static class Reg
     public const ushort StartModeBit0 = 80;   // mode & 1
     public const ushort StartModeBit1 = 81;   // mode & 2
     public const ushort Logging = 82;         // 1 = start now, 0 = stop now
-    public const ushort WrapAround = 83;      // 1 = overwrite oldest, 0 = stop when full
+    public const ushort WrapAround = 83;      // 1 = start over from empty, 0 = stop when full
 
     // --- Log data stream ---
     public const ushort LogStream = 144;      // read to stream stored records

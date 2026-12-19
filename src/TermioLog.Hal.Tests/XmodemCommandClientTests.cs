@@ -103,8 +103,29 @@ public class XmodemCommandClientTests
     public void A_refused_command_is_an_error()
     {
         var (_, client) = Open();
-        var ex = Assert.Throws<XmlProtocolException>(() => client.ReadFile('f')); // no data file in the mock: E
+        var ex = Assert.ThrowsAny<XmlProtocolException>(() => client.ReadFile('f')); // no data file in the mock: E
         Assert.Contains("refused", ex.Message);
+    }
+
+    [Fact]
+    public void A_read_refused_for_a_moment_is_asked_again()
+    {
+        var (mock, client) = Open();
+        mock.RefuseCommands = 2;
+        Assert.Equal(Flat(Tree), XmodemCommandClient.PayloadText(client.ReadFile('a')));
+        Assert.Equal(['a', 'a', 'a'], mock.Commands);
+    }
+
+    [Fact]
+    public void A_refused_write_start_or_erase_is_not_repeated()
+    {
+        var (mock, client) = Open();
+        foreach (Action act in new Action[] { () => client.SendTreeChange("<a/>"), () => client.Run('R'), () => client.RunConfirmed('A'), () => client.Erase(false) })
+        {
+            mock.RefuseCommands = 1;
+            Assert.Throws<XmlCommandRefusedException>(act);
+        }
+        Assert.Equal(['s', 'R', 'A', 'e'], mock.Commands);
     }
 
     [Theory]

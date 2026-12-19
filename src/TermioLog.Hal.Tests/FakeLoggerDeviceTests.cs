@@ -211,8 +211,8 @@ public class FakeLoggerDeviceTests
 
     [Theory]
     [InlineData(MemoryFullPolicy.Stop, false, new[] { 0f, 1f, 2f })]
-    [InlineData(MemoryFullPolicy.Overwrite, true, new[] { 7f, 8f, 9f })]
-    public async Task Modbus_like_memory_full_stops_or_overwrites(MemoryFullPolicy policy, bool stillLogging, float[] kept)
+    [InlineData(MemoryFullPolicy.Overwrite, true, new[] { 9f })]
+    public async Task Modbus_like_memory_full_stops_or_starts_over(MemoryFullPolicy policy, bool stillLogging, float[] kept)
     {
         var d = new FakeLoggerDevice(FakeShape.ModbusLike, profile: ModbusProfile.For(0x0310, false) with { MaxSamples = 3 });
         await d.ConnectAsync();
@@ -225,6 +225,7 @@ public class FakeLoggerDeviceTests
 
         Assert.Equal(stillLogging, (await d.ReadLiveAsync()).IsLogging);
         Assert.Equal(kept, (await Download(d)).Select(s => s.Temperature));
+        Assert.Equal(T0.AddMinutes(kept[0]), (await Download(d))[0].Timestamp);
     }
 
     [Fact]

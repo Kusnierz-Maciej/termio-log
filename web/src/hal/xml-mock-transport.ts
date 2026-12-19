@@ -54,6 +54,8 @@ export class XmlMockTransport implements ByteTransport {
   busyReplies = 0;
   /** Command letters to ignore (no reply), as if lost on the way. */
   ignoreCommands = 0;
+  /** Command letters to refuse (E), as the real logger now and then does. */
+  refuseCommands = 0;
   /** Send this block (1-based) with a wrong CRC the first time. */
   corruptBlock = 0;
   /** Send this block (1-based) only up to its middle the first time. */
@@ -135,6 +137,11 @@ export class XmlMockTransport implements ByteTransport {
     this.commands.push(c);
     if (this.ignoreCommands > 0) {
       this.ignoreCommands--;
+      return;
+    }
+    if (this.refuseCommands > 0) {
+      this.refuseCommands--;
+      this.reply([0x45]);
       return;
     }
     const O = [0x4f];

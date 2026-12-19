@@ -58,7 +58,7 @@ remove the quarantine flag with the `xattr` line above, or allow it in System Se
 | `start --now` | Switch to start-from-computer and start recording now |
 | `log start` / `log stop` | Start or stop recording now |
 | `triggers get` / `triggers set --start … --stop … [--start-at …] [--stop-at …]` | Loggers with USB port: what starts (button, clock, power-on) and stops (button, clock) a recording |
-| `wrap Overwrite\|Stop` | What to do when memory is full |
+| `wrap Overwrite\|Stop` | What to do when memory is full. `Overwrite`: a logger with USB port drops its oldest samples; one with docking station **erases everything and starts again** (seen on a TERMIO 15) |
 | `thresholds get` / `thresholds set` | Read or set the min/max alarm thresholds |
 | `calibrate get` / `calibrate save` | Read or write the calibration corrections (service setting) |
 | `alarms get` / `alarms reset` | Show or clear the latched alarm arrows (↑ / ↓) |
@@ -144,9 +144,9 @@ termiolog live --watch
 termiolog clock set --now
 termiolog interval set 00:05:00
 
-# alarm if it goes below 2 °C or above 8 °C, keep recording when memory is full
+# alarm if it goes below 2 °C or above 8 °C, stop when memory is full (Overwrite would lose the data with a docking station)
 termiolog thresholds set --temp-min 2 --temp-max 8
-termiolog wrap Overwrite
+termiolog wrap Stop
 
 # start now, check how long it can run, then stop
 termiolog start --now

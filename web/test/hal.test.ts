@@ -693,7 +693,6 @@ describe('MockTransport control registers', () => {
 describe('MockTransport recording', () => {
   const T0 = naive(2026, 12, 1, 8);
   const min = (n: number) => new Date(T0.getTime() + n * 60_000);
-  const tenths = (mock: MockTransport) => mock.logRecords.map(([w0]) => C.decodeTempHum(w0 >> 1));
 
   /** A temperature-only logger at T0, 1-minute interval, that measures the minute / 10 °C. */
   async function recorder() {
@@ -792,7 +791,7 @@ describe('MockTransport recording', () => {
     expect((await all(d)).map((s) => s.temperature)).toEqual([0, 0.1, 0.2, 0.3, 0.4]);
   });
 
-  it('full memory overwrites the oldest when wrap is on', async () => {
+  it('full memory starts over from empty when wrap is on', async () => {
     const { d, mock } = await recorder();
     mock.capacity = 5;
     await d.setMemoryFullPolicy(MemoryFullPolicy.Overwrite);
@@ -801,17 +800,21 @@ describe('MockTransport recording', () => {
     mock.advanceTo(min(9));
     expect((await d.readLive()).isLogging).toBe(true);
     expect(await d.readStoredSampleCount()).toBe(5);
-    expect(tenths(mock)).toEqual([0.5, 0.6, 0.7, 0.8, 0.9]);
+    mock.advanceTo(min(11)); // as the TERMIO 15 (2026-12-19): sample 11 is number 1 again
+    expect((await all(d)).map((s) => [s.temperature, s.timestamp])).toEqual([
+      [1, min(10)],
+      [1.1, min(11)],
+    ]);
   });
 
-  it('wrap over more than a memory keeps only the last samples', async () => {
+  it('wrap over several memories keeps only the last run', async () => {
     const { d, mock } = await recorder();
     mock.capacity = 3;
     await d.setMemoryFullPolicy(MemoryFullPolicy.Overwrite);
     await d.startLoggingNow();
     mock.advanceTo(min(1));
     mock.advanceTo(min(9));
-    expect(tenths(mock)).toEqual([0.7, 0.8, 0.9]);
+    expect((await all(d)).map((s) => [s.temperature, s.timestamp])).toEqual([[0.9, min(9)]]);
   });
 
   it('the button starts a recording only in button mode', async () => {
