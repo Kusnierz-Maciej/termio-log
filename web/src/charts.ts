@@ -7,6 +7,9 @@ import {
   Chart,
   type ChartType,
   Decimation,
+  type InteractionItem,
+  type InteractionModeFunction,
+  Interaction,
   Legend,
   LineController,
   LineElement,
@@ -23,6 +26,9 @@ import zoomPlugin from 'chartjs-plugin-zoom';
 import type { Thresholds } from './hal/models';
 
 declare module 'chart.js' {
+  interface InteractionModeMap {
+    nearestLine: InteractionModeFunction;
+  }
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface PluginOptionsByType<TType extends ChartType> {
     windowText?: { target?: HTMLElement };
@@ -58,6 +64,37 @@ const unitLabelPlugin = {
       ctx.restore();
     }
   },
+};
+
+/**
+ * The tooltip's point: on each shown line the reading nearest the pointer in time, then of those
+ * the one nearest the pointer in height, so with two lines the tooltip follows the line the
+ * pointer is on (plain 'nearest' along x would pick whichever line comes first).
+ */
+Interaction.modes.nearestLine = (chart, e, _options, useFinalPosition) => {
+  if (e.x == null || e.y == null) return [];
+  let best: InteractionItem | null = null;
+  let bestDy = Infinity;
+  chart.getSortedVisibleDatasetMetas().forEach((meta) => {
+    let pick: InteractionItem | null = null;
+    let pickDx = Infinity;
+    meta.data.forEach((element, index) => {
+      const { x } = element.getProps(['x'], useFinalPosition);
+      const dx = Math.abs(x - e.x!);
+      if (dx < pickDx) {
+        pickDx = dx;
+        pick = { element, datasetIndex: meta.index, index };
+      }
+    });
+    if (!pick) return;
+    const { y } = (pick as InteractionItem).element.getProps(['y'], useFinalPosition);
+    const dy = Math.abs(y - e.y!);
+    if (dy < bestDy) {
+      bestDy = dy;
+      best = pick;
+    }
+  });
+  return best ? [best] : [];
 };
 
 Chart.register(LineController, LineElement, PointElement, LinearScale, TimeScale, Tooltip, Legend, Decimation, annotationPlugin, zoomPlugin, windowTextPlugin, unitLabelPlugin);
@@ -187,7 +224,7 @@ export function createTimeChart(
       maintainAspectRatio: false,
       parsing: false,
       normalized: true,
-      interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      interaction: { mode: 'nearestLine', intersect: false },
       layout: { padding: { top: 18 } }, // room for the units above the value axes
       scales: {
         x: {
