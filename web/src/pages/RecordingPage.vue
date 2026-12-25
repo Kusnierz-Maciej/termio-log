@@ -326,7 +326,6 @@ const since = computed(() => {
     <div v-if="features?.memoryFull" class="mb-3">
       <div class="form-label">When memory is full</div>
       <BFormRadioGroup v-model="memoryFull" :options="fullOptions" buttons button-variant="outline-primary" :disabled="locked" />
-      <BFormText v-if="startsOver">Start over: when full, it erases everything and starts again.</BFormText>
     </div>
 
     <BAlert :model-value="true" :variant="estimate ? 'secondary' : 'danger'" class="mb-2">
